@@ -55,20 +55,22 @@ The home page is `src/content/docs/index.mdx` (no `src/pages/index.astro`); `abo
 
 A section is a directory under `src/content/docs/` with an `index.mdx` that sets `sidebar.group.label` and a `sidebar.order` that positions it among the others. Sections (labels and split are provisional):
 
-| Directory         | Label            | Order | Scope                                                                                                  |
-| ----------------- | ---------------- | ----- | ------------------------------------------------------------------------------------------------------ |
-| `getting-started` | 入門             | -1    | 什麼是 OAuth、四個角色、OAuth 與 OpenID Connect 的差別、術語表                                         |
-| `grant-types`     | 授權流程         | 0     | Authorization Code + PKCE、Client Credentials、Device Authorization、Refresh Token、Token Exchange；已不建議的 Implicit / Password 及原因 |
-| `app-types`       | 依應用程式類型   | 1     | 伺服器端 Web 應用、SPA（含 BFF）、行動與原生應用（RFC 8252）、CLI、IoT / 輸入受限裝置                  |
-| `tokens`          | 權杖             | 2     | Access Token、Refresh Token、JWT Access Token（RFC 9068）、Introspection、Revocation、ID Token vs Access Token |
-| `security`        | 安全性           | 3     | Security BCP（RFC 9700）、state / CSRF、redirect URI 驗證、PAR、DPoP、mTLS、常見攻擊                   |
-| `oidc`            | OpenID Connect   | 4     | OIDC Core、Discovery、UserInfo、登入流程實作                                                           |
-| `server`          | 實作授權伺服器   | 5     | Authorization Server Metadata（RFC 8414）、Dynamic Client Registration、scope 與同意畫面設計          |
-| `ai`              | AI 與代理        | 6     | MCP 授權、Client ID Metadata Document、Cross-App Access 等與 AI agent 相關的 OAuth 應用                |
-| `specs`           | 規格索引         | 7     | RFC / draft 對照表、各規格一句話說明與狀態                                                             |
-| `troubleshooting` | 常見問題         | 8     | 常見錯誤碼（`invalid_grant` 等）、FAQ                                                                  |
+| Directory | Label | Order | Scope (oauth.net counterpart) |
+| --- | --- | --- | --- |
+| `getting-started` | 入門 | -1 | 什麼是 OAuth、四個角色、client types、client authentication、scope、OAuth 2.1、OAuth vs OIDC、術語表（OAuth 2.0 Framework） |
+| `grant-types` | 授權類型 | 0 | Authorization Code、PKCE、Client Credentials、Device Code、Refresh Token；不建議使用的 Implicit / Password（OAuth Grant Types） |
+| `app-types` | 依應用程式類型 | 1 | 伺服器端 Web 應用、Browser-Based Apps（SPA、BFF）、Native Apps（RFC 8252）、CLI、輸入受限裝置（Mobile and Other Devices） |
+| `tokens` | 權杖 | 2 | Access / Refresh / Bearer Token、JWT、JWT Access Token、Introspection、Revocation、Token Exchange、ID Token vs Access Token（Token and Token Management） |
+| `discovery` | 探索與註冊 | 3 | Authorization Server Metadata（RFC 8414）、Dynamic Client Registration（RFC 7591／7592）（Discovery and Registration） |
+| `security` | 安全性 | 4 | Security BCP（RFC 9700）、威脅模型（RFC 6819）、redirect URI、state / CSRF、PAR、DPoP、mTLS、Private Key JWT（Security + High Security OAuth） |
+| `extensions` | 其他擴充 | 5 | Assertions（RFC 7521–7523）、Issuer Identification（RFC 9207）、RAR、Step-up（Additional Extensions） |
+| `ai` | 草案與 AI 代理 | 6 | MCP 授權、Client ID Metadata Document、Cross-App Access、Workload Authorization Grant（Draft Specs） |
+| `oidc` | OpenID Connect | 7 | OIDC Core、Discovery、UserInfo、登入流程實作（Protocols Built on OAuth 2.0） |
+| `related` | 相關協定 | 8 | FAPI、GNAP、WebAuthn / passkeys、HTTP Message Signatures、OpenID4VC、IPSIE、UMA、IndieAuth（Related Work） |
+| `specs` | 規格索引 | 9 | RFC / draft 對照表、各規格一句話說明與狀態、程式庫與服務 |
+| `troubleshooting` | 常見問題 | 10 | 常見錯誤碼（`invalid_grant` 等）、FAQ |
 
-Pick an unused `sidebar.order` value for a new section and update this table. The section `index.mdx` links its child pages manually under `## 本區文章`; when adding a page, add it to that list too and remove it from the `{/* 規劃中：... */}` comment, which lists the planned pages not yet written. Also keep the home page `index.mdx` section list in sync when adding or renaming a section.
+The split follows the OAuth 2.0 page on oauth.net (`public/2/index.php` in aaronpk/oauth.net); article slugs reuse oauth.net's where one exists (e.g. `/tokens/jwt-access-tokens/` for `oauth.net/2/jwt-access-tokens/`). Pick an unused `sidebar.order` value for a new section and update this table. The section `index.mdx` links its child pages manually under `## 本區文章`; when adding a page, add it to that list too and remove it from the `{/* 規劃中：... */}` comment, which lists the planned pages not yet written. Also keep the home page `index.mdx` section list in sync when adding or renaming a section.
 
 ## Writing content
 
