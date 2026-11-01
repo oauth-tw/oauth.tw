@@ -11,4 +11,10 @@ OAuth 依用戶端類型與使用情境定義了多種授權類型（grant type�
 
 ## 本區文章
 
-{/* 規劃中：authorization-code、pkce（RFC 7636）、client-credentials、device-code（RFC 8628）、refresh-token、implicit（不建議使用）、password（不建議使用） */}
+- [授權碼流程（Authorization Code）](/grant-types/authorization-code/)：透過瀏覽器重新導向取得單次授權碼，並搭配 PKCE 於後端換取存取權杖的核心流程
+- [PKCE](/grant-types/pkce/)：`code_verifier` 與 `S256` `code_challenge` 計算範例，以及防範授權碼攔截與注入攻擊的機制
+- [用戶端憑證流程（Client Credentials）](/grant-types/client-credentials/)：適用於機器對機器（M2M）與後端服務通訊、無使用者參與的授權流程
+- [裝置授權流程（Device Authorization）](/grant-types/device-code/)：讓智慧電視、遠端 CLI 等無瀏覽器或輸入受限裝置透過第二台裝置完成授權（RFC 8628）
+- [更新權杖流程（Refresh Token）](/grant-types/refresh-token/)：使用 `grant_type=refresh_token` 換發新存取權杖、`scope` 縮減規則與輪替機制
+- [Implicit（不建議使用）](/grant-types/implicit/)：為什麼 `response_type=token` 在 RFC 9700 中不建議使用並在 OAuth 2.1 移除，以及如何改用授權碼搭配 PKCE
+- [Password（不建議使用）](/grant-types/password/)：為什麼 `grant_type=password` 在 RFC 9700 中被明確禁止（MUST NOT）並在 OAuth 2.1 移除，以及替代方案

@@ -1,0 +1,139 @@
+---
+title: 更新權杖流程（Refresh Token）
+description: 使用 grant_type=refresh_token 換發新存取權杖的請求流程、scope 縮減規則，以及公開用戶端的權杖輪替與綁定發送者要求
+sidebar:
+  order: 5
+---
+
+> 本文依據 RFC 6749 §1.5、§6、RFC 9700 §2.2.2、§4.14 與 `draft-ietf-oauth-v2-1-17` §4.3，內容查證於 2026 年 11 月。
+
+**更新權杖（Refresh Token）**是授權伺服器核發給用戶端的憑證，用於在目前的存取權杖（Access Token）過期或失效時，**不需要終端使用者再次介入操作**，即可向授權伺服器換取一張新的存取權杖（[RFC 6749 §1.5](https://www.rfc-editor.org/rfc/rfc6749#section-1.5)）。
+
+本文聚焦在向權杖端點發起 `grant_type=refresh_token` 的協定請求流程與規範要求。
+
+## 為什麼需要更新權杖流程？
+
+存取權杖通常會被傳送到各個資源伺服器（API），因此有效期限通常設計得較短（例如 5 到 60 分鐘），以限制權杖外洩時的暴露時間窗。
+
+與之相對，**更新權杖絕對不會（never）傳送給資源伺服器**，它只保存在用戶端與授權伺服器之間，並在需要換發新存取權杖時，單獨傳送給授權伺服器的權杖端點（Token Endpoint）。
+
+是否核發更新權杖完全由授權伺服器自行決定（[RFC 6749 §1.5](https://www.rfc-editor.org/rfc/rfc6749#section-1.5)）。根據 [RFC 9700 §4.14.2](https://www.rfc-editor.org/rfc/rfc9700#section-4.14.2) 與 [`draft-ietf-oauth-v2-1-17` §3.2.3](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-17#section-3.2.3)，授權伺服器必須（在 OAuth 2.1 為 SHOULD）根據風險評估與安全政策（例如用戶端是否要求了 `offline_access` scope，以及用戶端類型）來決定是否對特定用戶端核發更新權杖。
+
+## 協定流程圖
+
+```text
++------------+          +------------+          +------------+
+|   用戶端   |          | 授權伺服器 |          | 資源伺服器 |
+|  (Client)  |          |    (AS)    |          |    (RS)    |
++------------+          +------------+          +------------+
+      |                       |                       |
+      |--(1) 初始授權流程 --->|                       |
+      |<-(2) access_token ----|                       |
+      |      + refresh_token  |                       |
+      |                       |                       |
+      |--(3) 攜帶 access_token 呼叫 API ------------->|
+      |<-(4) access_token 已過期 (401 invalid_token) -|
+      |                       |                       |
+      |--(5) POST /token ---->|                       |
+      |      (grant_type=     |                       |
+      |       refresh_token)  |                       |
+      |<-(6) 新 access_token -|                       |
+      |   (+ 新 refresh_token)|                       |
+      |                       |                       |
+```
+
+## 更新權杖請求（Refresh Token Request）
+
+當存取權杖即將過期或已過期時，用戶端向授權伺服器的權杖端點發起 HTTP `POST` 請求（[RFC 6749 §6](https://www.rfc-editor.org/rfc/rfc6749#section-6)、[`draft-ietf-oauth-v2-1-17` §4.3.1](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-17#section-4.3.1)）：
+
+```http
+POST /token HTTP/1.1
+Host: as.example.com
+Authorization: Basic ZXhhbXBsZS1hcHA6czNjcjN0
+Content-Type: application/x-www-form-urlencoded
+
+grant_type=refresh_token
+&refresh_token=tGzv3JOkF0XG5Qx2TlKWIA
+&scope=contacts.read
+```
+
+### 請求參數規範
+
+| 參數            | 是否必填     | 說明                                                                  |
+| --------------- | ------------ | --------------------------------------------------------------------- |
+| `grant_type`    | **REQUIRED** | 值必須設為 `refresh_token`                                            |
+| `refresh_token` | **REQUIRED** | 先前由授權伺服器核發給該用戶端的更新權杖                              |
+| `scope`         | OPTIONAL     | 請求的[授權範圍](/getting-started/scope/)；可省略或指定縮減後的子集合 |
+
+### 用戶端認證與綁定檢查
+
+更新權杖嚴格綁定（bound）在當初獲發該權杖的 `client_id`、以及資源擁有者同意的 `scope` 與資源伺服器上（[RFC 6749 §6](https://www.rfc-editor.org/rfc/rfc6749#section-6)、[§10.4](https://www.rfc-editor.org/rfc/rfc6749#section-10.4)、[RFC 9700 §4.14.2](https://www.rfc-editor.org/rfc/rfc9700#section-4.14.2)）。在處理更新請求時，授權伺服器**必須（MUST）**：
+
+1. **驗證機密用戶端身分**：若用戶端為[機密用戶端](/getting-started/client-types/)（或已獲發認證憑證），用戶端**必須（MUST）**進行[用戶端認證](/getting-started/client-authentication/)，且授權伺服器必須驗證該更新權杖確實是核發給該通過認證的用戶端。
+2. **驗證更新權杖與授權狀態**：驗證更新權杖本身未過期、未被撤銷，且對應的授權許可（Grant）仍然有效（[`draft-ietf-oauth-v2-1-17` §4.3.1](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-17#section-4.3.1)）。
+
+## `scope` 縮減規則（Downscoping）
+
+在 `grant_type=refresh_token` 請求中，`scope` 參數遵循「只能縮減、不能擴張」的規則（[RFC 6749 §6](https://www.rfc-editor.org/rfc/rfc6749#section-6)、[`draft-ietf-oauth-v2-1-17` §4.3.1](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-17#section-4.3.1)）：
+
+- **省略 `scope` 時**：視為請求與資源擁有者當初原始授予的 `scope` 完全相同的範圍。
+- **指定 `scope` 時（縮減範圍）**：請求的 `scope` **絕對不能（MUST NOT）**包含任何當初資源擁有者未曾授予的權限項目（若超出範圍，授權伺服器會回傳 `invalid_scope` 錯誤）。用戶端可以利用這個機制，拿一張擁有廣泛權限的更新權杖（例如 `contacts.read calendar.read`），換發出一張只具備單一最小權限（例如 `contacts.read`）的存取權杖，以交給特定子系統呼叫 API。
+- **授權已在伺服器端被縮減時**：若使用者事後在帳號設定中撤銷了部分權限，授權伺服器**可以（MAY）**核發縮減範圍後的存取權杖，且此時在回應中**必須（MUST）**包含 `scope` 參數告知用戶端實際剩餘的範圍。
+
+## 權杖回應與更新權杖輪替
+
+驗證通過後，授權伺服器回傳新的 `access_token`，並**可以（MAY）**一併核發一張新的 `refresh_token`（[RFC 6749 §6](https://www.rfc-editor.org/rfc/rfc6749#section-6)、[`draft-ietf-oauth-v2-1-17` §4.3.2](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-17#section-4.3.2)）：
+
+```http
+HTTP/1.1 200 OK
+Content-Type: application/json
+Cache-Control: no-store
+
+{
+  "access_token": "3ZpuoGaGFks2ADtjdNXqBB",
+  "token_type": "Bearer",
+  "expires_in": 3600,
+  "refresh_token": "uH0w4KPlG1YH6Ry3UmLXJB",
+  "scope": "contacts.read"
+}
+```
+
+- **舊更新權杖的替換**：一旦授權伺服器在回應中核發了新的 `refresh_token`，用戶端**必須（MUST）**立即丟棄舊的更新權杖，並在下次更新時改用新的更新權杖。
+- **新更新權杖的 `scope`**：即使本次請求透過 `scope` 參數縮減了新**存取權杖**的權限，新核發的**更新權杖**其 `scope` **必須（MUST）**維持與請求中所帶舊更新權杖的 `scope` 相同（除非該授權本身的範圍已被撤銷縮減，見 [RFC 6749 §6](https://www.rfc-editor.org/rfc/rfc6749#section-6) 與 [`draft-ietf-oauth-v2-1-17` §4.3.3](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-17#section-4.3.3)），如此用戶端下次仍能換發完整範圍內的存取權杖。
+- **常見錯誤碼**：若更新權杖已過期、被使用者撤銷、因輪替而作廢，或屬於其他用戶端，授權伺服器會回傳 HTTP 400 與 `"error": "invalid_grant"`。
+
+## 公開用戶端的強制安全防護（RFC 9700 & OAuth 2.1）
+
+對於沒有用戶端認證憑證的[公開用戶端（Public Client）](/getting-started/client-types/)（如 SPA 與行動 App），如果更新權杖不慎外洩，攻擊者不需要任何密鑰就能直接呼叫 `grant_type=refresh_token` 持續換取新的存取權杖。
+
+因此，[RFC 9700 §2.2.2](https://www.rfc-editor.org/rfc/rfc9700#section-2.2.2)、[§4.14.2](https://www.rfc-editor.org/rfc/rfc9700#section-4.14.2) 與 [`draft-ietf-oauth-v2-1-17` §4.3.1](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-17#section-4.3.1) 明確規定，核發給公開用戶端的更新權杖**必須（MUST）**採用以下兩種防護機制之一：
+
+### 1. 綁定發送者的權杖（Sender-Constrained Refresh Tokens）
+
+將更新權杖以密碼學方式綁定在該用戶端實例持有的私鑰上，例如使用 **DPoP（Demonstrating Proof of Possession，[RFC 9449](https://www.rfc-editor.org/rfc/rfc9449)）** 或 **mTLS（[RFC 8705](https://www.rfc-editor.org/rfc/rfc8705)）**。即使攻擊者竊取了更新權杖字串，因為沒有對應的私鑰產生簽章或完成 TLS 交握，也無法在權杖端點使用它。
+
+### 2. 更新權杖輪替（Refresh Token Rotation）
+
+若未使用綁定發送者機制，授權伺服器就必須實作**更新權杖輪替（又稱單次使用更新權杖）**：
+
+1. 每次用戶端使用更新權杖 `RT1` 成功換取新存取權杖時，授權伺服器都核發一張新的 `RT2`，並將 `RT1` 標記為已作廢。
+2. **重放與盜用偵測**：如果 `RT1` 曾經外洩並同時被攻擊者與合法用戶端持有，當其中一方先用掉 `RT1` 換取 `RT2` 後，另一方隨後拿著已作廢的 `RT1` 來請求時，授權伺服器就會立刻察覺發生了權杖外洩。
+3. **全面撤銷**：由於授權伺服器無法分辨哪一邊才是合法用戶端，此時授權伺服器**必須撤銷目前有效的更新權杖（`RT2`）以及該授權鏈關聯的所有存取權限**（[RFC 9700 §4.14.2](https://www.rfc-editor.org/rfc/rfc9700#section-4.14.2)、[`draft-ietf-oauth-v2-1-17` §4.3.1](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-17#section-4.3.1)），強制要求使用者重新登入授權。
+
+<Aside type="note" title="輪替在網路不穩時的取捨">
+  [`draft-ietf-oauth-v2-1-17`
+  §4.3.3](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-17#section-4.3.3)
+  指出，更新權杖輪替有一個實務限制：如果授權伺服器已核發新權杖並作廢舊權杖，但
+  HTTP
+  回應在傳回給用戶端途中因網路斷線而遺失，用戶端手上只剩已作廢的舊權杖，重試時會觸發重放警報而必須重新登入。若要避免此問題，建議優先採用綁定發送者（如
+  DPoP）的更新權杖。
+</Aside>
+
+此外，更新權杖在傳輸與儲存時都**必須（MUST）**保持機密（[RFC 6749 §10.4](https://www.rfc-editor.org/rfc/rfc6749#section-10.4)），在用戶端閒置一段時間後**應該（SHOULD）**自動過期，且授權伺服器可在使用者更改密碼或登出等安全事件發生時自動撤銷更新權杖（[RFC 9700 §4.14.2](https://www.rfc-editor.org/rfc/rfc9700#section-4.14.2)）。針對瀏覽器端應用程式（SPA），還需遵守 [RFC 10017 §6.3.2.3](https://www.rfc-editor.org/rfc/rfc10017#section-6.3.2.3) 的額外期限限制。
+
+## 參考資料
+
+- [RFC 6749: The OAuth 2.0 Authorization Framework §1.5 & §6 - Refreshing an Access Token](https://www.rfc-editor.org/rfc/rfc6749#section-6)
+- [RFC 9700: Best Current Practice for OAuth 2.0 Security §4.14 - RefreshTokens](https://www.rfc-editor.org/rfc/rfc9700#section-4.14)
+- [The OAuth 2.1 Authorization Framework (`draft-ietf-oauth-v2-1-17`) §4.3 - Refresh Token Grant](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-17#section-4.3)
+- [OAuth.net: Refresh Token Grant](https://oauth.net/2/grant-types/refresh-token/)

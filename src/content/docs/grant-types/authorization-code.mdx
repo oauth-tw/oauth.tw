@@ -1,0 +1,194 @@
+---
+title: 授權碼流程（Authorization Code）
+description: OAuth 2.0 與 2.1 的核心授權流程：透過瀏覽器重新導向取得單次授權碼，並搭配 PKCE 於後端換取存取權杖
+sidebar:
+  order: 1
+---
+
+> 本文依據 RFC 6749 §4.1、RFC 7636、RFC 9700 §2.1 與 `draft-ietf-oauth-v2-1-17` §4.1，內容查證於 2026 年 11 月。
+
+**授權碼流程（Authorization Code Grant）**是 OAuth 2.0（[RFC 6749 §4.1](https://www.rfc-editor.org/rfc/rfc6749#section-4.1)）與 [OAuth 2.1](/getting-started/oauth-2-1/)（[`draft-ietf-oauth-v2-1-17` §4.1](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-17#section-4.1)）中最核心且最廣泛使用的授權類型（Grant Type）。
+
+只要應用程式需要代表終端使用者（資源擁有者，Resource Owner）取得存取權限——無論是伺服器端 Web 應用程式、單頁應用程式（SPA），或是行動與桌面原生應用程式（Native App）——都應該使用授權碼流程，並且**一律搭配 [PKCE](/grant-types/pkce/)**。
+
+## 為什麼需要兩階段交換？
+
+授權碼流程將取得權杖的過程拆成兩個階段：
+
+1. **前端管道（Front-Channel）**：用戶端（Client）將使用者的瀏覽器（User Agent）重新導向至授權伺服器（Authorization Server）。使用者完成登入並同意授權後，授權伺服器透過瀏覽器將一張短效、單次使用的**授權碼（Authorization Code）**重新導向回用戶端。
+2. **後端管道（Back-Channel）**：用戶端直接由程式向授權伺服器的權杖端點（Token Endpoint）發起 HTTPS `POST` 請求，附上授權碼、PKCE 驗證碼（`code_verifier`）以及用戶端憑證（若為[機密用戶端](/getting-started/client-types/)），換取真正的**存取權杖（Access Token）**與選用的**更新權杖（Refresh Token）**。
+
+這種設計確保敏感的存取權杖與更新權杖不會經過瀏覽器的 URL 列、歷史紀錄或頁面腳本，同時讓授權伺服器有機會在核發權杖前驗證用戶端身分與 PKCE 挑戰。
+
+## 協定流程圖
+
+```text
++------------+          +------------+          +------------+
+|   用戶端   |          | 使用者代理 |          | 授權伺服器 |
+|  (Client)  |          |  (Browser) |          |    (AS)    |
++------------+          +------------+          +------------+
+      |                       |                       |
+      |--(1) 導向授權端點 --->|                       |
+      |  (+ code_challenge)   |--(2) GET /authorize ->|
+      |                       |  (使用者登入並同意)   |
+      |                       |<-(3) 302 重新導向 ----|
+      |<-(4) 傳回授權碼 code -|  (附帶 code 與 state) |
+      |                       |                       |
+      |--(5) POST /token (code + code_verifier) ----->|
+      |<-(6) 回傳 access_token (與 refresh_token) ----|
+      |                       |                       |
+```
+
+1. **準備 PKCE 並導向**：用戶端先在本地產生隨機的 `code_verifier` 並計算出 `code_challenge`，接著將使用者的瀏覽器導向授權伺服器的授權端點（Authorization Endpoint）。
+2. **使用者驗證與同意**：瀏覽器向授權端點發送請求。授權伺服器驗證資源擁有者的身分，並顯示同意畫面（Consent Screen）詢問是否授予請求的 [`scope`](/getting-started/scope/)。
+3. **核發授權碼**：資源擁有者同意後，授權伺服器將瀏覽器重新導向回用戶端預先註冊的重新導向 URI（`redirect_uri`）。
+4. **接收授權碼**：用戶端從重新導向 URI 的 query 參數中取出 `code` 與 `state`，並先檢查 `state` 是否與當初發出時一致。
+5. **換取權杖**：用戶端直接向授權伺服器的權杖端點發起 `POST` 請求，提交 `code` 與 `code_verifier`（機密用戶端一併進行[用戶端認證](/getting-started/client-authentication/)）。
+6. **回傳權杖**：授權伺服器核對授權碼、PKCE 與用戶端身分無誤後，回傳 `access_token`（以及選用的 `refresh_token`）。
+
+## 步驟一：授權請求（Authorization Request）
+
+用戶端構造授權端點的 URL，將使用者的瀏覽器導向該位址（[RFC 6749 §4.1.1](https://www.rfc-editor.org/rfc/rfc6749#section-4.1.1)、[`draft-ietf-oauth-v2-1-17` §4.1.1](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-17#section-4.1.1)）：
+
+```http
+GET /authorize?response_type=code
+  &client_id=example-app
+  &redirect_uri=https%3A%2F%2Fapp.example.com%2Fcallback
+  &scope=contacts.read%20calendar.read
+  &state=xyz987654321
+  &code_challenge=E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM
+  &code_challenge_method=S256 HTTP/1.1
+Host: as.example.com
+```
+
+### 請求參數規範
+
+| 參數                    | RFC 6749（OAuth 2.0）                                         | `draft-ietf-oauth-v2-1-17`（OAuth 2.1）        | 說明                                                            |
+| ----------------------- | ------------------------------------------------------------- | ---------------------------------------------- | --------------------------------------------------------------- |
+| `response_type`         | **REQUIRED**（值為 `code`）                                   | **REQUIRED**（值為 `code`）                    | 指定要求回傳授權碼                                              |
+| `client_id`             | **REQUIRED**                                                  | **REQUIRED**                                   | 用戶端註冊時取得的識別碼                                        |
+| `code_challenge`        | 擴充定義於 [RFC 7636](https://www.rfc-editor.org/rfc/rfc7636) | **REQUIRED**（除非符合 §7.5.1 例外）           | 由 `code_verifier` 雜湊產生的 [PKCE](/grant-types/pkce/) 挑戰值 |
+| `code_challenge_method` | 選用（RFC 7636 預設 `plain`）                                 | **REQUIRED**（必須為 `S256`）                  | PKCE 挑戰計算方式；OAuth 2.1 已禁止 `plain`                     |
+| `redirect_uri`          | OPTIONAL                                                      | 僅註冊一組時 OPTIONAL；註冊多組時 **REQUIRED** | 授權完成後將瀏覽器導回的位址                                    |
+| `scope`                 | OPTIONAL                                                      | OPTIONAL                                       | 請求的[授權範圍](/getting-started/scope/)，以空白分隔           |
+| `state`                 | **RECOMMENDED**                                               | OPTIONAL                                       | 用戶端維持請求與回呼之間狀態的不透明值，兼作 CSRF 防護          |
+
+`state` 與 `scope` 參數會出現在瀏覽器網址列中，因此**不應該（SHOULD NOT）**以明文包含敏感的用戶端或資源擁有者資訊（[`draft-ietf-oauth-v2-1-17` §4.1.1](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-17#section-4.1.1)）。
+
+### 重新導向 URI 的嚴格比對
+
+根據 [RFC 9700 §2.1](https://www.rfc-editor.org/rfc/rfc9700#section-2.1) 與 [`draft-ietf-oauth-v2-1-17` §4.1.1](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-17#section-4.1.1)，授權伺服器在比對請求中的 `redirect_uri` 與預先註冊的位址時，**必須（MUST）**使用精確字串比對（Exact String Matching；唯一的例外是原生應用程式在本地 loopback 介面 `127.0.0.1` 或 `[::1]` 上的動態埠號）。此外，用戶端與授權伺服器都**絕對不能（MUST NOT）**暴露開放重新導向器（Open Redirector，[RFC 9700 §4.11](https://www.rfc-editor.org/rfc/rfc9700#section-4.11)）。
+
+## 步驟二：授權回應（Authorization Response）
+
+當使用者同意授權後，授權伺服器將瀏覽器以 HTTP `302 Found`（或 `303 See Other`）重新導向至 `redirect_uri`（[RFC 6749 §4.1.2](https://www.rfc-editor.org/rfc/rfc6749#section-4.1.2)、[`draft-ietf-oauth-v2-1-17` §4.1.2](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-17#section-4.1.2)）：
+
+```http
+HTTP/1.1 302 Found
+Location: https://app.example.com/callback?code=SplxlOBeZQQYbYS6WxSbIA
+  &state=xyz987654321
+  &iss=https%3A%2F%2Fas.example.com
+```
+
+### 回應參數規範
+
+- **`code`（REQUIRED）**：授權伺服器產生的授權碼。
+  - **短效性**：授權碼**必須（MUST）**在核發後短時間內過期以降低外洩風險，規範**建議（RECOMMENDED）**最長有效期限不超過 **10 分鐘**（[RFC 6749 §4.1.2](https://www.rfc-editor.org/rfc/rfc6749#section-4.1.2)、[`draft-ietf-oauth-v2-1-17` §4.1.2](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-17#section-4.1.2)）。
+  - **單次使用與綁定**：授權碼會綁定至該 `client_id`、`code_challenge` 與 `redirect_uri`。用戶端**絕對不能（MUST NOT）**重複使用同一個授權碼。
+- **`state`（若授權請求有帶則為 REQUIRED）**：授權伺服器必須原封不動回傳用戶端在授權請求中傳送的 `state` 值。
+- **`iss`（OAuth 2.1 中為 REQUIRED）**：授權伺服器的發行者識別碼（Issuer Identifier，源自 [RFC 9207](https://www.rfc-editor.org/rfc/rfc9207)），用於防範混淆攻擊（Mix-Up Attack）。RFC 6749 原文並無此參數，但在 [`draft-ietf-oauth-v2-1-17` §4.1.2](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-17#section-4.1.2) 中已列為必要回傳欄位。
+
+### 授權端點錯誤回應
+
+若授權請求失敗，處理方式取決於失敗原因（[RFC 6749 §4.1.2.1](https://www.rfc-editor.org/rfc/rfc6749#section-4.1.2.1)、[`draft-ietf-oauth-v2-1-17` §4.1.2.1](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-17#section-4.1.2.1)）：
+
+- **`redirect_uri` 或 `client_id` 無效／不符**：授權伺服器**絕對不能（MUST NOT）**自動將瀏覽器重新導向至該無效的 URI（避免被當成開放重新導向器或將錯誤送給攻擊者），而**應該（SHOULD）**直接在授權伺服器頁面上向資源擁有者顯示錯誤訊息（OAuth 2.1 建議使用 HTTP 400 狀態碼）。
+- **其他錯誤（例如使用者拒絕授權）**：授權伺服器會重新導向回 `redirect_uri`，並在 query 參數中帶上 `error`（REQUIRED，常見值包括 `access_denied`、`invalid_request`、`unauthorized_client`、`unsupported_response_type`、`invalid_scope`、`server_error`、`temporarily_unavailable`）、選用的 `error_description`、`error_uri`，以及原請求的 `state`。
+
+## 步驟三：權杖請求（Token Request）
+
+用戶端收到 `code` 後，向授權伺服器的權杖端點發起 `POST` 請求（[RFC 6749 §4.1.3](https://www.rfc-editor.org/rfc/rfc6749#section-4.1.3)、[`draft-ietf-oauth-v2-1-17` §4.1.3](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-17#section-4.1.3)）。
+
+若為[機密用戶端](/getting-started/client-types/)，**必須（MUST）**進行[用戶端認證](/getting-started/client-authentication/)；若為公開用戶端，則改在請求本文帶上 `client_id`。以下是機密用戶端以 HTTP Basic（`client_secret_basic`）認證的範例：
+
+```http
+POST /token HTTP/1.1
+Host: as.example.com
+Authorization: Basic ZXhhbXBsZS1hcHA6czNjcjN0
+Content-Type: application/x-www-form-urlencoded
+
+grant_type=authorization_code
+&code=SplxlOBeZQQYbYS6WxSbIA
+&code_verifier=dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk
+&redirect_uri=https%3A%2F%2Fapp.example.com%2Fcallback
+```
+
+### 權杖請求參數
+
+| 參數            | RFC 6749 §4.1.3                                 | `draft-ietf-oauth-v2-1-17` §4.1.3                                     | 說明                                                                                            |
+| --------------- | ----------------------------------------------- | --------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| `grant_type`    | **REQUIRED**                                    | **REQUIRED**                                                          | 值必須為 `authorization_code`                                                                   |
+| `code`          | **REQUIRED**                                    | **REQUIRED**                                                          | 從授權端點收到的授權碼                                                                          |
+| `code_verifier` | 擴充定義於 RFC 7636（**REQUIRED**）             | 授權請求含 `code_challenge` 時 **REQUIRED**（否則 **MUST NOT** 傳送） | 原始的 PKCE 驗證字串                                                                            |
+| `redirect_uri`  | 授權請求有包含時 **REQUIRED**，且值必須完全相同 | **已移除**（見下方說明）                                              | 在 OAuth 2.0 中用於確認重新導向位址一致                                                         |
+| `client_id`     | 未透過其他方式進行用戶端認證時 **REQUIRED**     | 同左                                                                  | 公開用戶端必填；機密用戶端依所用的[用戶端認證方式](/getting-started/client-authentication/)傳遞 |
+
+<Aside type="note" title="OAuth 2.1 移除權杖請求中的 redirect_uri">
+  在 OAuth 2.0（RFC 6749 §4.1.3）中，若授權請求帶有
+  `redirect_uri`，權杖請求就必須再傳一次相同的 `redirect_uri`。但在 [OAuth
+  2.1（`draft-ietf-oauth-v2-1-17` §4.1.3 與
+  §10.2）](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-17#section-10.2)
+  中，由於 PKCE 已經能完整防範授權碼注入，這項重複檢查被移除（註：草案
+  `draft-ietf-oauth-v2-1-17` §3.2.2 的一處範例仍殘留
+  `redirect_uri`，屬草案內部不一致，規範條文以 §4.1.3 與 §10.2 為準）。實務上與
+  OAuth 2.0 相容的授權伺服器通常仍要求提供 `redirect_uri`，因此多數用戶端 SDK
+  仍會一併帶上。
+</Aside>
+
+## 步驟四：權杖回應與重放防護
+
+驗證成功後，授權伺服器回傳 HTTP 200 與 JSON 格式的權杖回應，並**必須（MUST）**包含 `Cache-Control: no-store` 標頭（RFC 6749 §5.1 另要求 `Pragma: no-cache`，OAuth 2.1 §3.2.3 已移除 `Pragma` 要求）：
+
+```http
+HTTP/1.1 200 OK
+Content-Type: application/json
+Cache-Control: no-store
+
+{
+  "access_token": "2YotnFZFEjr1zCsicMWpAA",
+  "token_type": "Bearer",
+  "expires_in": 3600,
+  "refresh_token": "tGzv3JOkF0XG5Qx2TlKWIA",
+  "scope": "contacts.read calendar.read"
+}
+```
+
+- **單次兌換與撤銷機制**：根據 [RFC 6749 §4.1.2](https://www.rfc-editor.org/rfc/rfc6749#section-4.1.2) 與 [`draft-ietf-oauth-v2-1-17` §4.1.3](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-17#section-4.1.3)，授權伺服器針對同一個授權碼**必須（MUST）**只核發一次存取權杖。若收到第二個使用相同授權碼的有效權杖請求，授權伺服器**必須（MUST）**拒絕該請求，且**應該（SHOULD）**在可行時撤銷先前基於該授權碼核發的所有存取權杖與更新權杖。
+- **避免阻斷服務（DoS）**：[`draft-ietf-oauth-v2-1-17` §7.5.3](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-17#section-7.5.3) 特別提醒，只有當重放的權杖請求本身包含有效的其他參數（例如通過用戶端認證且 `code_verifier` 正確）時，才應該觸發權杖撤銷；若重放請求帶有錯誤的參數（例如攻擊者拿偷來的 `code` 亂猜 `code_verifier`），授權伺服器**不應該（SHOULD NOT）**撤銷已核發的合法權杖，以免攻擊者利用重放錯誤請求對合法使用者發動阻斷服務攻擊。
+- **常見權杖端點錯誤碼**（[RFC 6749 §5.2](https://www.rfc-editor.org/rfc/rfc6749#section-5.2)）：若授權碼已過期、已使用過、`redirect_uri` 不符或 PKCE `code_verifier` 驗證失敗，授權伺服器會回傳 HTTP 400 與 `"error": "invalid_grant"`。
+
+## 一律搭配 PKCE（含機密用戶端）
+
+早期 PKCE（[RFC 7636](https://www.rfc-editor.org/rfc/rfc7636)）是為了保護沒有密鑰的原生應用程式而設計，但現行的安全規範已將其擴大至所有用戶端：
+
+- **RFC 9700（Security BCP）§2.1.1**：公開用戶端**必須（MUST）**使用 PKCE；機密用戶端**建議（RECOMMENDED）**使用 PKCE，因為它能有效防止授權碼被盜用與授權碼注入攻擊（Authorization Code Injection）；授權伺服器則**必須（MUST）**支援 PKCE。
+- **OAuth 2.1（`draft-ietf-oauth-v2-1-17` §7.5.1.1）**：所有用戶端**必須（REQUIRED）**使用 `code_challenge` 與 `code_verifier`，且授權伺服器**必須（MUST）**強制要求，唯一的例外是同時滿足「用戶端為機密用戶端」且「授權伺服器有合理把握該用戶端已正確實作 OpenID Connect `nonce` 防護」（即便如此仍為 RECOMMENDED）。
+
+關於 `code_verifier` 與 `code_challenge` 的產生規則與安全細節，請參閱 [PKCE](/grant-types/pkce/)。
+
+## `state` 參數與 CSRF 防護
+
+在授權碼流程中，如果用戶端沒有驗證重新導向回呼是否源自同一個瀏覽器發起的授權請求，攻擊者就能發動**跨站請求偽造（Cross-Site Request Forgery，CSRF）**攻擊：攻擊者先在自己的裝置上取得合法授權碼，攔截下來不兌換，再誘導受害者的瀏覽器造訪帶有該授權碼的 `redirect_uri`，使受害者的瀏覽器綁定到攻擊者的帳號資源上。
+
+根據 [RFC 6749 §4.1.1](https://www.rfc-editor.org/rfc/rfc6749#section-4.1.1) 與 [RFC 9700 §2.1](https://www.rfc-editor.org/rfc/rfc9700#section-2.1)：
+
+1. **用戶端必須（MUST）防範 CSRF 攻擊**。
+2. **透過 `state` 防護**：傳統作法是在發起授權請求時產生一個不可預測、單次使用的隨機雜湊值放入 `state` 參數，並透過加密 Cookie 或伺服器端 Session 將它安全綁定至當前的瀏覽器（User Agent）。當瀏覽器帶著 `code` 與 `state` 回到 `redirect_uri` 時，用戶端必須核對回傳的 `state` 是否與當前瀏覽器綁定的值相符。
+3. **PKCE 提供的 CSRF 防護**：[RFC 9700 §2.1](https://www.rfc-editor.org/rfc/rfc9700#section-2.1) 指出，如果用戶端已確保授權伺服器支援並強制執行 PKCE（且 `code_verifier` 同樣為單次交易專屬並安全綁定至該瀏覽器 Session），則用戶端**可以（MAY）**依賴 PKCE 來提供 CSRF 防護。實務上，許多用戶端仍會同時使用 PKCE 與 `state`（用 `state` 保存登入前頁面路徑等應用層狀態並做雙重檢查）。
+
+## 參考資料
+
+- [RFC 6749: The OAuth 2.0 Authorization Framework §4.1 - Authorization Code Grant](https://www.rfc-editor.org/rfc/rfc6749#section-4.1)
+- [RFC 9700: Best Current Practice for OAuth 2.0 Security §2.1 - Protecting Redirect-Based Flows](https://www.rfc-editor.org/rfc/rfc9700#section-2.1)
+- [The OAuth 2.1 Authorization Framework (`draft-ietf-oauth-v2-1-17`) §4.1 - Authorization Code Grant](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-17#section-4.1)
+- [OAuth.net: Authorization Code Grant](https://oauth.net/2/grant-types/authorization-code/)
