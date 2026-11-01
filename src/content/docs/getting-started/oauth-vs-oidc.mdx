@@ -1,0 +1,111 @@
+---
+title: OAuth 與 OpenID Connect
+description: 為什麼 OAuth 不是身分驗證協定、拿存取權杖當登入憑證的風險，以及 OpenID Connect 與 ID Token 如何解決這個問題
+sidebar:
+  order: 6
+---
+
+> 本文依據 RFC 6749、OpenID Connect Core 1.0 與 `draft-ietf-oauth-v2-1-17` §1，內容查證於 2026 年 11 月。
+
+在開發「使用 Google／LINE／GitHub 帳號登入」功能時，初學者最常遇到的誤解就是把 OAuth 2.0 當成身分驗證（Authentication）協定來用。
+
+事實上，[OAuth 2.0（RFC 6749）](https://www.rfc-editor.org/rfc/rfc6749) 與 [OAuth 2.1（`draft-ietf-oauth-v2-1-17` §1）](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-17#section-1) 都明確指出：**OAuth 是授權（Authorization）協定，不是身分驗證（Authentication）協定**。如果你需要確認「目前坐在螢幕前的使用者是誰」並讓他登入你的應用程式，你應該使用建立在 OAuth 2.0 之上的 **OpenID Connect（OIDC）**。
+
+## 授權（Authorization）vs 身分驗證（Authentication）
+
+這兩個概念在資訊安全中解決的是完全不同的問題：
+
+- **身分驗證（Authentication，常縮寫為 AuthN）**：確認**使用者是誰**，以及該使用者目前是否真的在場（Present）。應用程式需要取得一個穩定且唯一的使用者識別碼（Identifier），以及基本屬性（例如姓名、Email）。
+- **授權（Authorization，常縮寫為 AuthZ）**：確認**某個用戶端被允許存取哪些資源**。在 OAuth 中，資源擁有者（使用者）將自己的部分權限委託（Delegate）給用戶端，用戶端拿到一張存取權杖（Access Token）去呼叫資源伺服器（API）。
+
+為什麼開發者容易混淆兩者？因為在 OAuth 的授權碼流程中，使用者確實會在授權伺服器（Authorization Server）輸入帳號密碼完成「身分驗證」，接著才按下同意授權。但請注意：**那是使用者對「授權伺服器」證明身分，而不是對「用戶端應用程式」證明身分**。
+
+## 為什麼單靠 OAuth 2.0 不能安全地實作登入？
+
+如果一個用戶端只拿到 OAuth 的存取權杖（Access Token），就試圖用它來判斷「使用者已經成功登入」，會面臨以下結構性問題與安全風險：
+
+### 1. 存取權杖對用戶端是不透明的（Opaque）
+
+在 OAuth 規範中，存取權杖的目標受眾（Audience）是**資源伺服器（RS）**，而用戶端（Client）只是權杖的持有與轉交者（[`draft-ietf-oauth-v2-1-17` §1.4](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-17#section-1.4)）。OAuth 並沒有規定存取權杖的格式，且明確要求用戶端**絕對不能（MUST NOT）**假設自己能解析存取權杖的內容。單憑收到一張存取權杖，用戶端根本無從得知這是哪一位使用者授權的。
+
+### 2. 呼叫個人資料 API 不等於證明使用者在場
+
+為了知道使用者是誰，許多早期系統的做法是：用戶端拿著存取權杖去呼叫某個專屬的個人資料 API（例如 `GET /me`），把回傳的 `user_id` 當作使用者已登入的證據。這種做法有幾個嚴重盲點：
+
+- **缺乏受眾限制（Lack of Audience Restriction）與混淆代理人攻擊**：多數單純的 `/me` API 只檢查存取權杖是否有效，不會告訴用戶端「這張權杖當初是發給哪個 `client_id` 的」。如果攻擊者誘導使用者在惡意應用程式 A 完成授權，拿到合法的存取權杖後，將這張權杖注入到目標應用程式 B（若 B 支援可被注入的管道），應用程式 B 拿去呼叫 `/me` 一樣會得到合法的使用者資料，進而讓攻擊者冒充受害者登入應用程式 B。
+- **無法反映當前的驗證狀態**：存取權杖可能是透過更新權杖（Refresh Token）在背景換發的，此時使用者早就離開電腦了。因此「擁有一張有效的存取權杖」並不代表「使用者此刻正透過瀏覽器登入」。
+- **各家 API 格式不互通**：不同服務商的個人資料 API 路徑與 JSON 欄位名稱各不相同（有的叫 `id`、有的叫 `user_id`、有的叫 `sub`），無法用同一套標準程式庫串接。
+
+## OpenID Connect（OIDC）如何解決這個問題？
+
+[**OpenID Connect 1.0**](https://openid.net/developers/how-connect-works/) 是由 OpenID Foundation 於 2014 年發布的開放標準身分層，它直接建立在 OAuth 2.0 之上，不改變 OAuth 核心流程，而是補齊了身分驗證所需的標準元件：
+
+```text
++---------------------------------------------------+
+|                OpenID Connect 1.0                 |
+| （身分驗證：ID Token、UserInfo 端點、標準 Claims）|
++---------------------------------------------------+
+|                  OAuth 2.0 / 2.1                  |
+|  （委託授權：授權碼流程、PKCE、Access Token）     |
++---------------------------------------------------+
+```
+
+當用戶端在授權請求的 [`scope`](/getting-started/scope/) 參數中包含 `openid`（例如 `scope=openid profile email`）時，授權伺服器（在 OIDC 中也稱為 **OpenID Provider，OP**）除了核發原本的存取權杖之外，還會額外核發一張 **ID Token**。
+
+### 核心元件：ID Token
+
+**ID Token** 是一張經過數位簽章的 JSON Web Token（JWT，[RFC 7519](https://www.rfc-editor.org/rfc/rfc7519)），它的設計目的與存取權杖截然不同——**ID Token 的目標受眾（Audience）正是用戶端應用程式自己**。
+
+解開後的 ID Token Payload（Claims）範例：
+
+```json
+{
+  "iss": "https://as.example.com",
+  "sub": "248289761001",
+  "aud": "example-app",
+  "exp": 1793523600,
+  "iat": 1793520000,
+  "auth_time": 1793519995,
+  "name": "王小明",
+  "email": "ming@example.com",
+  "email_verified": true
+}
+```
+
+ID Token 透過以下標準化聲明（Claims）直接解決了前述的所有安全問題：
+
+- **`iss`（Issuer）**：簽發這張 ID Token 的授權伺服器識別碼。
+- **`sub`（Subject）**：使用者在該授權伺服器下的唯一識別碼（不可變動，適合用來綁定本地資料庫帳號）。
+- **`aud`（Audience）**：這張 ID Token 是發給哪一個用戶端（`client_id`）的。用戶端**必須**驗證 `aud` 是否為自己的 `client_id`，藉此徹底防堵跨應用的權杖冒用攻擊。
+- **`exp` 與 `iat`**：有效期限與簽發時間。
+- **`auth_time`**：使用者實際完成身分驗證的時間戳記。
+- **數位簽章（JWS）**：由授權伺服器以私鑰簽署，用戶端可透過公開金鑰直接驗證內容未被竄改，甚至不需額外發起網路請求呼叫 API 就能立即確認使用者身分。
+
+### UserInfo 端點與標準 Scopes
+
+除了 ID Token 之外，OpenID Connect 也定義了一個標準化的受保護資源端點——**UserInfo Endpoint**，以及對應的標準 `scope`（`profile`、`email`、`address`、`phone`）。當用戶端需要取得更多使用者屬性時，可以拿著一併取得的存取權杖去呼叫 UserInfo 端點，並比對回傳的 `sub` 是否與 ID Token 中的 `sub` 一致。
+
+## ID Token 與 Access Token 的差異對照
+
+在同時使用 OpenID Connect 與 OAuth 時，務必分清楚這兩種權杖的職責，切勿混用：
+
+| 比較項目              | ID Token                                                                     | Access Token（存取權杖）                                                                               |
+| --------------------- | ---------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| **主要用途**          | 向用戶端證明「使用者已通過身分驗證」及使用者是誰                             | 授權用戶端代表使用者去呼叫受保護的 API                                                                 |
+| **目標受眾（`aud`）** | **用戶端（Client / Relying Party）**                                         | **資源伺服器（Resource Server / API）**                                                                |
+| **資料格式**          | 必定是簽章過的 **JWT**（[RFC 7519](https://www.rfc-editor.org/rfc/rfc7519)） | OAuth 核心未限制（可為不透明隨機字串，或依 [RFC 9068](https://www.rfc-editor.org/rfc/rfc9068) 的 JWT） |
+| **誰負責解析與驗證**  | **用戶端**必須解析並驗證簽章與 Claims                                        | **資源伺服器**負責驗證；用戶端應將其視為不透明字串                                                     |
+| **應該傳給誰**        | 留在用戶端內部驗證，不應用來呼叫一般業務 API                                 | 放入 `Authorization: Bearer` 標頭傳給資源伺服器                                                        |
+
+## 我該選哪一個？
+
+- **只需要呼叫第三方 API**（例如背景同步使用者的雲端硬碟檔案，不需要將該帳號作為你系統的登入身分）➔ 使用 **OAuth 2.0 / 2.1**。
+- **需要實作「使用者登入／單一登入（SSO）」**，或同時需要登入並存取 API ➔ 使用 **OpenID Connect**（底層依然是 OAuth 2.0 / 2.1 的授權碼＋PKCE 流程，只是加上 `openid` scope 與 ID Token 驗證）。
+
+本文部分內容改寫自 Justin Richer 所撰寫的〈[End User Authentication with OAuth 2.0](https://oauth.net/articles/authentication/)〉（oauth.net），依 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) 授權翻譯並修改。
+
+## 參考資料
+
+- [OpenID Connect Core 1.0 incorporating errata set 2](https://openid.net/specs/openid-connect-core-1_0.html)
+- [The OAuth 2.1 Authorization Framework (`draft-ietf-oauth-v2-1-17`) §1](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-17#section-1)
+- [OAuth.net: End User Authentication with OAuth 2.0](https://oauth.net/articles/authentication/)

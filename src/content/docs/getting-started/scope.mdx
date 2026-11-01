@@ -1,0 +1,95 @@
+---
+title: Scope
+description: OAuth 2.0 scope 參數的語法規則、最小權限設計原則與同意畫面實務
+sidebar:
+  order: 4
+---
+
+> 本文依據 RFC 6749 §3.3 與 `draft-ietf-oauth-v2-1-17` §1.4.1，內容查證於 2026 年 11 月。
+
+在 OAuth 中，**`scope`**（常說明為「授權範圍」）是用來限制存取權杖（Access Token）權限範圍的機制（[RFC 6749 §3.3](https://www.rfc-editor.org/rfc/rfc6749#section-3.3)）。
+
+[OAuth 的核心精神](/getting-started/what-is-oauth/)是讓用戶端（Client）以低於資源擁有者（Resource Owner）完整權限的方式存取資源。透過 `scope`，用戶端可以向授權伺服器（Authorization Server）聲明自己只需要特定類型的資源或特定等級的操作權限（例如「只讀取行事曆」而不能修改或刪除），由授權伺服器在同意畫面（Consent Screen）呈現給使用者確認，最後由資源伺服器（Resource Server）在收到 API 請求時強制執行。
+
+## `scope` 參數語法與規範
+
+根據 [RFC 6749 §3.3](https://www.rfc-editor.org/rfc/rfc6749#section-3.3) 與 [`draft-ietf-oauth-v2-1-17` §1.4.1](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-17#section-1.4.1)，`scope` 參數在授權端點（Authorization Endpoint）與權杖端點（Token Endpoint）遵循以下規範：
+
+### 語法格式
+
+`scope` 的值是由**半形空白字元（space，`%x20`）分隔**的一或多個字串（`scope-token`），且**區分大小寫（case-sensitive）**。ABNF 語法定義如下：
+
+```text
+scope       = scope-token *( SP scope-token )
+scope-token = 1*( %x21 / %x23-5B / %x5D-7E )
+```
+
+也就是說，每個 `scope-token` 可以包含除了空白、雙引號（`"`，`%x22`）與反斜線（`\`，`%x5C`）以外的所有可見 ASCII 字元。當包含多個字串時，**順序不影響語意**，每個字串都代表在請求的授權範圍中加上一項權限。
+
+在透過 URL query string 傳遞時，空白字元會經過 URL 編碼成為 `%20` 或 `+`：
+
+```http
+GET /authorize?response_type=code
+  &client_id=example-app
+  &redirect_uri=https%3A%2F%2Fapp.example.com%2Fcallback
+  &scope=contacts.read%20calendar.read
+  &code_challenge=E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM
+  &code_challenge_method=S256 HTTP/1.1
+Host: as.example.com
+```
+
+### 請求與核發的處理規則
+
+1. **授權伺服器可調整核發範圍**：授權伺服器**可以（MAY）**根據自身安全政策或資源擁有者在同意畫面上的選擇，完全或部分忽略用戶端請求的 `scope`。
+2. **實際範圍不同時必須明確回報**：如果最終核發的存取權杖 `scope` 與用戶端當初請求的不同，授權伺服器在權杖端點的回應中**必須（MUST）**包含 `scope` 參數，告知用戶端實際獲得的權限範圍：
+
+```http
+HTTP/1.1 200 OK
+Content-Type: application/json
+Cache-Control: no-store
+
+{
+  "access_token": "2YotnFZFEjr1zCsicMWpAA",
+  "token_type": "Bearer",
+  "expires_in": 3600,
+  "scope": "contacts.read"
+}
+```
+
+3. **省略 `scope` 時的行為**：如果用戶端在請求中省略了 `scope` 參數，授權伺服器**必須（MUST）**使用預先定義的預設值處理請求，或是回傳 `invalid_scope` 錯誤拒絕該請求。授權伺服器**應該（SHOULD）**在開發者文件中明確說明其 `scope` 規定與預設值。
+
+## OAuth 沒有預先定義特定 Scope 值
+
+OAuth 2.0 與 2.1 核心規格**沒有**定義任何特定的 `scope` 字串值，因為權限的切分高度取決於各個服務內部的 API 架構與業務需求。
+
+唯一的例外是建立在 OAuth 之上的標準擴充規格（Profiles / Extensions）。最常見的是 [OpenID Connect](/getting-started/oauth-vs-oidc/)，它定義了以下標準 `scope` 值：
+
+- `openid`：啟用 OpenID Connect 流程，要求授權伺服器核發 ID Token。
+- `profile`、`email`、`address`、`phone`：請求存取使用者對應的基本個人資料欄位（Claims）。
+
+設計自訂 `scope` 時，建議避免與已知標準擴充（如 OpenID Connect）的名稱發生衝突。
+
+## Scope 設計建議
+
+在設計自家的 API 與授權伺服器時，良好的 `scope` 規劃能兼顧安全性與開發者體驗：
+
+- **依「資源＋操作」切分粒度**：常見的命名慣例包括 `資源:操作`（如 `repo:read`、`issues:write`）或 `資源.操作`（如 `contacts.readonly`、`calendar.events`）。將讀取（read）與寫入／修改（write）分開，讓只需要顯示資料的用戶端不必申請修改權限。
+- **遵循最小權限原則（Least Privilege）**：避免設計一個包山包海的 `all` 或 `admin` scope 給一般第三方用戶端。當存取權杖外洩時，受限的 `scope` 是控制損害範圍的第一道防線。
+- **漸進式授權（Incremental Authorization）**：用戶端不應該在使用者第一次連線時就一口氣索取所有可能用到的 `scope`。建議只在需要執行特定功能時（例如使用者點擊「匯入通訊錄」按鈕），才發起新的授權請求追加所需的 `scope`。
+- **複雜結構化授權改用 RAR**：由於 `scope` 只是靜態的字串清單，不適合表達「允許從帳戶 A 轉帳新台幣 500 元給帳戶 B」這類帶有交易金額與目標參數的動態細粒度權限。遇到這類情境，建議搭配 Rich Authorization Requests（RAR，[RFC 9396](https://www.rfc-editor.org/rfc/rfc9396)）使用 `authorization_details` 參數。
+
+## 同意畫面（Consent Screen）與安全考量
+
+當用戶端請求特定 `scope` 時，授權伺服器通常會向終端使用者顯示**同意畫面（Consent Screen）**，將技術性的 `scope` 字串轉譯為人類易讀的權限說明（例如將 `contacts.read` 顯示為「檢視您的聯絡人清單」）。
+
+根據 [`draft-ietf-oauth-v2-1-17` §7.9](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-17#section-7.9) 與 [RFC 9700](https://www.rfc-editor.org/rfc/rfc9700)，設計同意畫面時應注意防範**同意社交工程釣魚（Consent Phishing）**：
+
+- 清楚標示正在請求授權的應用程式名稱、圖示與來源，特別是未經人工審核或屬於[公開用戶端](/getting-started/client-types/)的應用程式。
+- 明確列出本次請求將授予哪些具體權限，避免使用含糊不清的文字。
+- 對於高風險或敏感的 `scope`（例如讀取信件、變更帳號設定、存取金融資料），授權伺服器可以採取更嚴格的審核策略，或限制僅允許已通過身分驗證與審核的機密用戶端申請。
+
+## 參考資料
+
+- [RFC 6749: The OAuth 2.0 Authorization Framework §3.3 - Access Token Scope](https://www.rfc-editor.org/rfc/rfc6749#section-3.3)
+- [The OAuth 2.1 Authorization Framework (`draft-ietf-oauth-v2-1-17`) §1.4.1 - Access Token Scope](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-17#section-1.4.1)
+- [OAuth.net: OAuth 2.0 Scopes](https://oauth.net/2/scope/)

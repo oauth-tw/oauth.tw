@@ -1,0 +1,69 @@
+---
+title: 用戶端類型
+description: 機密用戶端（Confidential Client）與公開用戶端（Public Client）的定義、應用程式類型歸類與 OAuth 2.1 的憑證觀點
+sidebar:
+  order: 2
+---
+
+> 本文依據 RFC 6749 §2.1 與 `draft-ietf-oauth-v2-1-17` §2.1，內容查證於 2026 年 11 月。
+
+在向授權伺服器（Authorization Server）註冊應用程式時，OAuth 根據應用程式**能否安全地保管憑證並向授權伺服器進行認證**，將用戶端（Client）分為兩大類型（[RFC 6749 §2.1](https://www.rfc-editor.org/rfc/rfc6749#section-2.1)）。
+
+區分用戶端類型之所以重要，是因為授權伺服器會根據用戶端是否經過可靠的身分認證，決定允許哪些授權類型（Grant Types）、如何管理更新權杖（Refresh Token），以及在安全策略上給予多少信任。
+
+## 機密用戶端與公開用戶端
+
+### 機密用戶端（Confidential Client）
+
+**機密用戶端**是指有能力安全地保管已註冊的憑證（例如用戶端密鑰 `client_secret` 或非對稱私鑰），並且能向授權伺服器安全認證自身身分的應用程式。
+
+典型條件是：應用程式的程式碼與設定檔完全執行在開發者自己受控的伺服器環境中，終端使用者（Resource Owner）與外部攻擊者無法直接檢視或提取其中的密鑰。
+
+### 公開用戶端（Public Client）
+
+**公開用戶端**是指無法確保已註冊憑證機密性的應用程式，例如直接執行在使用者裝置上的原生應用程式（Native App）或在瀏覽器中執行的單頁應用（Browser-Based App / SPA）。
+
+由於這類應用程式的執行環境完全暴露在使用者（或裝置上的工具）面前，任何預先寫死（hardcode）在原始碼或安裝包裡的靜態密鑰，都可以透過瀏覽器開發者工具、反組譯（decompile）或記憶體檢查被輕易提取。因此，公開用戶端**絕對不能**依賴靜態的 `client_secret` 來證明自己的身分。
+
+## OAuth 2.1 的定義簡化（有無憑證）
+
+在 RFC 6749 中，用戶端類型是以「是否有能力維持憑證機密性（capable of maintaining the confidentiality of their credentials）」來定義的。但這在實務上有時會造成混淆——例如，某個原生 App 若透過動態用戶端註冊（Dynamic Client Registration，RFC 7591）為單一裝置安裝實例申請了專屬的執行期憑證，它算不算機密用戶端？
+
+為了消除模糊地帶，[OAuth 2.1](/getting-started/oauth-2-1/)（[`draft-ietf-oauth-v2-1-17` §2.1](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-17#section-2.1)）將定義簡化為純粹看**該用戶端在授權伺服器上是否配置了憑證（whether the client has credentials）**：
+
+- **機密用戶端（Confidential Client）**：在授權伺服器上擁有認證憑證（credentials）的用戶端。任何持有憑證的用戶端都**必須（MUST）**採取防範措施避免憑證外洩與濫用。
+- **公開用戶端（Public Client）**：沒有配置認證憑證的用戶端。
+
+此外，OAuth 2.1 規範同一個 `client_id` **不應該（SHOULD NOT）**同時被當成多種用戶端類型來對待。
+
+## 常見應用程式架構歸類
+
+[RFC 6749 §2.1](https://www.rfc-editor.org/rfc/rfc6749#section-2.1) 與 [`draft-ietf-oauth-v2-1-17` §2.1](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-17#section-2.1) 針對三種核心應用程式剖析（Client Profiles）說明了它們與用戶端類型的對應關係：
+
+| 應用程式剖析                                                         | 執行環境與特性                                                   | 憑證可見性                                                                                   | 預設歸類                                                   |
+| -------------------------------------------------------------------- | ---------------------------------------------------------------- | -------------------------------------------------------------------------------------------- | ---------------------------------------------------------- |
+| **伺服器端 Web 應用**<br/>（Web Application）                        | 執行於受保護的後端伺服器；使用者透過瀏覽器載入 HTML 介面與其互動 | 用戶端憑證與存取權杖皆儲存在後端伺服器，不暴露給使用者                                       | **機密用戶端**                                             |
+| **瀏覽器端應用**<br/>（Browser-Based Application / SPA）             | 程式碼從伺服器下載後，完全在使用者的瀏覽器（User Agent）內執行   | 協定資料與程式碼對使用者完全可見，無法藏匿靜態密鑰                                           | **公開用戶端**<br/>（若搭配 BFF 後端則該後端為機密用戶端） |
+| **原生應用程式**<br/>（Native Application，行動 App、桌面應用、CLI） | 安裝並執行在使用者的個人裝置上                                   | 打包在應用內的靜態憑證皆假設可被提取；但執行期動態核發的權杖或每裝置專屬憑證可受作業系統保護 | **公開用戶端**<br/>（除非使用執行期個別裝置註冊憑證）      |
+
+<Aside type="note" title="瀏覽器應用與 BFF 模式">
+  如果前端單頁應用（SPA）需要機密用戶端的安全性（例如避免在瀏覽器中保存權杖），RFC
+  10017 與 OAuth 2.1 建議採用 **Backend for Frontend（BFF）**
+  模式：由一個輕量的後端伺服器扮演 OAuth
+  的機密用戶端，負責處理[用戶端認證](/getting-started/client-authentication/)與權杖交換，前端與
+  BFF 之間則透過傳統的 HttpOnly Session Cookie 通訊。
+</Aside>
+
+## 公開用戶端如何保護安全？
+
+既然公開用戶端無法進行用戶端認證，授權伺服器無法百分百確認「發起請求的真的是原開發者寫的那個 App」，因此必須搭配其他安全機制來控制風險：
+
+1. **強制使用 PKCE**：無論是公開用戶端還是機密用戶端，使用授權碼流程時都必須搭配 PKCE（RFC 7636），確保即使授權碼在重新導向過程中被攔截，攻擊者也無法兌換成存取權杖。
+2. **嚴格比對重新導向 URI**：授權伺服器必須要求預先註冊完整的重新導向 URI（Redirect URI），並進行精確字串比對（Exact String Matching）。
+3. **限制更新權杖（Refresh Token）**：發給公開用戶端的更新權杖若外洩，攻擊者不需用戶端憑證就能直接換取新權杖。因此 OAuth 2.1 與 RFC 9700 規定，公開用戶端的更新權杖**必須（MUST）**是綁定發送者的權杖（Sender-Constrained Token，如 DPoP），或是採用單次使用輪替（Refresh Token Rotation）。
+
+## 參考資料
+
+- [RFC 6749: The OAuth 2.0 Authorization Framework §2.1 - Client Types](https://www.rfc-editor.org/rfc/rfc6749#section-2.1)
+- [The OAuth 2.1 Authorization Framework (`draft-ietf-oauth-v2-1-17`) §2.1 - Client Types](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-17#section-2.1)
+- [OAuth.net: Confidential and Public Clients](https://oauth.net/2/client-types/)
