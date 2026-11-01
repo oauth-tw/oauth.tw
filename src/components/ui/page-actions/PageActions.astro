@@ -1,0 +1,97 @@
+---
+import Icon from "@cloudflare/nimbus-docs/components/Icon.astro";
+import { withBase } from "@cloudflare/nimbus-docs/runtime";
+import { cn } from "@/lib/cn";
+import type { HTMLAttributes } from "astro/types";
+
+interface Props extends HTMLAttributes<"div"> {
+  markdownUrl?: string;
+  lastUpdated?: Date;
+}
+
+const { markdownUrl, lastUpdated, class: className, ...attrs } = Astro.props;
+const resolvedMarkdownUrl = markdownUrl
+  ? withBase(markdownUrl, import.meta.env.BASE_URL)
+  : undefined;
+
+const baseBtn =
+  "inline-flex cursor-pointer items-center gap-1.5 rounded-md bg-transparent px-2 py-1 text-muted-foreground no-underline transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring focus-visible:outline-offset-2";
+
+// Pin locale and time zone so the date doesn't depend on the build machine
+// (CI runs in UTC with an English locale). zh-TW renders "2026年10月7日".
+// Hard-coded rather than config.locale: the site is zh-TW only, and the
+// schema defaults locale to "en", which would silently revert to English.
+const formattedDate = lastUpdated
+  ? new Intl.DateTimeFormat("zh-TW", {
+      year: "numeric",
+      month: "long",
+      day: "numeric",
+      timeZone: "Asia/Taipei",
+    }).format(lastUpdated)
+  : null;
+---
+
+{(markdownUrl || lastUpdated) && (
+  <div
+    data-nb-page-actions
+    data-pagefind-ignore
+    data-md-url={resolvedMarkdownUrl}
+    class={cn(
+      "not-prose -ml-2 flex flex-wrap items-center gap-y-1 text-[0.8125rem]",
+      className
+    )}
+    {...attrs}
+  >
+    {lastUpdated && (
+      <span class="inline-flex items-center gap-1.5 px-2 py-1 text-muted-foreground">
+        <Icon name="ph:clock" class="w-3.5 h-3.5" />
+        最後更新{" "}
+        <time datetime={lastUpdated.toISOString()}>{formattedDate}</time>
+      </span>
+    )}
+
+    {markdownUrl && lastUpdated && (
+      <span aria-hidden="true" class="select-none text-muted-foreground/40">
+        |
+      </span>
+    )}
+
+    {markdownUrl && (
+      <>
+        <button type="button" data-nb-page-actions-copy class={baseBtn}>
+          <Icon
+            name="ph:copy"
+            class="w-3.5 h-3.5"
+            data-nb-page-actions-copy-icon
+          />
+          <Icon
+            name="ph:check"
+            class="hidden w-3.5 h-3.5 text-success"
+            data-nb-page-actions-check-icon
+          />
+          <span data-nb-page-actions-label aria-live="polite">
+            Copy page
+          </span>
+        </button>
+
+        <span aria-hidden="true" class="select-none text-muted-foreground/40">
+          |
+        </span>
+
+        <a
+          href={resolvedMarkdownUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          class={baseBtn}
+        >
+          <Icon name="ph:markdown-logo" class="w-3.5 h-3.5" />
+          View as Markdown
+        </a>
+      </>
+    )}
+  </div>
+)}
+
+<script>
+  import "./page-actions.client";
+</script>

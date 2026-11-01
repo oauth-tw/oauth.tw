@@ -1,0 +1,126 @@
+---
+/**
+ * Footer — Monospace (TUI) 風格頁尾：點狀分隔線 + 連結欄 + 版權行。
+ * 內容：參考網站連結、GitHub repo、非官方聲明。
+ */
+import { config } from "virtual:nimbus/config";
+import { withBase } from "@cloudflare/nimbus-docs/runtime";
+
+const aboutHref = withBase("/about/", import.meta.env.BASE_URL);
+
+const year = new Date().getFullYear();
+
+const columns = [
+  {
+    heading: "參考網站",
+    links: [
+      { label: "oauth.net", href: "https://oauth.net/" },
+      { label: "OAuth 2.0 Simplified", href: "https://www.oauth.com/" },
+      {
+        label: "IETF OAuth WG",
+        href: "https://datatracker.ietf.org/wg/oauth/about/",
+      },
+      { label: "OpenID Foundation", href: "https://openid.net/" },
+    ],
+  },
+  {
+    heading: "專案",
+    links: [
+      {
+        label: "GitHub：oauth-tw/oauth.tw",
+        href: "https://github.com/oauth-tw/oauth.tw",
+      },
+    ],
+  },
+];
+---
+
+<footer class="nb-footer">
+  <hr class="dot-fill" />
+  <div class="grid">
+    {columns.map(col => (
+      <div>
+        <h2 class="col-heading">{col.heading}</h2>
+        <ul>
+          {col.links.map(link => (
+            <li>
+              <a href={link.href} target="_blank" rel="noopener">
+                {link.label}
+              </a>
+            </li>
+          ))}
+        </ul>
+      </div>
+    ))}
+  </div>
+  <p class="disclaimer">
+    非官方社群網站，與 IETF、OpenID Foundation 無隸屬關係。OpenID 為 OpenID
+    Foundation 之商標。<a href={aboutHref}>關於本站</a>
+  </p>
+  <p class="copy">
+    © {year} {config.title}. 字型：Sarasa Mono TC（SIL OFL 1.1）。
+  </p>
+</footer>
+
+<style>
+  .nb-footer {
+    margin-top: auto;
+    margin-inline: auto;
+    width: 100%;
+    max-width: calc(var(--nb-content-max) + var(--nb-gutter) * 2);
+    padding-inline: var(--nb-gutter);
+    padding-bottom: calc(var(--nb-line) * 2);
+  }
+
+  .nb-footer .dot-fill {
+    margin: calc(var(--nb-line) * 2) 0;
+  }
+
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--nb-line);
+  }
+
+  .col-heading {
+    margin: 0 0 8px;
+    text-decoration: none;
+    color: var(--nb-primary);
+    font-weight: 400;
+    font-size: inherit;
+    letter-spacing: 0;
+  }
+
+  ul {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+  }
+
+  li a {
+    color: var(--nb-foreground);
+    line-height: var(--nb-line);
+  }
+
+  li a:hover {
+    color: var(--nb-heading);
+    text-decoration: underline 1px var(--nb-ring);
+    text-underline-offset: 4px;
+  }
+
+  .disclaimer {
+    margin: calc(var(--nb-line) * 2) 0 0;
+    color: var(--nb-foreground);
+  }
+
+  .disclaimer a {
+    color: var(--nb-primary);
+    text-decoration: underline 1px var(--nb-ring);
+    text-underline-offset: 4px;
+  }
+
+  .copy {
+    margin: 0;
+    color: var(--nb-muted-foreground);
+  }
+</style>
