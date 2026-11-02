@@ -11,4 +11,8 @@ sidebar:
 
 ## 本區文章
 
-{/* 規劃中：web-apps（伺服器端 Web 應用）、browser-based-apps（SPA 與 BFF）、native-apps（RFC 8252）、cli、devices（輸入受限裝置，搭配 Device Authorization Grant） */}
+- [伺服器端 Web 應用程式](/app-types/web-apps/)：機密用戶端，授權碼流程搭配 PKCE，權杖保存在後端
+- [瀏覽器應用程式（SPA）](/app-types/browser-based-apps/)：RFC 10017 的三種架構（BFF、Token-Mediating Backend、純瀏覽器）與權杖儲存限制
+- [行動與原生應用程式](/app-types/native-apps/)：RFC 8252，用系統瀏覽器而非 WebView、三種重新導向 URI、必須搭配 PKCE
+- [命令列工具（CLI）](/app-types/cli/)：loopback 重新導向與裝置授權流程怎麼選
+- [輸入受限裝置](/app-types/devices/)：電視、IoT 裝置的選型、畫面與流程設計，以及遠端釣魚等風險

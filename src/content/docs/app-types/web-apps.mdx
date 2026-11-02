@@ -1,0 +1,109 @@
+---
+title: 伺服器端 Web 應用程式
+description: 執行於後端伺服器的傳統與現代 Web 應用程式，如何以機密用戶端身分搭配授權碼流程與 PKCE 安全管理權杖
+sidebar:
+  order: 1
+---
+
+> 本文依據 RFC 6749 §2.1、§4.1、§10.4、RFC 9700 §2.1、§2.5、RFC 10017 §6.1.2–§6.1.3、§7.1 與 `draft-ietf-oauth-v2-1-17` §4.1、§7.5.1.1，內容查證於 2026 年 11 月。
+
+**伺服器端 Web 應用程式（Server-Side Web Application）**是指核心商業邏輯與頁面渲染（或 API 整合）在後端伺服器上執行的網站。根據 [RFC 6749 §2.1](https://www.rfc-editor.org/rfc/rfc6749#section-2.1) 的定義，這類應用屬於**[機密用戶端（Confidential Client）](/getting-started/client-types/)**——用戶端憑證與核發下來的存取權杖（Access Token）、更新權杖（Refresh Token）都儲存在後端伺服器，不會暴露給資源擁有者（Resource Owner）或瀏覽器端存取。
+
+## 建議架構與授權流程
+
+伺服器端 Web 應用程式應採用**[授權碼流程（Authorization Code Grant）](/grant-types/authorization-code/)搭配 [PKCE](/grant-types/pkce/)**，並在向權杖端點（Token Endpoint）換取權杖時進行[用戶端認證（Client Authentication）](/getting-started/client-authentication/)。
+
+```text
++------------+          +------------+          +------------+
+| 使用者代理 |          |  Web 後端  |          | 授權伺服器 |
+|  (Browser) |          |  (Client)  |          |    (AS)    |
++------------+          +------------+          +------------+
+      |                       |                       |
+      |--(1) 點擊登入 ------->|                       |
+      |<-(2) 302 導向 AS -----| (產生 PKCE 與 state)  |
+      |--(3) GET /authorize (+ code_challenge) ------>|
+      |<-(4) 302 導回 redirect_uri (code + state) ----|
+      |--(5) GET /callback -->|                       |
+      |                       |--(6) POST /token ---->|
+      |                       |  (憑證 + verifier)    |
+      |                       |<-(7) 回傳權杖 --------|
+      |<-(8) 設定 Cookie -----|  (權杖存於後端)       |
+      |                       |                       |
+```
+
+1. **發起登入與準備狀態**：使用者點擊登入時，Web 後端產生單次使用的 PKCE `code_verifier`（並計算 `code_challenge`）與 `state`，將它們綁定至當前瀏覽器的臨時 Session，再將瀏覽器重新導向至授權端點（Authorization Endpoint）。
+2. **接收回呼與驗證**：使用者完成驗證與同意（Consent）後，瀏覽器帶著授權碼（Authorization Code，`code`）與 `state` 回到後端的 `redirect_uri`。後端先驗證 `state`（以及授權回應中的 `iss` 參數）。
+3. **後端換取權杖**：Web 後端以機密用戶端身分認證，帶著 `code` 與 `code_verifier` 向權杖端點發送 `POST` 請求：
+
+```http
+POST /token HTTP/1.1
+Host: as.example.com
+Authorization: Basic ZXhhbXBsZS1hcHA6czNjcjN0
+Content-Type: application/x-www-form-urlencoded
+
+grant_type=authorization_code
+&code=SplxlOBeZQQYbYS6WxSbIA
+&code_verifier=dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk
+&redirect_uri=https%3A%2F%2Fapp.example.com%2Fcallback
+```
+
+4. **建立伺服器端 Session**：後端將取得的存取權杖與[更新權杖](/grant-types/refresh-token/)保存在伺服器端儲存區（或加密的 Session 中），只透過 `HttpOnly` Cookie 將 Session 識別碼交給瀏覽器。完整參數與回應格式請參閱[授權碼流程](/grant-types/authorization-code/)。
+
+## 為什麼機密用戶端也需要 PKCE？
+
+過去常認為只有無法保管密鑰的公開用戶端才需要 [PKCE](/grant-types/pkce/)，但現行規範已將 PKCE 擴及機密用戶端：
+
+- **RFC 9700 §2.1.1**：對機密用戶端而言，使用 PKCE 是**建議（RECOMMENDED）**的做法（[RFC 9700 §2.1.1](https://www.rfc-editor.org/rfc/rfc9700#section-2.1.1)）。因為即使後端有做用戶端認證，攻擊者仍可能透過**授權碼注入攻擊（Authorization Code Injection）**將偷來的授權碼塞進自己的瀏覽器工作階段中兌換；PKCE 將授權請求與權杖請求綁定在同一個瀏覽器工作階段上，能有效阻擋此攻擊，並順帶提供強健的 CSRF 防護。
+- **OAuth 2.1 草案 §7.5.1.1**：規定所有用戶端都**必須（REQUIRED）**使用 `code_challenge` 與 `code_verifier`，且授權伺服器**必須（MUST）**強制執行；唯一的例外是同時符合「用戶端為機密用戶端」且「授權伺服器有合理把握該用戶端已實作 OpenID Connect `nonce`」（即便如此，使用 PKCE 仍為 **RECOMMENDED**，見 [`draft-ietf-oauth-v2-1-17` §7.5.1.1](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-17#section-7.5.1.1)）。
+
+## 安全實作要點
+
+### 用戶端認證
+
+根據 [RFC 9700 §2.5](https://www.rfc-editor.org/rfc/rfc9700#section-2.5)，授權伺服器在可行時**應該（SHOULD）**強制驗證機密用戶端身分；而在認證方式上，**建議（RECOMMENDED）**優先採用非對稱式密碼學機制（例如 mTLS 或 `private_key_jwt`），避免在網路上傳輸或於伺服器端保存共享密鑰（Client Secret）。各認證機制的比較請見[用戶端認證](/getting-started/client-authentication/)。
+
+### 防範 CSRF 攻擊
+
+根據 [RFC 9700 §2.1](https://www.rfc-editor.org/rfc/rfc9700#section-2.1)，用戶端**必須（MUST）**防範跨站請求偽造（CSRF）：
+
+- 若用戶端已確認授權伺服器支援並強制驗證 PKCE，用戶端**可以（MAY）**依賴 PKCE 提供的 CSRF 防護（前提是 `code_verifier` 必須安全綁定至該瀏覽器 Session）。
+- 否則，**必須（MUST）**在 `state` 參數中攜帶安全綁定至瀏覽器（User Agent）的單次使用 CSRF 權杖，並在收到授權回呼時嚴格核對。
+
+### 重新導向 URI 與防範混淆攻擊（Mix-Up）
+
+- **精確比對**：授權伺服器比對 `redirect_uri` 時**必須（MUST）**採用精確字串比對；用戶端與授權伺服器都**絕對不能（MUST NOT）**暴露會將瀏覽器轉發至任意網址參數的開放重新導向器（Open Redirector，[RFC 9700 §2.1](https://www.rfc-editor.org/rfc/rfc9700#section-2.1)）。
+- **多授權伺服器的混淆防護**：若 Web 後端同時支援多個授權伺服器（例如同時整合多家第三方登入），**必須（REQUIRED）**實作混淆攻擊（Mix-Up Attack）防禦（[RFC 9700 §2.1](https://www.rfc-editor.org/rfc/rfc9700#section-2.1)、[§4.4](https://www.rfc-editor.org/rfc/rfc9700#section-4.4)），例如驗證授權回應中的 `iss` 參數（在 [`draft-ietf-oauth-v2-1-17` §4.1.2](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-17#section-4.1.2) 中為 **REQUIRED**）是否與發起請求時記錄的授權伺服器一致，或為每個授權伺服器使用各自獨立的 `redirect_uri`。
+
+### 更新權杖與後端 Session 管理
+
+機密用戶端能在後端安全保存[更新權杖](/grant-types/refresh-token/)，於存取權杖過期時自動換發新權杖而無須打擾使用者。根據 [RFC 6749 §10.4](https://www.rfc-editor.org/rfc/rfc6749#section-10.4)，更新權杖在傳輸與儲存時**必須（MUST）**保持機密，且只能在授權伺服器與獲發該權杖的用戶端之間共享（更新權杖絕不會傳送給資源伺服器，見 [RFC 6749 §1.5](https://www.rfc-editor.org/rfc/rfc6749#section-1.5)）。
+
+<Aside type="note" title="Session 與 Cookie 屬性設計參考">
+
+RFC 6749 與 RFC 9700 並未規定一般伺服器端 Web 應用程式的 Session 儲存細節，這屬於實作選擇。實務上可參考 [RFC 10017 §6.1.2–§6.1.3](https://www.rfc-editor.org/rfc/rfc10017#section-6.1.2) 針對 BFF（Backend For Frontend）架構整理的原則（注意該條文在規範上僅約束 BFF）：
+
+- **伺服器端 vs 用戶端 Session**（[§6.1.2.3](https://www.rfc-editor.org/rfc/rfc10017#section-6.1.2.3)）：伺服器端 Session 只把 Session ID 放在 Cookie 中，控制力強且可隨時撤銷，但水平擴展時需處理狀態同步；用戶端 Session 則將資料包在經簽章的 Cookie 內交給瀏覽器保管；Cookie 內含存取權杖時**應該（SHOULD）**加密（[§6.1.3.2](https://www.rfc-editor.org/rfc/rfc10017#section-6.1.3.2)）。
+- **對齊壽命**（[§6.1.2.2](https://www.rfc-editor.org/rfc/rfc10017#section-6.1.2.2)）：可將 Cookie Session 的有效期限設為與更新權杖的最長壽命一致；當更新權杖失效或被撤銷時，一併使 Session 失效。
+- **Cookie 安全屬性**（[§6.1.3.2](https://www.rfc-editor.org/rfc/rfc10017#section-6.1.3.2)）：**必須（MUST）**啟用 `Secure` 與 `HttpOnly`；**應該（SHOULD）**設定 `SameSite=Strict`、將 `Path` 設為 `/`、不設定 `Domain` 屬性，並使用 `__Host-Http-` 前綴，避免 Cookie 被子網域共用或覆寫。
+
+</Aside>
+
+## 何時不需要 OAuth？
+
+如果你的應用程式是單一網域下的傳統單體應用，且前端只存取同一個後端自己的資料庫，[RFC 10017 §7.1](https://www.rfc-editor.org/rfc/rfc10017#section-7.1) 指出前端與後端之間的存取控制通常不需要動用 OAuth 存取權杖，直接依賴傳統的伺服器端 Cookie Session 即可。
+
+不過，即便在單一應用中，導入 OAuth 與 OpenID Connect 伺服器仍有實際好處（[RFC 10017 §7.1](https://www.rfc-editor.org/rfc/rfc10017#section-7.1)）：
+
+- 保留未來的彈性：日後系統加入新的網域時，不必重新設計架構。
+- 可以直接使用既有的函式庫，不必自己寫整合程式碼。
+- 登入、多因素驗證、帳號管理與帳號復原集中在授權伺服器處理，不必放進應用程式邏輯。
+- 把「驗證使用者」與「提供資源」的責任分開。
+
+RFC 10017 §7.1 也提到，即使不用 OAuth 管理前後端之間的存取，仍可用 OpenID Connect 把使用者驗證交給專門的身分提供者。
+
+## 參考資料
+
+- [RFC 6749: The OAuth 2.0 Authorization Framework §2.1 & §4.1](https://www.rfc-editor.org/rfc/rfc6749#section-2.1)
+- [RFC 9700: Best Current Practice for OAuth 2.0 Security §2.1 & §2.5](https://www.rfc-editor.org/rfc/rfc9700#section-2.1)
+- [RFC 10017: OAuth 2.0 for Browser-Based Applications §6.1 & §7.1](https://www.rfc-editor.org/rfc/rfc10017#section-6.1)
+- [The OAuth 2.1 Authorization Framework (`draft-ietf-oauth-v2-1-17`)](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-17)

@@ -1,0 +1,106 @@
+---
+title: 命令列工具（CLI）
+description: 命令列工具取得 OAuth 權杖的兩條路：loopback 重新導向（RFC 8252）與裝置授權流程（RFC 8628），以及如何依執行環境選擇
+sidebar:
+  order: 4
+---
+
+> 本文依據 RFC 8252 §6、§7.3、§8.3、RFC 8628 §1、§3 與 `draft-ietf-oauth-v2-1-17` §8.4.2，內容查證於 2026 年 11 月。
+
+命令列工具（Command-Line Interface，CLI）沒有網頁畫面，卻常常需要代表使用者存取 API，例如雲端平台的管理工具、Git 的憑證輔助程式、開發者用的發佈工具。這類工具要如何取得權杖？
+
+先說明一件事：**OAuth 規範並沒有專門針對 CLI 的章節**。[RFC 8252](https://www.rfc-editor.org/rfc/rfc8252) 與 [RFC 8628](https://www.rfc-editor.org/rfc/rfc8628) 的條文中都沒有出現「CLI」或「command line」。RFC 8252 的原生應用程式涵蓋「安裝在使用者裝置上的 App」（§3），桌面上的 CLI 可以套用；RFC 8628 的適用對象列舉的是智慧電視、媒體主機、相框與印表機（§1），但 oauth.net 的說明把 CLI 也列為適用情境。
+
+因此本文的做法是：把 CLI 視為[原生應用程式](/app-types/native-apps/)的一種，在規範允許的兩條路中選擇。**「兩條路怎麼選」是本站的實務建議，不是規範內容**，下文會標明。
+
+## 兩條路
+
+|                  | 路線 A：loopback 重新導向                                                                                            | 路線 B：裝置授權流程                                                                           |
+| ---------------- | -------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| 依據             | [RFC 8252 §7.3](https://www.rfc-editor.org/rfc/rfc8252#section-7.3) 與[授權碼流程](/grant-types/authorization-code/) | [RFC 8628](https://www.rfc-editor.org/rfc/rfc8628) 與[裝置授權流程](/grant-types/device-code/) |
+| 授權在哪完成     | 同一台機器的瀏覽器                                                                                                   | 另一台裝置（手機、電腦）的瀏覽器                                                               |
+| 前提             | 能開瀏覽器，也能在本機開臨時監聽埠                                                                                   | 能對外發 HTTPS 請求，能顯示網址與代碼，使用者有第二台裝置                                      |
+| 需要重新導向 URI | 需要（`http://127.0.0.1:{port}/...`）                                                                                | 不需要                                                                                         |
+| PKCE             | **必須（MUST）**                                                                                                     | 協定沒有定義                                                                                   |
+
+### 路線 A：loopback 重新導向
+
+CLI 在本機開一個臨時的 HTTP 伺服器，把授權碼流程的 `redirect_uri` 設為 `http://127.0.0.1:{port}/...`，再開啟瀏覽器。使用者授權完成後，瀏覽器被導向 loopback 位址，CLI 就收到授權碼。
+
+```text
++------------+          +------------+          +------------+
+|    CLI     |          |   瀏覽器   |          | 授權伺服器 |
+|  (Client)  |          | (Browser)  |          |    (AS)    |
++------------+          +------------+          +------------+
+      |                       |                       |
+      |--(1) 開本機監聽埠     |                       |
+      |--(2) 開啟瀏覽器 ----->|                       |
+      |  (+ code_challenge)   |--(3) GET /authorize ->|
+      |                       |  (登入並同意)         |
+      |                       |<-(4) 302 重新導向 ----|
+      |<-(5) GET 127.0.0.1 ---|                       |
+      |      ?code=...&state= |                       |
+      |                       |                       |
+      |--(6) POST /token (code + code_verifier) ----->|
+      |<-(7) access_token (與 refresh_token) ---------|
+      |                       |                       |
+```
+
+規範要求與實作重點：
+
+- **必須（MUST）搭配 PKCE**：`Public native app clients MUST implement the Proof Key for Code Exchange (PKCE [RFC7636]) extension to OAuth, and authorization servers MUST support PKCE for such clients`（[RFC 8252 §6](https://www.rfc-editor.org/rfc/rfc8252#section-6)）。見 [PKCE](/grant-types/pkce/)。
+- **CLI 是公開用戶端**：不要把共享密鑰編進 CLI 當作認證。OAuth 2.1 草案 §8.1 要求授權伺服器 `MUST NOT require client authentication of native app clients using a shared secret`（RFC 8252 §8.5 的措辭是 NOT RECOMMENDED）。見[用戶端認證](/getting-started/client-authentication/)。
+- **用 IP 字面值，不用 `localhost`**：`http://127.0.0.1:{port}/{path}` 或 `http://[::1]:{port}/{path}`；`the use of localhost is NOT RECOMMENDED`（RFC 8252 §8.3）。
+- **埠號由作業系統分配**：授權伺服器 `MUST allow any port to be specified at the time of the request for loopback IP redirect URIs`（RFC 8252 §7.3）。用戶端應向作業系統要一個可用的臨時埠，再放進 `redirect_uri`。
+- **IPv4 與 IPv6**：`Clients SHOULD NOT assume that the device supports a particular version of the Internet Protocol. It is RECOMMENDED that clients attempt to bind to the loopback interface using both IPv4 and IPv6 and use whichever is available.`（RFC 8252 §7.3）
+- **只在需要時開埠**：RFC 8252 §8.3 建議只在發起授權請求時開啟、收到回應就關閉，且只監聽 loopback 介面；OAuth 2.1 草案 §8.5.4 把這兩項改成 `SHOULD`。
+- **驗證 `state`**：RFC 8252 §8.9 **建議（RECOMMENDED）**在授權請求加入高熵的隨機 `state`，並拒絕沒有對應等待中請求的回應。這在 loopback 特別重要，因為同一台機器上的其他程序也可以向這個臨時埠發請求。
+- **同機攔截風險**：`Loopback IP-based redirect URIs may be susceptible to interception by other apps accessing the same loopback interface on some operating systems.`（RFC 8252 §8.1）PKCE 就是為了這種情況設計的。
+- **使用 `http` 沒有問題**：`This is acceptable for loopback interface redirect URIs as the HTTP request never leaves the device.`（RFC 8252 §8.3）
+- **授權伺服器要事先註冊**：用戶端註冊為公開用戶端，重新導向 URI 的路徑要完整註冊，比對時除了埠號外都要精確相符（RFC 8252 §8.4）。
+
+實作時要處理的細節（整理，不是規範）：
+
+- 收到重新導向後，要在瀏覽器顯示一個「可以關閉此分頁」的頁面。
+- 要設定逾時，使用者放棄時 CLI 才不會一直占著埠。
+- 錯誤回應（`error`）也會導向到 loopback，要處理而不是只等 `code`。
+
+### 路線 B：裝置授權流程
+
+CLI 向授權伺服器取得 `user_code` 與 `verification_uri`，印在終端機，請使用者用任何一台裝置的瀏覽器完成授權；CLI 同時輪詢權杖端點。協定細節（請求、回應、輪詢間隔、`slow_down`）請見[裝置授權流程](/grant-types/device-code/)，這裡只談為什麼 CLI 適合：
+
+- **不需要重新導向 URI**，也不需要與使用者代理雙向通訊。RFC 8628 §1：`does not require two-way communication between the OAuth client on the device and the user agent`。所以 SSH 遠端、容器、雲端主機這類沒有本機瀏覽器的環境也能使用。
+- 前提條件（RFC 8628 §1）：裝置已連上網際網路、能發出站 HTTPS 請求、能顯示或以其他方式傳達網址與代碼，而且使用者有第二台裝置。
+
+要留意的風險：
+
+- **遠端釣魚**：攻擊者可以先在自己的機器上啟動 CLI，再誘騙受害者輸入代碼（[RFC 8628 §5.4](https://www.rfc-editor.org/rfc/rfc8628#section-5.4)）。授權伺服器應提醒使用者「你正在授權一台裝置」，並讓使用者確認這台裝置在自己手上。這是授權伺服器端的責任，但 CLI 開發者也應該只在使用者主動執行登入指令時才發起請求（RFC 8628 §3.1：`the client SHOULD only commence a device authorization request when prompted by the user and not automatically`）。
+- **沒有 PKCE**：RFC 8628 沒有定義 PKCE 參數，防護重點在使用者代碼的熵、速率限制與使用者比對。
+- **CLI 也是公開用戶端**：RFC 8628 §5.6 指出，使用者持有裝置就可以逆向取出憑證，除非另有措施，應視為公開用戶端。
+
+## 怎麼選（本站的實務建議）
+
+以下是依兩條路的前提條件整理的建議。規範沒有對 CLI 做這樣的規定。
+
+| 執行環境                                                       | 建議                                                                                           | 理由                                                             |
+| -------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- |
+| 使用者自己的桌面，有瀏覽器                                     | loopback（路線 A）                                                                             | 在同一台機器完成授權，使用者最少操作；可沿用瀏覽器已有的登入狀態 |
+| SSH 遠端、容器、雲端主機、WSL 等沒有本機瀏覽器或無法開埠的環境 | 裝置授權流程（路線 B）                                                                         | 不需要本機瀏覽器與監聽埠                                         |
+| 兩種環境都要支援                                               | 預設 loopback，偵測到無法開瀏覽器或開埠時，改用裝置授權流程                                    | 常見做法；授權伺服器必須兩種流程都支援                           |
+| 沒有人在場的自動化（CI/CD、排程）                              | 兩條路都不適合；改用[用戶端憑證流程](/grant-types/client-credentials/)或平台提供的工作負載身分 | 兩條路都需要使用者互動                                           |
+
+選擇時還要考慮授權伺服器的支援：不是所有授權伺服器都支援 RFC 8628，也不是所有都允許任意埠的 loopback 重新導向 URI。RFC 8252 §7 要求授權伺服器**必須（MUST）**提供三種重新導向方式給原生應用程式，所以 loopback 通常可用；RFC 8628 的支援則是可選的，可從授權伺服器 metadata 的 `device_authorization_endpoint` 偵測（[RFC 8628 §4](https://www.rfc-editor.org/rfc/rfc8628#section-4)）。
+
+## 權杖的儲存與更新
+
+- 取得的存取權杖與更新權杖，應放在使用者層級、權限受限的設定檔，或作業系統的憑證儲存區。這是實作建議，規範沒有指定 CLI 的儲存位置；不要印在日誌或終端機輸出，也不要放進指令列參數。
+- CLI 是公開用戶端，核發更新權杖時，授權伺服器**必須（MUST）**使用綁定發送者的更新權杖或更新權杖輪替（[RFC 9700 §4.14.2](https://www.rfc-editor.org/rfc/rfc9700#section-4.14.2)）。若採用輪替，CLI 要在同一個檔案內原子地更新權杖，並避免多個 CLI 行程同時更新造成舊權杖被重複使用。細節見[更新權杖流程](/grant-types/refresh-token/)。
+- 登出時應該撤銷權杖，並刪除本機儲存的權杖。
+
+## 參考資料
+
+- [RFC 8252: OAuth 2.0 for Native Apps §7.3 - Loopback Interface Redirection](https://www.rfc-editor.org/rfc/rfc8252#section-7.3)
+- [RFC 8628: OAuth 2.0 Device Authorization Grant](https://www.rfc-editor.org/rfc/rfc8628)
+- [The OAuth 2.1 Authorization Framework (`draft-ietf-oauth-v2-1-17`) §8.4.2 - Loopback Interface Redirection](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-17#section-8.4.2)
+- [OAuth.net: OAuth 2.0 for Native Apps](https://oauth.net/2/native-apps/)
+- [OAuth.net: Device Authorization Grant](https://oauth.net/2/device-flow/)

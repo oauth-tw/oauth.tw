@@ -1,0 +1,142 @@
+---
+title: 輸入受限裝置
+description: 智慧電視、媒體主機、IoT 等輸入受限裝置如何用裝置授權流程取得權杖：何時適用、畫面與流程的 UX 設計，以及遠端釣魚等風險
+sidebar:
+  order: 5
+---
+
+> 本文依據 RFC 8628 §1、§3、§5、§6，內容查證於 2026 年 11 月。
+
+智慧電視、媒體主機、相框、印表機這類裝置，通常沒有方便的鍵盤，也沒有適合登入的瀏覽器。[RFC 8628](https://www.rfc-editor.org/rfc/rfc8628) 的裝置授權流程（Device Authorization Grant）就是為這類裝置設計的：裝置顯示一組短代碼，使用者改用手機或電腦的瀏覽器完成授權。
+
+協定本身（請求與回應欄位、輪詢間隔、`slow_down`、錯誤碼、`user_code` 的規則）已在[裝置授權流程](/grant-types/device-code/)說明，本文不重複。這裡談的是**選型**、**畫面與流程的 UX 設計**，以及**安全風險怎麼分工**。
+
+## 什麼時候該用
+
+[RFC 8628 §1](https://www.rfc-editor.org/rfc/rfc8628#section-1) 的適用範圍：
+
+> This OAuth 2.0 protocol extension enables OAuth clients to request user authorization from applications on devices that have limited input capabilities or lack a suitable browser.
+
+規範也明確指出不適用的情況：
+
+> The device authorization grant is not intended to replace browser-based OAuth in native apps on capable devices like smartphones. Those apps should follow the practices specified in "OAuth 2.0 for Native Apps" [RFC8252].
+
+也就是說，手機與平板上的 App 應該走[行動與原生應用程式](/app-types/native-apps/)的做法，而不是裝置授權流程。
+
+### 四項前提
+
+RFC 8628 §1 列出使用這個授權類型的運作條件：
+
+1. 裝置已連上網際網路。
+2. 裝置能發出站 HTTPS 請求。
+3. 裝置能顯示或以其他方式傳達網址與代碼給使用者。
+4. 使用者有第二台裝置（例如電腦或手機）可以處理這個請求。
+
+其中第 3 與第 4 項是選型時最常忽略的：沒有螢幕也沒有喇叭的裝置，要先想好怎麼把代碼交給使用者；使用者身邊沒有手機的情境（例如公共裝置、飯店電視），這個流程也不一定適合。
+
+### 與其他流程比較
+
+| 裝置                                | 建議流程                                                                                         |
+| ----------------------------------- | ------------------------------------------------------------------------------------------------ |
+| 智慧電視、媒體主機、相框、印表機    | 裝置授權流程                                                                                     |
+| 沒有瀏覽器的 IoT 裝置，使用者有手機 | 裝置授權流程                                                                                     |
+| 手機、平板上的 App                  | [授權碼流程 + PKCE](/app-types/native-apps/)，用系統瀏覽器                                       |
+| 桌面上的命令列工具                  | 見[命令列工具（CLI）](/app-types/cli/)，依環境選 loopback 或裝置授權流程                         |
+| 裝置自己代表自己（沒有使用者）      | [用戶端憑證流程](/grant-types/client-credentials/)，但憑證不能是全部裝置共用的靜態密鑰（見下文） |
+
+這張表是依規範的適用範圍與前提條件整理的實務建議。
+
+### 為什麼不需要重新導向 URI
+
+裝置授權流程不要求裝置上的用戶端與使用者代理雙向通訊（RFC 8628 §1：`does not require two-way communication between the OAuth client on the device and the user agent`），所以裝置不必接收重新導向，只要輪詢權杖端點。這讓它能支援只能發出請求、無法接收請求的受限環境。
+
+RFC 8628 §1 也提到：裝置用戶端通常自己選定要支援哪個授權伺服器，常見是只支援一個，例如電視 App 只支援特定媒體服務的授權伺服器；使用者可能還沒有帳號，可以在授權流程中建立。
+
+## 畫面與流程設計
+
+### 裝置畫面
+
+[RFC 8628 §3.3](https://www.rfc-editor.org/rfc/rfc8628#section-3.3) 的範例畫面包含三個要素：網址、代碼，以及簡短的操作說明。
+
+```text
++-----------------------------------------------+
+|                                               |
+|  請用手機或電腦的瀏覽器開啟：                 |
+|  https://as.example.com/device                |
+|                                               |
+|  並輸入代碼：                                 |
+|  WDJB-MJHT                                    |
+|                                               |
++-----------------------------------------------+
+```
+
+設計要點：
+
+- **顯示 `verification_uri` 與 `user_code`；不顯示 `device_code`**。`device_code` 不是給使用者看的，顯示它只會讓使用者混淆（RFC 8628 §3.3）。
+- **網址要短、好記**：`The URI should be short and easy to remember as end users will be asked to manually type it into their user agent.`（§3.2）。這是授權伺服器的設計責任，裝置上的畫面只是把它顯示出來。
+- **有 `verification_uri_complete` 時可以提供 QR code**，讓使用者掃描就能開啟網址（§3.3.1），但要注意：
+  - 規範**建議（RECOMMENDED）**仍然顯示文字網址，給不方便掃碼的使用者。
+  - 裝置**必須（MUST）**仍然顯示 `user_code`：`Clients MUST still display the "user_code", as the authorization server will require the user to confirm it to disambiguate devices or as remote phishing mitigation`。
+- **不要自動啟動**：裝置**應該（SHOULD）**只在使用者主動觸發時才發起裝置授權請求，不要在 App 啟動時，或上一次授權過期、失敗時自動重來（§3.1）。UX 上的做法是：使用者按下「登入」才顯示代碼，過期後提供「重新取得代碼」按鈕。
+- **顯示剩餘時間與等待狀態**（編輯性建議）：`expires_in` 是 `device_code` 與 `user_code` 的有效秒數；畫面上可以顯示倒數，讓使用者知道什麼時候要重來。輪詢期間顯示「等待您在手機上完成授權」之類的狀態，成功後自動進入下一頁。
+- **處理失敗**：使用者拒絕（`access_denied`）時，顯示明確訊息並停止輪詢；代碼過期（`expired_token`）時，`The client MAY commence a new device authorization request but SHOULD wait for user interaction before restarting to avoid unnecessary polling.`（§3.5）。各錯誤碼的處理見[裝置授權流程](/grant-types/device-code/)。
+
+### 使用者碼的易用性
+
+RFC 8628 §6.1（非規範性章節）給了設計 `user_code` 時的建議，核心考量是「使用者要在手機上輸入」：
+
+- 字元集限制為不分大小寫的 A–Z、不含數字，再去掉母音避免組成單字，就是 20 個字元的集合 `BCDFGHJKLMNPQRSTVWXZ`；可以加連字號增加可讀性（`WDJB-MJHT`）。
+- 純數字碼也不錯，特別是在不使用英文鍵盤的地區，但要更長才能維持足夠的熵。
+- 伺服器比對時應去掉自己加上的標點，英文字母要先轉大寫，並建議去掉字元集以外的字元（例如不小心輸入的空白）。
+- 避免容易混淆的字元，如 `0` 與 `O`、`1`、`l` 與 `I`（規範用語是 `RECOMMENDED`）。
+
+這些是授權伺服器端的設計；裝置端顯示時，要用等寬或容易區分字元的字型，並把連字號一起顯示。熵與速率限制的安全面見[裝置授權流程](/grant-types/device-code/)。
+
+### 不一定要用畫面
+
+RFC 8628 §5.7 與 §6.2 指出，代碼不一定要用視覺方式傳達：可以用語音（text-to-speech）、藍牙低功耗（BLE）傳給授權伺服器的伴隨 App 等。若採用，規範**建議（RECOMMENDED）**選擇「只有鄰近的人才能接收到」的管道，例如看得到或聽得到裝置的使用者。
+
+這些替代方式的使用者互動不在 RFC 8628 的範圍內，授權伺服器與裝置之間要自行約定。
+
+### 授權伺服器端的同意畫面
+
+使用者在手機上開啟網址後，授權伺服器應該告知使用者「你正在做什麼」，並讓使用者同意或拒絕（RFC 8628 §3.3；此處原文是小寫的 should，不是規範關鍵字）。針對釣魚風險，[RFC 8628 §5.4](https://www.rfc-editor.org/rfc/rfc8628#section-5.4) 進一步要求：
+
+- 在使用者互動階段，**建議（RECOMMENDED）**告知使用者他們正在授權一台裝置，並請使用者確認該裝置在自己手上。
+- 授權伺服器**應該（SHOULD）**顯示該裝置的資訊，讓使用者能察覺軟體用戶端是否在冒充硬體裝置。
+- 使用 `verification_uri_complete` 時，使用者不必再手動輸入代碼，所以更要確認裝置在使用者手上；規範的建議做法是顯示代碼，請使用者核對與裝置畫面上的一致。
+
+## 安全風險與分工
+
+| 風險                                                     | 規範說明                                                                                                                    | 誰負責                                                                                       |
+| -------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| 遠端釣魚：攻擊者在自己的裝置發起流程，誘騙使用者輸入代碼 | [RFC 8628 §5.4](https://www.rfc-editor.org/rfc/rfc8628#section-5.4)                                                         | 授權伺服器（顯示裝置資訊、請使用者確認）；裝置（只在使用者操作後發起、永遠顯示 `user_code`） |
+| 暴力破解 `user_code`                                     | §5.1：`it is recommended that the server rate-limit user code attempts`                                                     | 授權伺服器                                                                                   |
+| 猜測 `device_code`                                       | §5.2：`a very high entropy code SHOULD be used`                                                                             | 授權伺服器                                                                                   |
+| 偷看螢幕，搶先完成授權                                   | §5.5：`Devices SHOULD take into account the operating environment when considering how to communicate the code to the user` | 裝置廠商                                                                                     |
+| 裝置可信度：核准授權的裝置與發起授權的裝置不是同一台     | §5.3                                                                                                                        | 授權伺服器、裝置廠商                                                                         |
+| 憑證被逆向取出                                           | §5.6：`they should be treated as public clients`                                                                            | 裝置廠商、授權伺服器                                                                         |
+
+幾個要點：
+
+- **不要把全部裝置共用的 `client_secret` 當成機密**。裝置在使用者手上，使用者可以逆向取出憑證，所以裝置用戶端通常要視為[公開用戶端](/getting-started/client-types/)（RFC 8628 §5.6）。若要提高對裝置身分的保證，需要另外的機制，例如每台裝置獨立的憑證，細節超出本文範圍。
+- **權杖壽命**：裝置授權流程的權杖通常會長期留在裝置上，更新權杖要綁定發送者或使用輪替（[RFC 9700 §4.14.2](https://www.rfc-editor.org/rfc/rfc9700#section-4.14.2)），見[更新權杖流程](/grant-types/refresh-token/)。
+- **使用者要能撤銷**（編輯性建議）：電視、相框這類共用或會轉手的裝置，使用者應該能在帳號設定頁面看到已授權的裝置並撤銷。
+- **代碼有效期限的取捨**：RFC 8628 §5.4 指出，使用者碼的有效期限要長到使用者來得及操作（找手機、開網址、登入），也要短到能限制被拿去釣魚的代碼的可用性。它無法阻止釣魚者即時提供新代碼，但能限制透過電子郵件或簡訊傳送的代碼。
+
+## 檢查清單
+
+- 確認裝置符合四項前提，且使用者有第二台裝置。
+- 只在使用者主動觸發時才發起裝置授權請求。
+- 畫面顯示 `verification_uri` 與 `user_code`；有 QR code 時仍顯示文字網址與代碼；不顯示 `device_code`。
+- 依 `interval` 輪詢，處理 `authorization_pending`、`slow_down`、`access_denied`、`expired_token`。
+- 過期後提供重新取得代碼的操作，不自動重試。
+- 把裝置視為公開用戶端，不依賴內建的共享密鑰。
+- 授權伺服器端提供裝置資訊與確認步驟，降低遠端釣魚風險。
+
+## 參考資料
+
+- [RFC 8628: OAuth 2.0 Device Authorization Grant](https://www.rfc-editor.org/rfc/rfc8628)
+- [RFC 8252: OAuth 2.0 for Native Apps](https://www.rfc-editor.org/rfc/rfc8252)
+- [OAuth.net: Device Authorization Grant](https://oauth.net/2/device-flow/)
+- [OAuth.net: Device Code Grant](https://oauth.net/2/grant-types/device-code/)
