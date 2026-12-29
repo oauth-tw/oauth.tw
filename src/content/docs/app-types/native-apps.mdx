@@ -1,177 +1,147 @@
 ---
 title: 行動與原生應用程式
-description: iOS、Android 與桌面原生應用程式如何依 RFC 8252 取得權杖：用系統瀏覽器而非 WebView、三種重新導向 URI 的選擇、必須搭配 PKCE
+description: iOS、Android 與桌面原生應用程式的 OAuth 最佳實務（RFC 8252）：外部系統瀏覽器、PKCE 與三種重新導向 URI 選型
 sidebar:
   order: 3
 ---
 
-> 本文依據 RFC 8252、RFC 6749 §9、RFC 7636 與 `draft-ietf-oauth-v2-1-18` §8，內容查證於 2026 年 12 月。
+> 本文依據 RFC 8252、RFC 6749 §9、RFC 9700 與 `draft-ietf-oauth-v2-1-18` §8，內容查證於 2026 年 12 月。
 
-<strong>原生應用程式（Native App）</strong>是安裝在使用者裝置上的應用程式，例如
-iOS／Android 應用程式與桌面軟體。[RFC
-8252](https://www.rfc-editor.org/rfc/rfc8252) 把以網頁技術開發、但以原生 App
-形式發佈的混合式 App（hybrid app）也視為原生應用程式（§3）。
+所謂<strong>原生應用程式（Native Application）</strong>，是指由使用者安裝到自己裝置（智慧型手機、平板或個人電腦）上執行的應用程式，包含以網頁技術封裝的混合式應用（Hybrid App）（[RFC 8252 §3](https://www.rfc-editor.org/rfc/rfc8252#section-3)）。
 
-這類應用程式有兩個與[伺服器端 Web 應用程式](/app-types/web-apps/)不同的前提：
+由於應用程式安裝在使用者裝置上，任何預先打包在程式內的靜態憑證都可能被逆向工程擷取，因此原生應用程式屬於<strong>[公開用戶端（Public Client）](/getting-started/client-types/)</strong>（[RFC 6749 §2.1](https://www.rfc-editor.org/rfc/rfc6749#section-2.1)、[RFC 8252 §8.4](https://www.rfc-editor.org/rfc/rfc8252#section-8.4)；以[動態用戶端註冊（RFC 7591）](https://www.rfc-editor.org/rfc/rfc7591)為每個安裝實例配發密鑰時例外）。[RFC 8252](https://www.rfc-editor.org/rfc/rfc8252)（OAuth 2.0 for Native Apps，BCP 212）與 [`draft-ietf-oauth-v2-1-18` §8](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-18#section-8) 定義了原生應用程式實作 OAuth 的兩大核心原則：
 
-- **無法保管密鑰**：安裝檔發到每個使用者手上，使用者可以取出內含的密鑰，所以原生應用程式是[公開用戶端](/getting-started/client-types/)（[RFC 6749 §2.1](https://www.rfc-editor.org/rfc/rfc6749#section-2.1)、[RFC 8252 §8.4](https://www.rfc-editor.org/rfc/rfc8252#section-8.4)）。
-- **要把使用者送出去、再接回來**：授權端點需要使用者代理（User Agent）互動，所以 App 必須決定「用什麼開」以及「授權完成後怎麼回到 App」。
+1. 發起授權請求時，<strong>必須（MUST）</strong>使用外部使用者代理（External User-Agent，通常是系統瀏覽器或 In-App Browser Tab），<strong>絕對不能（MUST NOT）</strong>使用內嵌 WebView（[RFC 8252 §5](https://www.rfc-editor.org/rfc/rfc8252#section-5)、[§8.12](https://www.rfc-editor.org/rfc/rfc8252#section-8.12)、[`draft-ietf-oauth-v2-1-18` §8.2](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-18#section-8.2)）。
+2. 使用[授權碼流程（Authorization Code Grant）](/grant-types/authorization-code/)，公開的原生 App <strong>必須（MUST）</strong>搭配 [PKCE](/grant-types/pkce/)（[RFC 8252 §6](https://www.rfc-editor.org/rfc/rfc8252#section-6)、[§8.1](https://www.rfc-editor.org/rfc/rfc8252#section-8.1)）。
 
-本文聚焦在這兩個決定與實作建議；授權碼流程的參數與 PKCE 的計算方式，請見[授權碼流程](/grant-types/authorization-code/)與 [PKCE](/grant-types/pkce/)。
-
-## 該用哪個流程
-
-原生應用程式使用[授權碼流程](/grant-types/authorization-code/)，並且<strong>必須（MUST）</strong>搭配 [PKCE](/grant-types/pkce/)：
-
-> Public native app clients MUST implement the Proof Key for Code Exchange (PKCE [RFC7636]) extension to OAuth, and authorization servers MUST support PKCE for such clients
-
-出處：[RFC 8252 §6](https://www.rfc-editor.org/rfc/rfc8252#section-6)。授權伺服器<strong>應該（SHOULD）</strong>拒絕沒有使用 PKCE 的原生應用程式授權請求（[RFC 8252 §8.1](https://www.rfc-editor.org/rfc/rfc8252#section-8.1)）。
-
-不建議使用的做法：
-
-- [Implicit 流程](/grant-types/implicit/)：RFC 8252 §8.2 指出 Implicit 無法用 PKCE 保護，所以 `the use of the Implicit Flow with native apps is NOT RECOMMENDED`。
-- [Password 流程](/grant-types/password/)：已被 [RFC 9700 §2.4](https://www.rfc-editor.org/rfc/rfc9700#section-2.4) 禁止。
-- 在 App 裡放 `client_secret`：靜態內建的共享密鑰不是機密。[RFC 8252 §8.5](https://www.rfc-editor.org/rfc/rfc8252#section-8.5) 的說法是 `NOT RECOMMENDED`，OAuth 2.1 草案 §8.1 更明確寫成授權伺服器 `MUST NOT require client authentication of native app clients using a shared secret`。仍然要求密鑰的伺服器，必須把該用戶端當成公開用戶端，不能把密鑰當作身分證明。細節見[用戶端認證](/getting-started/client-authentication/)。
-
-## 流程概觀
+## 協定流程圖
 
 ```text
 +------------+          +------------+          +------------+
-|    App     |          | 系統瀏覽器 |          | 授權伺服器 |
-|  (Client)  |          | (Browser)  |          |    (AS)    |
+|  原生 App  |          | 系統瀏覽器 |          | 授權伺服器 |
+|  (Client)  |          | (External) |          |    (AS)    |
 +------------+          +------------+          +------------+
       |                       |                       |
-      |--(1) 開啟授權請求 --->|                       |
+      |--(1) 開啟系統瀏覽器 ->|                       |
       |  (+ code_challenge)   |--(2) GET /authorize ->|
-      |                       |  (登入並同意)         |
-      |                       |<-(3) 302 重新導向 ----|
-      |<-(4) 以重新導向 URI --|                       |
-      |      喚醒 App         |                       |
+      |                       |  (沿用登入狀態並同意) |
+      |                       |<-(3) 302 導回 URI ----|
+      |<-(4) 重新導向回 App --|  (https / loopback /  |
+      |      授權碼 code      |   私有 URI scheme)    |
       |                       |                       |
       |--(5) POST /token (code + code_verifier) ----->|
-      |<-(6) access_token (與 refresh_token) ---------|
+      |<-(6) access_token (與選用的 refresh_token) ---|
       |                       |                       |
 ```
 
-與網頁版的授權碼流程相同，只是：
+## 外部使用者代理 vs 內嵌 WebView
 
-- 步驟（1）由 App 呼叫平台 API 開啟**外部使用者代理**。
-- 步驟（4）不是回到某個網站，而是由作業系統把重新導向 URI 交給 App。
-- 步驟（5）之後 App 是直接與權杖端點溝通，不經過瀏覽器。
+[RFC 8252 §3](https://www.rfc-editor.org/rfc/rfc8252#section-3) 區分了兩種使用者代理（User-Agent）：
 
-## 步驟一：用系統瀏覽器，不要用內嵌 WebView
+- **外部使用者代理（External User-Agent）**：能處理授權請求、且與 App 分屬不同實體或安全領域的使用者代理，App 無法存取它的 Cookie 儲存區，也無法檢視或修改頁面內容。通常就是系統瀏覽器，[RFC 8252 §6](https://www.rfc-editor.org/rfc/rfc8252#section-6) 把瀏覽器列為原生 App <strong>建議（RECOMMENDED）</strong>使用的外部使用者代理。
+- **內嵌使用者代理（Embedded User-Agent）**：由 App 自己託管、與 App 同一個安全領域的元件，App 可以存取 Cookie，也可以檢視或修改頁面內容。WebView 屬於這一類。
 
-[RFC 8252 §3](https://www.rfc-editor.org/rfc/rfc8252#section-3) 定義了兩種使用者代理：
+許多平台另外提供 **App 內瀏覽器分頁（In-App Browser Tab）**：在 App 內顯示瀏覽器分頁，不必切換應用程式，仍保有瀏覽器的登入狀態與安全環境。在支援的平台上，為了易用性，<strong>建議（RECOMMENDED）</strong>用它發起授權請求（[RFC 8252 §6](https://www.rfc-editor.org/rfc/rfc8252#section-6)、[`draft-ietf-oauth-v2-1-18` §8.3](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-18#section-8.3)）。例如 iOS 的 `ASWebAuthenticationSession`、Android 的 Custom Tabs。
 
-- **外部使用者代理（external user-agent）**：與 App 是不同的實體或安全網域，App 讀不到它的 cookie，也不能檢查或修改頁面內容。通常就是系統預設瀏覽器。
-- **內嵌使用者代理（embedded user-agent）**：由 App 自己託管，與 App 在同一個安全網域，App 可以存取 cookie，也可以檢查或修改頁面內容。WebView 就屬於這一類。
+<Aside type="note" title="SFSafariViewController">
+  [RFC 8252 附錄 B](https://www.rfc-editor.org/rfc/rfc8252#appendix-B) 寫作時把
+  `SFSafariViewController` 列為 iOS 的 In-App Browser Tab。依 [Apple
+  目前的文件](https://developer.apple.com/documentation/safariservices/sfsafariviewcontroller)，App
+  要與 Safari 分享資料應改用
+  `ASWebAuthenticationSession`，需要單一登入時請用後者。
+</Aside>
 
-規範要求：
+### 為什麼絕對不能使用內嵌 WebView？
 
-| 規範                 | 原文                                                                                   | 出處                                                                  |
-| -------------------- | -------------------------------------------------------------------------------------- | --------------------------------------------------------------------- |
-| 必須用外部使用者代理 | `native apps MUST use an external user-agent to perform OAuth authorization requests.` | [RFC 8252 §5](https://www.rfc-editor.org/rfc/rfc8252#section-5)       |
-| 不得用內嵌使用者代理 | `native apps MUST NOT use embedded user-agents to perform authorization requests`      | [RFC 8252 §8.12](https://www.rfc-editor.org/rfc/rfc8252#section-8.12) |
-| 瀏覽器是建議的選擇   | `the browser as the RECOMMENDED external user-agent for native apps`                   | [RFC 8252 §6](https://www.rfc-editor.org/rfc/rfc8252#section-6)       |
+[RFC 8252 §8.12](https://www.rfc-editor.org/rfc/rfc8252#section-8.12) 規定原生 App <strong>絕對不能（MUST NOT）</strong>使用內嵌使用者代理發起授權請求，授權端點（Authorization Endpoint）<strong>可以（MAY）</strong>偵測並封鎖來自內嵌使用者代理的請求。理由如下（另見 [`draft-ietf-oauth-v2-1-18` §8.5.1](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-18#section-8.5.1)）：
 
-OAuth 2.1 草案 §8.2 同樣寫了 `Native apps MUST use an external user agent to perform OAuth authorization requests.`
+1. **違反最小權限原則與帳密側錄**：在典型的內嵌 WebView 中，宿主 App 可以記錄使用者在登入表單輸入的每一個按鍵（竊取帳號密碼）、自動送出表單以繞過使用者同意（Consent），甚至複製授權伺服器的 Session Cookie。即便 App 與授權伺服器屬於同一方，也違反了最小權限原則。
+2. **助長網路釣魚習慣**：內嵌 WebView 沒有系統瀏覽器的網址列與 TLS 憑證指示，使用者無從確認自己正在真正的授權伺服器上輸入密碼，長期下來會養成不檢查網址就輸入憑證的危險習慣。
+3. **無法共享單一登入（SSO）狀態**：內嵌 WebView 的 Cookie 與系統瀏覽器隔離，使用者每次授權請求都得重新登入。
+4. **不支援 WebAuthn / Passkeys**：[`draft-ietf-oauth-v2-1-18` §8.5.1](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-18#section-8.5.1) 指出，作業系統通常會對內嵌 WebView 進行沙盒限制，導致依賴網站 Origin 的安全認證機制（如 WebAuthn 通行密鑰）無法運作。
 
-### 為什麼不能用 WebView
+### 使用外部瀏覽器仍有的風險
 
-[RFC 8252 §8.12](https://www.rfc-editor.org/rfc/rfc8252#section-8.12) 列出的理由：
+- **假冒的外部使用者代理**：App 對畫面有很大的控制權，可以把內嵌使用者代理偽裝成瀏覽器。授權伺服器可以要求只有真正外部使用者代理才具備的認證因子；特別在意安全的使用者，也可以從 In-App Browser Tab 改在完整瀏覽器開啟並完成授權（[RFC 8252 §8.7](https://www.rfc-editor.org/rfc/rfc8252#section-8.7)）。
+- **惡意的預設瀏覽器**：惡意 App 若成為 `https` URI 的預設處理程式，就能攔截授權請求。許多作業系統要求使用者明確操作才能更改預設處理程式（[RFC 8252 §8.8](https://www.rfc-editor.org/rfc/rfc8252#section-8.8)）。
 
-- 宿主 App 可以記錄使用者在登入表單輸入的每個按鍵，取得帳號密碼；可以自動送出表單，繞過使用者同意；可以複製 session cookie，以使用者的身分執行操作。
-- 即使 App 與授權伺服器是同一家公司，內嵌使用者代理也違反最小權限原則，因為它能碰到比 OAuth 授權多得多的憑證。
-- 沒有網址列與憑證驗證的視覺保護，使用者無法確認登入的對象，也會被訓練成「不確認網站就輸入密碼」。
-- 不與其他 App 或瀏覽器共用登入狀態，每次授權都要重新登入。
+## 三種重新導向 URI（Redirect URI）比較與選型
 
-OAuth 2.1 草案 §8.5.1 還補充一點：內嵌使用者代理通常被作業系統沙盒化，`mechanisms such as WebAuthn that rely on the web origin are disabled.`，也就是 passkey 這類登入方式在 WebView 裡可能無法使用。
+當使用者在系統瀏覽器完成授權後，授權伺服器需要將授權碼轉交回原生 App。根據 [RFC 8252 §7](https://www.rfc-editor.org/rfc/rfc8252#section-7)，授權伺服器<strong>必須（MUST）</strong>至少向原生 App 提供以下三種重新導向 URI 選項，而原生 App <strong>可以（MAY）</strong>依平台能力選擇最適合的方式。
 
-### 用 in-app browser tab
+選擇順序上，[RFC 8252 §7.2](https://www.rfc-editor.org/rfc/rfc8252#section-7.2) 與 [`draft-ietf-oauth-v2-1-18` §8.4.1](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-18#section-8.4.1) 都表示：可行時，原生 App <strong>應該（SHOULD）</strong>優先使用 Claimed `https` Scheme URI。下表的平台對應是本站依各選項的前提條件所做的整理：
 
-許多平台提供 **in-app browser tab**：在 App 內顯示瀏覽器的分頁，不必切換 App，但仍保留瀏覽器的共用登入狀態與安全環境（[RFC 8252 §3](https://www.rfc-editor.org/rfc/rfc8252#section-3)）。規範<strong>建議（RECOMMENDED）</strong>在支援的平台使用，理由是易用性：
+| 類型                   | URI 範例                                                  | 適用環境                                                         | 選用建議與限制                                      |
+| ---------------------- | --------------------------------------------------------- | ---------------------------------------------------------------- | --------------------------------------------------- |
+| Claimed `https` Scheme | `https://app.example.com/oauth2redirect/example-provider` | iOS（Universal Links）、Android（App Links）等支援認領網域的平台 | 優先使用；作業系統向授權伺服器保證目的地 App 的身分 |
+| Loopback 介面          | `http://127.0.0.1:51004/oauth2redirect/example-provider`  | 桌面作業系統與本機 [CLI](/app-types/cli/)                        | 同一台機器上的其他 App 在某些作業系統上可能攔截     |
+| 私有 URI Scheme        | `com.example.app:/oauth2redirect/example-provider`        | 前兩者都不可用的環境                                             | 多個 App 通常可以註冊同一個 Scheme                  |
 
-> On platforms where they are supported, it is RECOMMENDED, for usability reasons, that apps use in-app browser tabs for the authorization request.
+不論使用哪一種，授權伺服器都<strong>必須（MUST）</strong>要求用戶端註冊完整的重新導向 URI（包含路徑），並拒絕與註冊值不完全相符的請求；唯一例外是 Loopback 的埠號（[RFC 8252 §8.4](https://www.rfc-editor.org/rfc/rfc8252#section-8.4)、[RFC 9700 §2.1](https://www.rfc-editor.org/rfc/rfc9700#section-2.1)）。
 
-出處：[RFC 8252 §6](https://www.rfc-editor.org/rfc/rfc8252#section-6)，OAuth 2.1 草案 §8.3 有相同句子。各平台對應的元件名稱在 RFC 8252 附錄 B，本文不展開。
+### 選項一：Claimed `https` Scheme URI
 
-### 外部瀏覽器的額外好處與風險
+原生 App 在自己控制的網域上認領 `https` URI，瀏覽器遇到這個網址時會啟動 App，而不是載入網頁（[RFC 8252 §7.2](https://www.rfc-editor.org/rfc/rfc8252#section-7.2)）。因為作業系統能向授權伺服器保證目的地 App 的身分，可行時<strong>應該（SHOULD）</strong>優先使用。
 
-- **單一登入**：沿用瀏覽器已有的登入狀態，使用者不必每個 App 都重新登入（RFC 8252 §4）。
-- **假冒的外部瀏覽器**：App 對畫面有很大的控制權，可以做出看起來像瀏覽器的內嵌畫面。授權伺服器可以要求只有真正外部瀏覽器才有的認證因子；特別在意安全的使用者，可以從 in-app browser tab 轉到完整瀏覽器完成授權（RFC 8252 §8.7）。
-- **惡意的預設瀏覽器**：若惡意 App 把自己設為 `https` 的預設處理程式，就能攔截授權請求。許多作業系統要求使用者明確操作才能更改預設處理程式（RFC 8252 §8.8）。
+要注意的是，對授權伺服器來說，這類 URI 與一般 Web 應用程式的 `redirect_uri` 無法區分，所以授權伺服器<strong>必須（MUST）</strong>在註冊時記錄用戶端類型（[RFC 8252 §8.4](https://www.rfc-editor.org/rfc/rfc8252#section-8.4)）。使用 Claimed `https` 的 App 仍然是公開用戶端，也仍然需要 PKCE（[§8.1](https://www.rfc-editor.org/rfc/rfc8252#section-8.1)）。
 
-## 步驟二：選擇重新導向 URI
+### 選項二：Loopback 介面重新導向
 
-RFC 8252 §7 要求授權伺服器<strong>必須（MUST）</strong>至少提供三種重新導向 URI 給原生應用程式，原生應用程式則 `MAY use whichever redirect option suits their needs best`。
+在不需要特殊權限就能開啟 Loopback 埠號的平台（通常是桌面作業系統），App 可以臨時啟動一個 HTTP 監聽器接收授權回應（[RFC 8252 §7.3](https://www.rfc-editor.org/rfc/rfc8252#section-7.3)、[§8.3](https://www.rfc-editor.org/rfc/rfc8252#section-8.3)）：
 
-| 類型            | 範例                                                      | 建議           |
-| --------------- | --------------------------------------------------------- | -------------- |
-| Claimed `https` | `https://app.example.com/oauth2redirect/example-provider` | 優先使用       |
-| Loopback        | `http://127.0.0.1:51004/oauth2redirect/example-provider`  | 桌面平台       |
-| 私有 scheme     | `com.example.app:/oauth2redirect/example-provider`        | 前兩者不可用時 |
+- **使用 IP 字面值而非 `localhost`**：<strong>不建議（NOT RECOMMENDED）</strong>使用 `http://localhost`，應使用 IPv4 的 `127.0.0.1` 或 IPv6 的 `[::1]`。IP 字面值可以避免不小心監聽到 Loopback 以外的網路介面，也比較不受裝置上的防火牆與名稱解析設定錯誤影響。
+- **同時支援 IPv4 與 IPv6**：用戶端<strong>不應該（SHOULD NOT）</strong>假設裝置一定支援特定 IP 版本，<strong>建議（RECOMMENDED）</strong>同時嘗試綁定 IPv4 與 IPv6 的 Loopback 介面並使用可用者。
+- **動態埠號**：授權伺服器<strong>必須（MUST）</strong>允許每次請求指定任意埠號，因為 App 通常在發起請求時才向作業系統取得臨時埠（[RFC 8252 §7.3](https://www.rfc-editor.org/rfc/rfc8252#section-7.3)）。
+- **可以使用 `http` Scheme**：請求不會離開本機裝置，所以明文 `http` 是可接受的。App <strong>應該（SHOULD）</strong>只在發起授權請求時開啟埠號、收到回應後立即關閉，並且只監聽 Loopback 介面（[`draft-ietf-oauth-v2-1-18` §8.5.4](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-18#section-8.5.4)）。
 
-### 1. Claimed `https` scheme（優先）
+### 選項三：私有 URI Scheme
 
-作業系統允許 App 在自己控制的網域上「認領」`https` URI；瀏覽器遇到這種網址時，會直接啟動 App，而不是載入網頁（[RFC 8252 §7.2](https://www.rfc-editor.org/rfc/rfc8252#section-7.2)）。
+App 向作業系統註冊自訂的 URI Scheme（[RFC 8252 §7.1](https://www.rfc-editor.org/rfc/rfc8252#section-7.1)）。許多環境無法阻止其他 App 使用同一個 Scheme，因此只應在更安全的選項都不可用時使用（[`draft-ietf-oauth-v2-1-18` §8.4.3](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-18#section-8.4.3)）：
 
-- 優點：作業系統向授權伺服器保證目的地 App 的身分。原文：`native apps SHOULD use them over the other options where possible.`（同樣在 OAuth 2.1 草案 §8.4.1）
-- 要留意：對授權伺服器來說，它與一般網站用戶端的重新導向 URI 無法區分，所以授權伺服器<strong>必須（MUST）</strong>在註冊時記錄用戶端類型（[RFC 8252 §8.4](https://www.rfc-editor.org/rfc/rfc8252#section-8.4)）。
-- 即使如此，它仍然是公開用戶端，URI 是透過作業系統的分派機制傳遞，其安全特性未知，所以仍要搭配 PKCE（RFC 8252 §8.1）。
+- **反向網域名稱格式**：App <strong>必須（MUST）</strong>使用自己所控制網域名稱的反向順序作為 Scheme（例如擁有 `app.example.com` 時使用 `com.example.app:/oauth2redirect/example-provider`；注意冒號後只有單一斜線 `/`），像 `myapp:/...` 這種不含網域的自訂名稱是不合規的。
+- **伺服器端檢查**：授權伺服器<strong>應該（SHOULD）</strong>強制檢查反向網域名稱格式，至少<strong>應該（SHOULD）</strong>拒絕任何不包含句點字元（`.`）的私有 URI Scheme（[RFC 8252 §8.4](https://www.rfc-editor.org/rfc/rfc8252#section-8.4)）。
 
-### 2. Loopback 介面
+## 安全規範要點
 
-App 在本機 loopback 介面開一個臨時 HTTP 監聽埠接收重新導向（[RFC 8252 §7.3](https://www.rfc-editor.org/rfc/rfc8252#section-7.3)）。適用於不需要特殊權限就能開 loopback 連接埠的平台，通常是桌面作業系統。
+### 強制 PKCE 與不應使用的流程
 
-- URI 格式是 `http://127.0.0.1:{port}/{path}`（IPv4）與 `http://[::1]:{port}/{path}`（IPv6）。
-- 授權伺服器<strong>必須（MUST）</strong>允許請求時指定任意埠號，因為 App 通常向作業系統要一個臨時埠（RFC 8252 §7.3）。授權伺服器在比對重新導向 URI 時，除了埠號之外都要精確比對（RFC 8252 §8.4、[RFC 9700 §2.1](https://www.rfc-editor.org/rfc/rfc9700#section-2.1)）。
-- 用戶端<strong>不應該（SHOULD NOT）</strong>假設裝置支援特定的 IP 版本，<strong>建議（RECOMMENDED）</strong>同時嘗試綁定 IPv4 與 IPv6，用可用的那一個。
-- 不要用 `localhost`：`the use of localhost is NOT RECOMMENDED`，因為用 IP 字面值可以避免不小心監聽到 loopback 以外的網路介面（RFC 8252 §8.3）。
-- 使用 `http` 是可接受的，因為請求不會離開裝置。但應該只在發起授權請求時開埠、收到回應就關閉，並且只監聽 loopback 介面（RFC 8252 §8.3；OAuth 2.1 草案 §8.5.4 把這兩項寫成 SHOULD）。
-- 風險：同一台機器上的其他 App 在某些作業系統上可能攔截 loopback 的重新導向（RFC 8252 §8.1）。PKCE 是對應的緩解措施。
+授權碼可能在傳回 App 的途中被攔截：私有 URI Scheme 可能被其他 App 註冊、Loopback 介面可能被同一台機器上的其他 App 存取，Claimed `https` 雖然較難攔截，仍要經過安全特性未知的作業系統 URI 分派機制（[RFC 8252 §8.1](https://www.rfc-editor.org/rfc/rfc8252#section-8.1)）。因此公開的原生 App <strong>必須（MUST）</strong>實作 [PKCE](/grant-types/pkce/)、授權伺服器<strong>必須（MUST）</strong>支援（[§6](https://www.rfc-editor.org/rfc/rfc8252#section-6)），且授權伺服器<strong>應該（SHOULD）</strong>拒絕未使用 PKCE 的原生 App 授權請求（[§8.1](https://www.rfc-editor.org/rfc/rfc8252#section-8.1)）。
 
-命令列工具的 loopback 做法，見[命令列工具（CLI）](/app-types/cli/)。
+不應使用的流程：
 
-### 3. 私有 URI scheme（最後選擇）
+- [Implicit 流程](/grant-types/implicit/)：無法用 PKCE 保護，所以在原生 App 中<strong>不建議（NOT RECOMMENDED）</strong>使用；它取得的存取權杖也無法在沒有使用者互動的情況下更新（[RFC 8252 §8.2](https://www.rfc-editor.org/rfc/rfc8252#section-8.2)）。OAuth 2.1 草案已移除這個流程。
+- [Password 流程](/grant-types/password/)：<strong>絕對不能（MUST NOT）</strong>使用（[RFC 9700 §2.4](https://www.rfc-editor.org/rfc/rfc9700#section-2.4)）。
 
-平台允許 App 註冊自訂 URI scheme（例如 `com.example.app:`），瀏覽器或其他 App 載入該 scheme 的 URI 時，會啟動註冊的 App（[RFC 8252 §7.1](https://www.rfc-editor.org/rfc/rfc8252#section-7.1)）。
+### 用戶端認證與冒用防護
 
-- 必須（MUST）使用以自己控制的網域反向排列的 scheme：`apps MUST use a URI scheme based on a domain name under their control, expressed in reverse order`。例如網域 `app.example.com` 可使用 `com.example.app`；`myapp` 這種不是以網域為基礎的名稱不符合規定。
-- scheme 之後只有一個斜線：`com.example.app:/oauth2redirect/example-provider`。
-- 授權伺服器<strong>應該（SHOULD）</strong>強制這個規則，至少要拒絕不含句點（`.`）的 scheme（RFC 8252 §8.4）。
-- 風險：多個 App 通常可以註冊同一個 scheme，所以無法確定哪個 App 會收到授權碼，這就是授權碼攔截攻擊的來源（RFC 8252 §8.1）。OAuth 2.1 草案 §8.4.3 因此寫明：`this option should only be used if the previously mentioned more secure options are not available.`
+- **不依賴靜態共享密鑰**：內建在 App 裡、發給多個使用者的密鑰不是機密。[RFC 6749 §9](https://www.rfc-editor.org/rfc/rfc6749#section-9) 指出，使用授權碼流程的原生 App <strong>應該（SHOULD）</strong>不使用用戶端憑證；[RFC 8252 §8.5](https://www.rfc-editor.org/rfc/rfc8252#section-8.5) 表示<strong>不建議（NOT RECOMMENDED）</strong>授權伺服器用共享密鑰（Client Secret）要求公開的原生 App 做[用戶端認證](/getting-started/client-authentication/)；[`draft-ietf-oauth-v2-1-18` §8.1](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-18#section-8.1) 更改為<strong>絕對不能（MUST NOT）</strong>要求。仍然要求靜態密鑰的授權伺服器，<strong>必須（MUST）</strong>把該 App 視為公開用戶端，不得把密鑰當成身分證明。
+- **身分無法確認時不自動核准**：除非能確認用戶端身分，否則授權伺服器<strong>不應該（SHOULD NOT）</strong>在沒有使用者同意或互動的情況下自動處理授權請求，即使使用者之前同意過。Claimed `https` 重新導向<strong>可以（MAY）</strong>作為身分證明（[RFC 8252 §8.6](https://www.rfc-editor.org/rfc/rfc8252#section-8.6)）。
+- **用戶端證明（草案）**：[`draft-ietf-oauth-v2-1-18` §8.1.2](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-18#section-8.1.2) 提到，原生 App 可以透過 `draft-ietf-oauth-attestation-based-client-auth` 定義的機制取得綁定金鑰的證明，向伺服器認證，提高對 App 身分的保證。該規格目前仍是草案。
 
-### 順序與選擇
+### 防範跨 App 請求偽造與混淆攻擊（Mix-Up）
 
-RFC 8252 §7 的條列順序是私有 scheme、claimed `https`、loopback，OAuth 2.1 草案 §8.4 則是 claimed `https`、loopback、私有 scheme。兩份文件都建議優先使用 claimed `https`，OAuth 2.1 草案進一步把私有 scheme 放在最後。實務選擇：
+- **跨 App 請求偽造（Cross-App Request Forgery，[RFC 8252 §8.9](https://www.rfc-editor.org/rfc/rfc8252#section-8.9)）**：為了防止惡意 App 偽造授權回應注入受害 App，原生 App <strong>建議（RECOMMENDED）</strong>在授權請求的 `state` 參數中帶上高熵隨機數，並拒絕任何 `state` 與待處理請求不符的回應。
+- **混淆攻擊防禦（Mix-Up，[RFC 8252 §8.10](https://www.rfc-editor.org/rfc/rfc8252#section-8.10)）**：同一個 App 使用多個授權伺服器時，<strong>必須（REQUIRED）</strong>為每個授權伺服器使用不同的 `redirect_uri`（例如改變路徑），並拒絕接收位置不符的授權回應。App <strong>必須（MUST）</strong>把授權請求用的 `redirect_uri` 與 `state` 等工作階段資料一起存放，收到回應時確認兩者完全一致。OAuth 2.1 草案另外定義了以授權回應中的 `iss` 參數辨識簽發者的做法（[`draft-ietf-oauth-v2-1-18` §7.15](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-18#section-7.15)）。
 
-| 平台                          | 建議                                           |
-| ----------------------------- | ---------------------------------------------- |
-| iOS、Android                  | claimed `https`；做不到時才用私有 scheme       |
-| 桌面（Windows、macOS、Linux） | loopback；平台支援時也可以考慮 claimed `https` |
+## 權杖保存
 
-這張表是依規範的優先順序與各選項的前提條件所做的整理，實際可用性取決於各平台的 API，請以平台文件為準。
-
-## 其他實作要點
-
-- **`state`**：RFC 8252 §8.9 <strong>建議（RECOMMENDED）</strong>在授權請求加入高熵的隨機 `state`，並拒絕沒有對應等待中請求的授權回應，以防範 App 之間的請求偽造（cross-app request forgery）。
-- **多個授權伺服器**：RFC 8252 §8.10 <strong>要求（REQUIRED）</strong>為每個授權伺服器使用不同的重新導向 URI（例如改變路徑），並且 App <strong>必須（MUST）</strong>把授權請求用的重新導向 URI 與授權工作階段資料一起存放，收到回應時精確比對。OAuth 2.1 草案的授權回應也新增了 `iss` 參數來防範混淆攻擊，見[授權碼流程](/grant-types/authorization-code/)。
-- **註冊**：授權伺服器<strong>必須（MUST）</strong>要求用戶端註冊完整的重新導向 URI（包含路徑），並拒絕不完全相符的請求（loopback 的埠號除外）。
-- **更新權杖**：公開用戶端的更新權杖<strong>必須（MUST）</strong>綁定發送者或使用輪替，見[更新權杖流程](/grant-types/refresh-token/)。權杖要存放在作業系統提供的安全儲存區，這是實作建議，規範沒有指定。
-- **App 證明**：OAuth 2.1 草案 §8.1.2 提到 `draft-ietf-oauth-attestation-based-client-auth` 可以讓 App 取得綁定金鑰的證明，提高對 App 身分的保證。這份草案目前仍是 OAuth 工作小組的草案，尚未成為 RFC。
+- 公開用戶端的更新權杖<strong>必須（MUST）</strong>綁定發送者（Sender-Constrained）或使用輪替（Rotation）（[RFC 9700 §2.2.2](https://www.rfc-editor.org/rfc/rfc9700#section-2.2.2)），做法見[更新權杖](/tokens/refresh-tokens/)。
+- 本站建議把權杖存放在作業系統提供的安全儲存區（例如 iOS 的 Keychain，或以 Android Keystore 保護的儲存空間），不要寫進明文檔案或記錄檔。
 
 ## 檢查清單
 
 - 使用授權碼流程搭配 PKCE（`S256`）。
-- 在系統瀏覽器或 in-app browser tab 開啟授權請求，不使用 WebView。
-- 優先使用 claimed `https` 重新導向 URI，桌面用 loopback，私有 scheme 最後選擇。
-- 不依賴 App 內建的 `client_secret`。
-- 每次授權請求都產生新的 `state` 與 `code_verifier`，並驗證回應。
-- 向授權伺服器註冊為公開用戶端，並註冊完整的重新導向 URI。
+- 在系統瀏覽器或 In-App Browser Tab 開啟授權請求，不使用 WebView。
+- 優先使用 Claimed `https` 重新導向 URI；不可行時用 Loopback，私有 URI Scheme 最後考慮。
+- 註冊為公開用戶端並登記完整的重新導向 URI，不依賴 App 內建的 `client_secret`。
+- 每次授權請求產生新的 `state` 與 `code_verifier`，並驗證授權回應。
+- 連接多個授權伺服器時，每個使用不同的重新導向 URI。
+- 更新權杖放在作業系統的安全儲存區。
 
 ## 參考資料
 
-- [RFC 8252: OAuth 2.0 for Native Apps](https://www.rfc-editor.org/rfc/rfc8252)
-- [RFC 6749: The OAuth 2.0 Authorization Framework §9 - Native Applications](https://www.rfc-editor.org/rfc/rfc6749#section-9)
+- [RFC 8252: OAuth 2.0 for Native Apps (BCP 212)](https://www.rfc-editor.org/rfc/rfc8252)
 - [The OAuth 2.1 Authorization Framework (`draft-ietf-oauth-v2-1-18`) §8 - Native Applications](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-18#section-8)
-- [OAuth.net: OAuth 2.0 for Native Apps](https://oauth.net/2/native-apps/)
+- [RFC 6749: The OAuth 2.0 Authorization Framework §9 - Native Applications](https://www.rfc-editor.org/rfc/rfc6749#section-9)
+- [RFC 9700: Best Current Practice for OAuth 2.0 Security](https://www.rfc-editor.org/rfc/rfc9700)
+- [OAuth.net: Native Apps](https://oauth.net/2/native-apps/)
