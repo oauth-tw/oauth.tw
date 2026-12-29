@@ -102,7 +102,7 @@ The split follows the OAuth 2.0 page on oauth.net (`public/2/index.php` in aaron
 - Layout rhythm: 24px line multiples; CJK = 2 columns, Latin = 1. Must not scroll horizontally at 390px — watch long URLs, tokens and JWTs in prose and tables.
 - Font is Sarasa Mono TC, self-hosted as unicode-range splits in `public/fonts/sarasa-mono-tc/` (loaded from `BaseLayout.astro`). Only weights 400 and 700 exist.
 - OG cards (`src/pages/og/_og-card-config.ts`) use `src/assets/fonts/SarasaMonoTC-Bold-og.ttf`, a build-only subset (ASCII, CJK punctuation, Big5 common characters). Characters outside that set render as missing glyphs in OG images, so keep titles within it.
-- Google Analytics is in `BaseLayout.astro`, keyed by the `gaId` constant. It is empty until the property ID is issued, and the gtag scripts are not rendered while empty. Don't reuse tailscale.tw's ID. Because of `ClientRouter`, page views are sent on each `astro:page-load`; client scripts must likewise (re)bind on `astro:page-load`.
+- Google Analytics is in `BaseLayout.astro`, keyed by the `gaId` constant. The gtag scripts are not rendered if it is empty. Don't reuse tailscale.tw's ID. Keep the data stream's enhanced-measurement option for page changes based on browser history events turned off, or client-side navigations are counted twice. Because of `ClientRouter`, page views are sent on each `astro:page-load`; client scripts must likewise (re)bind on `astro:page-load`.
 
 ## Working with Nimbus
 
