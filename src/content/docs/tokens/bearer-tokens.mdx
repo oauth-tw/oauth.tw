@@ -1,0 +1,122 @@
+---
+title: Bearer Token
+description: RFC 6750 的 Bearer 權杖：三種傳遞方式、為什麼不要放在 URL、WWW-Authenticate 錯誤回應與保護要求
+sidebar:
+  order: 3
+---
+
+> 本文依據 RFC 6750、RFC 9700 §4.3.2 與 `draft-ietf-oauth-v2-1-18`，內容查證於 2026 年 12 月。
+
+Bearer 權杖（Bearer Token）是「持有即可使用」的權杖：任何拿到它的人，都能做原持有者能做的事，不需要證明自己持有其他金鑰（[`draft-ietf-oauth-v2-1-18` §1.4.2](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-18#section-1.4.2)）。用法簡單，所以是最常見的[存取權杖](/tokens/access-tokens/)類型；也因此保護權杖本身不外洩就是最重要的事。
+
+Bearer 說的是**使用方式**，不是格式。Bearer 權杖可以是不透明字串，也可以是 [JWT](/tokens/jwt/)。
+
+## 傳遞方式
+
+[RFC 6750 §2](https://www.rfc-editor.org/rfc/rfc6750#section-2) 定義了三種方式，每個請求<strong>不得（MUST NOT）</strong>同時使用超過一種：
+
+| 方式                     | RFC 6750           | OAuth 2.1 草案                     |
+| ------------------------ | ------------------ | ---------------------------------- |
+| `Authorization` 標頭     | 資源伺服器必須支援 | 同左，建議使用                     |
+| 表單本文                 | 有條件使用         | 有條件使用                         |
+| URI 查詢參數，不建議使用 | 不應使用           | 用戶端禁止傳送，資源伺服器必須忽略 |
+
+### Authorization 標頭
+
+```http
+GET /resource HTTP/1.1
+Host: api.example.com
+Authorization: Bearer mF_9.B5f-4.1JqM
+```
+
+用戶端<strong>應該（SHOULD）</strong>用這種方式，資源伺服器<strong>必須（MUST）</strong>支援（[§2.1](https://www.rfc-editor.org/rfc/rfc6750#section-2.1)）。`Bearer` 這個 scheme 名稱不分大小寫（[`draft-ietf-oauth-v2-1-18` §5.1.1](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-18#section-5.1.1)）。
+
+### 表單本文
+
+```http
+POST /resource HTTP/1.1
+Host: api.example.com
+Content-Type: application/x-www-form-urlencoded
+
+access_token=mF_9.B5f-4.1JqM
+```
+
+用戶端只有在下列條件全部成立時才能使用（[RFC 6750 §2.2](https://www.rfc-editor.org/rfc/rfc6750#section-2.2)）：`Content-Type` 是 `application/x-www-form-urlencoded`、本文只有單一部分（single-part）且全為 ASCII、HTTP 方法的本文有明確語意（所以**不得**用 `GET`）。除非用戶端無法設定 `Authorization` 標頭，否則<strong>不應該（SHOULD NOT）</strong>使用。
+
+### URI 查詢參數（不建議使用）
+
+```http
+GET /resource?access_token=mF_9.B5f-4.1JqM HTTP/1.1
+Host: api.example.com
+```
+
+URL 會進到瀏覽器歷史紀錄、伺服器與代理的存取日誌，權杖很容易外洩。[RFC 9700 §4.3.2](https://www.rfc-editor.org/rfc/rfc9700#section-4.3.2) 規定用戶端<strong>不得（MUST NOT）</strong>這樣傳；OAuth 2.1 草案更進一步要求資源伺服器<strong>必須（MUST）</strong>忽略查詢參數裡的權杖（[§5.1](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-18#section-5.1)）。這裡列出只是為了讓你認得舊系統的做法。
+
+## 錯誤回應
+
+請求沒有帶憑證，或帶的權杖無法取得該資源時，資源伺服器<strong>必須（MUST）</strong>回 `WWW-Authenticate` 標頭（[RFC 6750 §3](https://www.rfc-editor.org/rfc/rfc6750#section-3)），scheme 是 `Bearer`，後面可帶這些參數：
+
+| 參數                | 說明                                         |
+| ------------------- | -------------------------------------------- |
+| `realm`             | 保護範圍的名稱                               |
+| `scope`             | 存取這個資源需要的 scope，給程式使用         |
+| `error`             | 拒絕的原因；帶了權杖但驗證失敗時**應該**包含 |
+| `error_description` | 給開發者看的說明，不要顯示給終端使用者       |
+| `error_uri`         | 說明錯誤的網頁                               |
+
+RFC 6750 §3 要求 `Bearer` 後面<strong>必須（MUST）</strong>至少帶一個參數；OAuth 2.1 草案放寬為<strong>可以（MAY）</strong>（[§5.3.1](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-18#section-5.3.1)）。為了相容兩者，帶上參數比較保險。
+
+### 錯誤碼
+
+| `error`              | 建議狀態碼 | 意義                                       | 用戶端可以怎麼做                                  |
+| -------------------- | ---------- | ------------------------------------------ | ------------------------------------------------- |
+| `invalid_request`    | 400        | 缺少或重複參數、用了多種傳遞方式等格式問題 | 修正請求                                          |
+| `invalid_token`      | 401        | 權杖過期、撤銷、格式錯誤或其他原因無效     | [換發](/tokens/refresh-tokens/)新權杖後重試       |
+| `insufficient_scope` | 403        | 權杖的權限不夠                             | 重新取得授權，回應的 `scope` 參數可以指出所需範圍 |
+
+權杖過期：
+
+```http
+HTTP/1.1 401 Unauthorized
+WWW-Authenticate: Bearer realm="example",
+  error="invalid_token",
+  error_description="The access token expired"
+```
+
+scope 不足：
+
+```http
+HTTP/1.1 403 Forbidden
+WWW-Authenticate: Bearer realm="example",
+  error="insufficient_scope",
+  scope="contacts.write"
+```
+
+以上範例為了閱讀方便將標頭分行，實際傳送時是一行。
+
+請求**完全沒有帶認證資訊**時（例如用戶端不知道需要認證），資源伺服器<strong>不應該（SHOULD NOT）</strong>附上錯誤碼，只回挑戰：
+
+```http
+HTTP/1.1 401 Unauthorized
+WWW-Authenticate: Bearer realm="example"
+```
+
+## 保護 Bearer 權杖
+
+摘自 [`draft-ietf-oauth-v2-1-18` §7.1.3](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-18#section-7.1.3)：
+
+- 用戶端<strong>必須（MUST）</strong>確保權杖不會洩漏給非預期的對象。
+- 呼叫 API 時<strong>必須（MUST）</strong>使用 TLS，並<strong>必須（MUST）</strong>驗證憑證鏈。
+- <strong>不得（MUST NOT）</strong>把權杖放在會以明文傳送的 cookie 裡；用 cookie
+  存放時<strong>必須（MUST）</strong>防範 CSRF。
+- <strong>不得（MUST NOT）</strong>把權杖放在頁面 URL。
+- 授權伺服器<strong>應該（SHOULD）</strong>核發短壽命、有受眾限制的權杖。
+
+需要「偷到也不能用」的保證時，改用[綁定發送者的權杖](/tokens/access-tokens/)，例如 [DPoP（RFC 9449）](https://www.rfc-editor.org/rfc/rfc9449)或 [mTLS（RFC 8705）](https://www.rfc-editor.org/rfc/rfc8705)。
+
+## 參考資料
+
+- [RFC 6750: The OAuth 2.0 Authorization Framework: Bearer Token Usage](https://www.rfc-editor.org/rfc/rfc6750)
+- [RFC 9700 §4.3.2: Access Token in Browser History](https://www.rfc-editor.org/rfc/rfc9700#section-4.3.2)
+- [The OAuth 2.1 Authorization Framework (`draft-ietf-oauth-v2-1-18`) §5](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-18#section-5)
+- [OAuth.net: Bearer Tokens](https://oauth.net/2/bearer-tokens/)

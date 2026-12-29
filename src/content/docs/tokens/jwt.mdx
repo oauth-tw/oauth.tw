@@ -1,0 +1,137 @@
+---
+title: JSON Web Token（JWT）
+description: JWT 的結構與註冊聲明、驗證步驟，以及 RFC 8725 整理的常見攻擊與最佳實務
+sidebar:
+  order: 4
+---
+
+> 本文依據 RFC 7519、RFC 7515 與 RFC 8725，內容查證於 2026 年 12 月。
+
+JSON Web Token（JWT）是把一組聲明（Claim）編成精簡、可放進 URL 的字串的格式，定義於 [RFC 7519](https://www.rfc-editor.org/rfc/rfc7519)。聲明就是 JSON 物件裡的一組名稱與值，例如「簽發者是誰」「何時過期」。
+
+JWT 不是 OAuth 專屬的格式，OAuth 也不要求任何權杖一定是 JWT。在 OAuth 與 OpenID Connect 裡常見的用途有 [JWT 存取權杖](/tokens/jwt-access-tokens/)、[ID Token](/tokens/id-tokens-vs-access-tokens/)，以及用簽章做[用戶端認證](/getting-started/client-authentication/)。
+
+## 簽章與加密
+
+JWT 的內容裝在兩種結構之一：
+
+- **JWS（[RFC 7515](https://www.rfc-editor.org/rfc/rfc7515)）**：簽章或 MAC。能偵測竄改，但**任何拿到的人都能讀內容**。精簡格式有三段。
+- **JWE（[RFC 7516](https://www.rfc-editor.org/rfc/rfc7516)）**：加密。精簡格式有五段。
+
+實務上遇到的 JWT 多半是 JWS。base64url 只是編碼，**不是加密**，所以不要在只有簽章的 JWT 裡放密碼或其他不該被持有者看到的資料。
+
+## 結構
+
+JWS 格式的 JWT 是 `標頭.聲明.簽章`，三段各自用 base64url 編碼，以 `.` 分隔。下面是一個範例（為了閱讀方便在 `.` 處換行，實際是一行）：
+
+```text
+eyJ0eXAiOiJKV1QiLCJhbGciOiJIUzI1NiJ9.
+eyJpc3MiOiJodHRwczovL2FzLmV4YW1wbGUuY29tLyIsInN1YiI6InVzZXItMTIzNCIsImF1ZCI6Imh0dHBzOi8vYXBpLmV4YW1wbGUuY29tLyIsImV4cCI6MTg5MzQ1NjAwMH0.
+5bI7Ye8rJ-G4MxdVuNZquhsyrT5flm3vxAWOxICwbAI
+```
+
+第一段解碼後是標頭：
+
+```json
+{ "typ": "JWT", "alg": "HS256" }
+```
+
+第二段是聲明：
+
+```json
+{
+  "iss": "https://as.example.com/",
+  "sub": "user-1234",
+  "aud": "https://api.example.com/",
+  "exp": 1893456000
+}
+```
+
+第三段是對前兩段計算的簽章。這個範例用一次性的隨機金鑰以 HMAC SHA-256 產生，金鑰沒有公開。
+
+常見的標頭參數：`alg` 是使用的演算法，`typ` 是整個物件的類型，`kid`（[RFC 7515 §4.1.4](https://www.rfc-editor.org/rfc/rfc7515#section-4.1.4)）提示驗證時要用哪一把金鑰。
+
+## 註冊聲明
+
+[RFC 7519 §4.1](https://www.rfc-editor.org/rfc/rfc7519#section-4.1) 登記了下列聲明。在 RFC 7519 本身，它們**全部是選用的**；哪些必填由使用 JWT 的規範決定，例如 [RFC 9068](/tokens/jwt-access-tokens/)。
+
+| 聲明  | 意義                                           | 有出現時的處理                                    |
+| ----- | ---------------------------------------------- | ------------------------------------------------- |
+| `iss` | 簽發者                                         | 依應用而定                                        |
+| `sub` | 主體，聲明描述的對象                           | 在簽發者內唯一，或全域唯一                        |
+| `aud` | 受眾（Audience），預期的接收者；字串或字串陣列 | 接收者不在其中時<strong>必須（MUST）</strong>拒絕 |
+| `exp` | 到期時間                                       | 目前時間<strong>必須（MUST）</strong>早於它       |
+| `nbf` | 生效時間                                       | 目前時間<strong>必須（MUST）</strong>等於或晚於它 |
+| `iat` | 簽發時間                                       | 可用來判斷 JWT 的年齡                             |
+| `jti` | JWT 的唯一識別碼                               | 可用來防止重放                                    |
+
+時間值是自 1970-01-01T00:00:00Z（UTC）起算的秒數。比對 `exp` 與 `nbf` 時<strong>可以（MAY）</strong>容忍少量時鐘偏移，通常不超過幾分鐘。
+
+註冊聲明以外，自訂名稱要避免衝突：公開使用的名稱應登記到 IANA 或使用不易撞名的形式（例如以自己的網域為前綴的 URI）。沒有另外規定時，看不懂的聲明<strong>必須（MUST）</strong>忽略。
+
+## 驗證
+
+**只解碼不驗證，等於相信任何人寫的內容。** 驗證分成兩層，缺一不可。
+
+### 第一層：格式與密碼學
+
+[RFC 7519 §7.2](https://www.rfc-editor.org/rfc/rfc7519#section-7.2) 定義解析步驟：切割、base64url 解碼、確認標頭與聲明是合法的 UTF-8 JSON、依 JWS 或 JWE 驗證。任一步失敗就<strong>必須（MUST）</strong>拒絕。用成熟的程式庫處理，不要自己寫。
+
+### 第二層：聲明與應用規則
+
+簽章正確只代表「持有金鑰的人簽了這些內容」，不代表這張 JWT 是給你的：
+
+1. **金鑰屬於簽發者**：有 `iss` 時，<strong>必須（MUST）</strong>確認用來驗證的金鑰屬於該簽發者（[RFC 8725 §3.8](https://www.rfc-editor.org/rfc/rfc8725#section-3.8)）。
+2. **受眾**：同一簽發者會發 JWT 給多個對象時，<strong>必須（MUST）</strong>檢查 `aud`（[§3.9](https://www.rfc-editor.org/rfc/rfc8725#section-3.9)）。
+3. **時間**：檢查 `exp` 與 `nbf`。
+4. **類型**：確認這是你預期的那一種 JWT，見下面的[跨 JWT 混淆](#跨-jwt-混淆)。
+
+## 常見攻擊與最佳實務
+
+[RFC 8725](https://www.rfc-editor.org/rfc/rfc8725)（JWT Best Current Practices）整理了實際發生過的問題。
+
+### 演算法由攻擊者決定
+
+`alg` 寫在標頭裡，而標頭是傳送者可以控制的。兩種經典攻擊（§2.1）：
+
+- 把 `alg` 改成 `none` 並拿掉簽章，部分程式庫就直接接受。
+- 把 `RS256` 改成 `HS256`，讓程式庫拿公開的 RSA 公鑰當 HMAC 密鑰驗證。
+
+對策（[§3.1](https://www.rfc-editor.org/rfc/rfc8725#section-3.1)）：程式庫<strong>必須（MUST）</strong>讓呼叫者指定允許的演算法，且不得使用其他演算法；每把金鑰<strong>必須（MUST）</strong>只用於一種演算法。由驗證方決定接受什麼，不要照 `alg` 的指示做。
+
+`none` 並非完全禁止：JWT 已由其他方式（例如端對端的 TLS）保護時可以使用，但程式庫<strong>不應該（SHOULD NOT）</strong>在呼叫者沒有明確要求時接受它（§3.2）。[JWT 存取權杖](/tokens/jwt-access-tokens/)則明文禁止。
+
+### 弱密鑰
+
+HMAC 的密鑰要有足夠的熵。人類記得住的密碼<strong>不得（MUST NOT）</strong>直接當 `HS256` 密鑰（§3.5），因為拿到一張 JWT 就能離線暴力破解。需要多方驗證時，改用非對稱演算法，驗證方只需要公鑰。
+
+### 相信標頭裡的指示
+
+`kid`、`jku`、`x5u` 都是外部輸入（[§3.10](https://www.rfc-editor.org/rfc/rfc8725#section-3.10)）：
+
+- `kid` 拿去查資料庫或 LDAP 前要檢查，避免注入。
+- 照著 `jku`、`x5u` 抓任意網址會造成 SSRF；只允許事先核可的位置。
+
+### 跨 JWT 混淆
+
+同一個簽發者常發多種 JWT，例如 ID Token 與存取權杖。拿其中一種冒充另一種就是跨 JWT 混淆（§2.8）。對策：
+
+- 用 `typ` 標明類型並檢查，例如 `at+jwt`。新的 JWT 用途<strong>建議（RECOMMENDED）</strong>這麼做（§3.11）。
+- 各種 JWT 的驗證規則<strong>必須（MUST）</strong>互斥，例如不同的 `aud`、必填聲明或金鑰（§3.12）。
+
+<Aside type="note" title="RFC 8725 正在更新">
+
+本文撰寫時，取代 RFC 8725 的草案 [`draft-ietf-oauth-rfc8725bis-10`](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-rfc8725bis-10) 正在等待 RFC Editor 出版。它增加了 `alg` 大小寫、JWE 壓縮阻斷服務等項目，並把「接受 `none` 需由應用程式明確啟用」提高為 MUST。出版前仍以 RFC 8725 為準。
+
+</Aside>
+
+## 使用 JWT 之前
+
+JWT 讓接收者不必詢問簽發者就能驗證，代價是**簽出去之後很難收回**：到期之前，只做本地驗證的接收者不會知道它已經被撤銷。壽命要短；需要即時撤銷時，考慮不透明權杖搭配[內省](/tokens/token-introspection/)。
+
+## 參考資料
+
+- [RFC 7519: JSON Web Token (JWT)](https://www.rfc-editor.org/rfc/rfc7519)
+- [RFC 7515: JSON Web Signature (JWS)](https://www.rfc-editor.org/rfc/rfc7515)
+- [RFC 8725: JSON Web Token Best Current Practices](https://www.rfc-editor.org/rfc/rfc8725)
+- [OAuth.net: JSON Web Token](https://oauth.net/2/jwt/)

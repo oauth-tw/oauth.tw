@@ -1,0 +1,107 @@
+---
+title: 權杖撤銷（Token Revocation）
+description: RFC 7009 讓用戶端主動通知授權伺服器某個權杖不再需要：請求、一律回 200 的設計、撤銷更新權杖時連帶的存取權杖，以及錯誤與安全考量
+sidebar:
+  order: 7
+---
+
+> 本文依據 RFC 7009，內容查證於 2026 年 11 月。
+
+權杖有到期時間，但有時不能等它自己過期：使用者登出、用戶端不再需要存取、或懷疑權杖外洩。<strong>權杖撤銷（Token Revocation）</strong>定義於 [RFC 7009](https://www.rfc-editor.org/rfc/rfc7009)，讓用戶端向授權伺服器的撤銷端點（revocation endpoint）提出請求，要求讓某個權杖立即失效。
+
+RFC 7009 §2 規定支援範圍：
+
+> Implementations MUST support the revocation of refresh tokens and SHOULD support the revocation of access tokens
+
+也就是說，授權伺服器<strong>必須（MUST）</strong>支援撤銷[更新權杖](/tokens/refresh-tokens/)，<strong>應該（SHOULD）</strong>支援撤銷[存取權杖](/tokens/access-tokens/)。
+
+## 請求
+
+用戶端向撤銷端點發出 HTTP `POST`，參數用 `application/x-www-form-urlencoded`（[RFC 7009 §2.1](https://www.rfc-editor.org/rfc/rfc7009#section-2.1)）：
+
+```http
+POST /revoke HTTP/1.1
+Host: as.example.com
+Content-Type: application/x-www-form-urlencoded
+Authorization: Basic ZXhhbXBsZS1hcHA6czNjcjN0
+
+token=tGzv3JOkF0XG5Qx2TlKWIA
+&token_type_hint=refresh_token
+```
+
+| 參數              | 狀態         | 說明                                                                                                                                           |
+| ----------------- | ------------ | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| `token`           | **REQUIRED** | 要撤銷的權杖                                                                                                                                   |
+| `token_type_hint` | OPTIONAL     | `access_token` 或 `refresh_token`；提示而已，找不到時伺服器<strong>必須（MUST）</strong>擴大搜尋，也可以忽略；無效的 hint 會被忽略，不影響回應 |
+
+規範性要求：
+
+- 撤銷端點的 URL <strong>必須（MUST）</strong>是 HTTPS，用戶端也<strong>必須（MUST）</strong>確認這一點；端點位置要從可信任的來源取得（§2）。
+- 用戶端要依[用戶端認證](/getting-started/client-authentication/)的方式認證；公開用戶端則帶 `client_id`。
+- 授權伺服器先驗證用戶端，再確認**權杖是核發給提出請求的用戶端**，不符就拒絕（§2.1）。
+
+## 回應
+
+成功時回 HTTP 200。**收到無效的權杖時也回 200**（[RFC 7009 §2.2](https://www.rfc-editor.org/rfc/rfc7009#section-2.2)）：
+
+> The authorization server responds with HTTP status code 200 if the token has been revoked successfully or if the client submitted an invalid token.
+
+理由，原文：
+
+> Note: invalid tokens do not cause an error response since the client cannot handle such an error in a reasonable way. Moreover, the purpose of the revocation request, invalidating the particular token, is already achieved.
+
+回應本文會被用戶端忽略，所有資訊都在狀態碼裡。
+
+### 錯誤
+
+錯誤格式依 [RFC 6749 §5.2](https://www.rfc-editor.org/rfc/rfc6749#section-5.2)，另外新增一個錯誤碼（§2.2.1）：
+
+| 錯誤碼                   | 意義                                                                               |
+| ------------------------ | ---------------------------------------------------------------------------------- |
+| `unsupported_token_type` | 授權伺服器不支援撤銷這種類型的權杖，例如在不支援撤銷存取權杖的伺服器上撤銷存取權杖 |
+
+收到 HTTP 503 時，用戶端要當作權杖仍然有效，稍後再試；伺服器可以用 `Retry-After` 表示預期的等待時間。
+
+## 撤銷之後
+
+RFC 7009 §2.1 規定，撤銷**立即**生效：
+
+> The invalidation takes place immediately, and the token cannot be used again after the revocation. In practice, there could be a propagation delay, for example, in which some servers know about the invalidation while others do not. Implementations should minimize that window, and clients must not try to use the token after receipt of an HTTP 200 response from the server.
+
+### 連帶撤銷
+
+依授權伺服器的政策，撤銷一個權杖可能連帶撤銷相關權杖，甚至整個授權（grant）：
+
+- 撤銷的是更新權杖，且授權伺服器支援撤銷存取權杖：授權伺服器<strong>應該（SHOULD）</strong>同時讓同一個授權底下的所有存取權杖失效。
+- 撤銷的是存取權杖：授權伺服器<strong>可以（MAY）</strong>同時撤銷對應的更新權杖。
+
+用戶端本來就要準備好應對權杖隨時失效（使用者可以撤銷授權、授權伺服器為了風險也可能讓權杖失效），所以各伺服器連帶撤銷的政策不同，不會造成互通問題。
+
+所以登出時，建議兩種權杖都明確撤銷：伺服器若不支援撤銷存取權杖，撤銷更新權杖並不會讓已核發的存取權杖馬上失效，RFC 7009 §5 要求部署時要把這點納入風險分析。
+
+## 存取權杖要怎麼做到即時撤銷
+
+這要看存取權杖的設計。RFC 7009 §3 的說明：
+
+- **參考型權杖**：資源伺服器每次都向授權伺服器查詢（見[權杖內省](/tokens/token-introspection/)），授權伺服器可以立即讓它失效。快取內省結果會讓生效時間延後。
+- **自含型權杖**（例如 [JWT 存取權杖](/tokens/jwt-access-tokens/)）：資源伺服器不詢問授權伺服器，要即時撤銷需要授權伺服器與資源伺服器之間的額外溝通，而這部分尚未標準化（原文：`currently non-standardized`）。
+- **短壽命權杖**：另一種做法是核發短壽命的存取權杖，搭配更新權杖更新，這樣即使撤銷沒有立即傳到資源伺服器，影響時間也有上限。
+
+選擇哪種做法取決於整體系統設計與風險分析。
+
+## 安全考量
+
+[RFC 7009 §5](https://www.rfc-editor.org/rfc/rfc7009#section-5)：
+
+- **阻斷服務**：撤銷端點<strong>必須（MUST）</strong>套用與權杖端點相同的防護；無效的 `token_type_hint` 會讓伺服器多做資料庫查詢，要避免被濫用。
+- **猜測權杖**：請求必須帶有有效的 `client_id`（公開用戶端）或用戶端憑證（機密用戶端），而且被撤銷的權杖必須屬於該用戶端。就算攻擊者猜中了，撤銷造成的傷害有限：合法用戶端失去授權、需要再次提示使用者，被猜中的權杖也已作廢。
+- **偽造的撤銷端點**：撤銷請求會送出權杖，所以用戶端<strong>必須（MUST）</strong>認證撤銷端點（憑證驗證等）。
+
+## CORS
+
+撤銷端點若要給瀏覽器端的應用程式使用，<strong>可以（MAY）</strong>支援 CORS（§2.3）。RFC 同時描述了一個用 JSONP 支援舊瀏覽器的做法，並提醒惡意的撤銷端點可能藉此對用戶端注入程式碼；新的實作不建議採用，這是本站的編輯性判斷。
+
+## 參考資料
+
+- [RFC 7009: OAuth 2.0 Token Revocation](https://www.rfc-editor.org/rfc/rfc7009)
+- [OAuth.net: Token Revocation](https://oauth.net/2/token-revocation/)

@@ -29,3 +29,11 @@ sidebar:
 | Token Endpoint           | 權杖端點         |                                              |
 | Bearer Token             | Bearer 權杖      | 持有即可使用的權杖                           |
 | Sender-Constrained Token | 綁定發送者的權杖 | 例如 DPoP、mTLS                              |
+| Token Introspection      | 權杖內省         | 資源伺服器查詢權杖狀態，RFC 7662             |
+| Token Revocation         | 權杖撤銷         | 讓權杖提前失效，RFC 7009                     |
+| Token Exchange           | 權杖交換         | 以一個權杖換另一個權杖，RFC 8693             |
+| Claim                    | 聲明             | JWT 中的一組名稱與值                         |
+| Audience                 | 受眾             | 權杖預期的接收者，對應 `aud`                 |
+| Reference Token          | 參考型權杖       | 指向授權資料的不透明字串                     |
+| Self-encoded Token       | 自含型權杖       | 權杖本身帶有授權資料                         |
+| Refresh Token Rotation   | 更新權杖輪替     | 每次換發都核發新的更新權杖                   |

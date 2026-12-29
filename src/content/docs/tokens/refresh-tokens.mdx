@@ -1,0 +1,91 @@
+---
+title: 更新權杖（Refresh Token）
+description: 更新權杖的生命週期管理：核發決策、綁定、公開用戶端的輪替與綁定發送者、到期政策、撤銷時機與保存
+sidebar:
+  order: 2
+---
+
+> 本文依據 RFC 6749、RFC 9700 §4.14 與 `draft-ietf-oauth-v2-1-18`，內容查證於 2026 年 12 月。
+
+更新權杖（Refresh Token）讓用戶端在存取權杖過期或失效後，不需要使用者再次操作就能取得新的存取權杖。它只用在用戶端與授權伺服器之間，**絕不會送給資源伺服器**；對用戶端來說同樣是不透明的字串（[RFC 6749 §1.5](https://www.rfc-editor.org/rfc/rfc6749#section-1.5)）。
+
+本文談更新權杖本身的管理。怎麼用它向權杖端點換發、參數與 scope 縮減規則，見[更新權杖流程](/grant-types/refresh-token/)。
+
+## 為什麼要分成兩種權杖
+
+[存取權杖](/tokens/access-tokens/)會隨每個 API 請求送出，外洩機會多，所以壽命要短。更新權杖很少傳送、只送給授權伺服器，可以活得比較久，授權伺服器也能在每次換發時重新檢查授權是否仍然有效。
+
+代價是更新權杖成了高價值目標：它代表用戶端取得的完整授權，不限定單一資源（[RFC 9700 §4.14.1](https://www.rfc-editor.org/rfc/rfc9700#section-4.14.1)）。偷到它的人可以持續鑄造新的存取權杖。
+
+## 要不要核發
+
+核發更新權杖是選用的。授權伺服器<strong>必須（MUST）</strong>依風險評估決定要不要核發給某個用戶端（[RFC 9700 §4.14.2](https://www.rfc-editor.org/rfc/rfc9700#section-4.14.2)、[`draft-ietf-oauth-v2-1-18` §3.2.3](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-18#section-3.2.3)）。用戶端不能假設一定拿得到，也要能處理它在任何時間點失效；失效後唯一的辦法是重新走一次授權流程。
+
+## 綁定
+
+授權伺服器<strong>必須（MUST）</strong>維持更新權杖與用戶端的綁定（[RFC 6749 §10.4](https://www.rfc-editor.org/rfc/rfc6749#section-10.4)）：
+
+- 能認證用戶端時（[機密用戶端](/getting-started/client-types/)），<strong>必須（MUST）</strong>驗證權杖確實核發給這個通過認證的用戶端。
+- 更新權杖也<strong>必須（MUST）</strong>綁定到資源擁有者同意的 scope 與資源伺服器（RFC 9700 §4.14.2），換發時不能超出這個範圍。
+
+## 公開用戶端：偵測重放
+
+公開用戶端沒有可靠的認證方式，單靠 `client_id` 擋不住偷到權杖的人。授權伺服器<strong>必須（MUST）</strong>用下列其中一種方法偵測公開用戶端更新權杖的重放（[RFC 9700 §4.14.2](https://www.rfc-editor.org/rfc/rfc9700#section-4.14.2)、[`draft-ietf-oauth-v2-1-18` §4.3.1](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-18#section-4.3.1)）：
+
+| 方法       | 做法                                                                                                                                                             | 取捨                               |
+| ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------- |
+| 綁定發送者 | 把權杖以密碼學方式綁定到用戶端實例，例如 [DPoP（RFC 9449）](https://www.rfc-editor.org/rfc/rfc9449)或 [mTLS（RFC 8705）](https://www.rfc-editor.org/rfc/rfc8705) | 用戶端要管理金鑰或憑證             |
+| 輪替       | 每次換發都給新的更新權杖，舊的作廢，但保留兩者的關聯                                                                                                             | 回應遺失時，用戶端會只剩作廢的權杖 |
+
+### 輪替怎麼偵測外洩
+
+```text
++------------+          +------------+          +------------+
+|   用戶端   |          | 授權伺服器 |          |   攻擊者   |
++------------+          +------------+          +------------+
+      |                       |<-(1) 用偷到的 RT1 ----|
+      |                       |--(2) 回傳 RT2 ------->|
+      |                       |                       |
+      |--(3) 用 RT1 --------->|                       |
+      |                       | RT1 已作廢：撤銷 RT2  |
+      |<-(4) invalid_grant ---|                       |
+      |                       |                       |
+```
+
+授權伺服器分不出哪一方才是合法用戶端，所以會撤銷目前有效的更新權杖；`draft-ietf-oauth-v2-1-18` §4.3.1 還會一併撤銷相關的授權。合法用戶端必須重新取得授權。
+
+要注意的是，偵測要等到兩方都用過權杖才會發生。如果攻擊者先用，而合法用戶端很久沒有回來，這段時間內攻擊者仍然可以持續換發，所以輪替要搭配下面的到期政策。
+
+網路錯誤讓用戶端收不到新權杖時，它只能拿舊權杖重試，結果是被迫重新授權。想避免這種情況，可以改用綁定發送者（[`draft-ietf-oauth-v2-1-18` §4.3.3](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-18#section-4.3.3)）。用戶端這一側也要避免同時發出多個換發請求，否則自己就可能觸發重放偵測。
+
+## 到期政策
+
+更新權杖的壽命由授權伺服器決定。用戶端一段時間沒有使用時，權杖<strong>應該（SHOULD）</strong>過期（[RFC 9700 §4.14.2](https://www.rfc-editor.org/rfc/rfc9700#section-4.14.2)）。
+
+給瀏覽器應用程式的更新權杖，OAuth 2.1 草案要求更嚴（[§9.3.2](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-18#section-9.3.2)）：
+
+- <strong>必須（MUST）</strong>設定最長壽命，或在閒置一段時間後過期。
+- 原本的權杖有預定到期時間時，輪替出的新權杖<strong>不得（MUST NOT）</strong>把壽命延長到超過它。
+- <strong>應該（SHOULD）</strong>
+  和使用者在授權伺服器的登入工作階段連動，登出後失效。
+
+## 撤銷
+
+發生安全事件時，授權伺服器<strong>可以（MAY）</strong>自動撤銷更新權杖，例如使用者變更密碼，或在授權伺服器登出。使用者取消對應用程式的授權時，相關權杖也會失效。
+
+用戶端不再需要存取時（例如使用者登出），應主動呼叫[撤銷端點](/tokens/token-revocation/)，而不是只刪掉本機的副本。撤銷更新權杖時是否連帶撤銷存取權杖，也見該篇。
+
+## 保存
+
+更新權杖在傳輸與儲存時<strong>必須（MUST）</strong>保密，只能在授權伺服器與取得它的用戶端之間分享（[`draft-ietf-oauth-v2-1-18` §4.3](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-18#section-4.3)）。依應用程式類型，本站建議：
+
+- [伺服器端 Web 應用程式](/app-types/web-apps/)：存在伺服器端並加密，不要送到瀏覽器。
+- [行動與原生應用程式](/app-types/native-apps/)：使用作業系統提供的安全儲存區。
+- [瀏覽器應用程式](/app-types/browser-based-apps/)：瀏覽器裡沒有任何儲存方式能擋住在同源執行惡意程式碼的攻擊者；能用 BFF 架構時，讓權杖留在後端。
+
+## 參考資料
+
+- [RFC 6749 §1.5](https://www.rfc-editor.org/rfc/rfc6749#section-1.5) 與 [§10.4](https://www.rfc-editor.org/rfc/rfc6749#section-10.4)
+- [RFC 9700 §4.14: Refresh Token Protection](https://www.rfc-editor.org/rfc/rfc9700#section-4.14)
+- [The OAuth 2.1 Authorization Framework (`draft-ietf-oauth-v2-1-18`) §4.3](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-18#section-4.3)
+- [OAuth.net: Refresh Tokens](https://oauth.net/2/refresh-tokens/)

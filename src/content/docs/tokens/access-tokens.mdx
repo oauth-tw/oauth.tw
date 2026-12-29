@@ -1,0 +1,110 @@
+---
+title: 存取權杖（Access Token）
+description: 存取權杖是用戶端呼叫受保護資源的憑證：參考型與自含型格式、權杖回應、受眾與 scope 限制、壽命、資源伺服器的檢查與綁定發送者
+sidebar:
+  order: 1
+---
+
+> 本文依據 RFC 6749、RFC 6750、RFC 9700 與 `draft-ietf-oauth-v2-1-18`，內容查證於 2026 年 12 月。
+
+存取權杖（Access Token）是用戶端用來存取受保護資源的憑證，代表授權伺服器核發給該用戶端的授權（[RFC 6749 §1.4](https://www.rfc-editor.org/rfc/rfc6749#section-1.4)）。資源伺服器只要認得權杖，就不需要接觸使用者的密碼，也不需要理解使用者是用什麼方式登入的。
+
+## 格式：參考型與自含型
+
+OAuth 沒有規定存取權杖長什麼樣子。常見的兩類（[`draft-ietf-oauth-v2-1-18` §5.2](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-18#section-5.2)）：
+
+|            | 參考型（Reference Token）                                    | 自含型（Self-encoded Token）                           |
+| ---------- | ------------------------------------------------------------ | ------------------------------------------------------ |
+| 權杖內容   | 指向授權資料的識別碼，常稱為不透明權杖                       | 授權資料本身，經簽章或加密                             |
+| 驗證方式   | 向授權伺服器[內省](/tokens/token-introspection/)，或查資料庫 | 資源伺服器自行驗證                                     |
+| 標準化做法 | RFC 7662                                                     | [JWT 存取權杖（RFC 9068）](/tokens/jwt-access-tokens/) |
+
+兩類都有各自的要求：參考值<strong>必須（MUST）</strong>讓攻擊者無法猜中，例如使用夠長的密碼學隨機字串；自含型權杖<strong>必須（MUST）</strong>有足以防止竄改的完整性保護（[§1.4.2](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-18#section-1.4.2)）。不論哪一類，授權伺服器都<strong>必須（MUST）</strong>確保未授權者無法產生、修改或猜出有效的權杖。
+
+OAuth 2.1 草案另外要求權杖字串<strong>必須（MUST）</strong>符合 HTTP 的 `token68` 語法，才能放進 `Authorization` 標頭（[§1.4](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-18#section-1.4)）。這只限制可用的字元，不指定編碼方式；base64url、十六進位與 JWT 都符合。
+
+### 用戶端不要解析權杖
+
+對用戶端來說，存取權杖就是一串不透明的字串，即使它看起來像 JWT：
+
+> The client MUST NOT expect to be able to parse the access token value.
+
+授權伺服器可以隨時改變格式，只要資源伺服器看得懂就好。用戶端需要知道的 scope、壽命等資訊，從權杖回應取得；需要知道使用者是誰，請用 [ID Token](/tokens/id-tokens-vs-access-tokens/) 或 UserInfo 端點。
+
+## 權杖回應
+
+授權伺服器在權杖回應中核發存取權杖（[RFC 6749 §5.1](https://www.rfc-editor.org/rfc/rfc6749#section-5.1)）：
+
+```http
+HTTP/1.1 200 OK
+Content-Type: application/json
+Cache-Control: no-store
+
+{
+  "access_token": "2YotnFZFEjr1zCsicMWpAA",
+  "token_type": "Bearer",
+  "expires_in": 3600,
+  "scope": "contacts.read"
+}
+```
+
+| 參數           | 狀態                                                           | 說明                                        |
+| -------------- | -------------------------------------------------------------- | ------------------------------------------- |
+| `access_token` | **REQUIRED**                                                   | 權杖字串                                    |
+| `token_type`   | **REQUIRED**                                                   | 權杖的使用方式，值不分大小寫                |
+| `expires_in`   | RECOMMENDED                                                    | 從回應產生起算的有效秒數                    |
+| `scope`        | 與請求相同時 OPTIONAL，不同時<strong>必須（MUST）</strong>包含 | 實際核發的 [scope](/getting-started/scope/) |
+
+用戶端看不懂 `token_type` 時，<strong>不得（MUST NOT）</strong>使用該權杖（[RFC 6749 §7.1](https://www.rfc-editor.org/rfc/rfc6749#section-7.1)）。最常見的類型是 [`Bearer`](/tokens/bearer-tokens/)。另外，規範沒有定義權杖長度上限，用戶端不要假設固定長度，例如用太短的資料庫欄位儲存。
+
+授權伺服器沒有回 `expires_in` 時，<strong>應該（SHOULD）</strong>透過其他方式提供到期時間，或在文件中寫明預設值。即使有 `expires_in`，權杖也可能提早失效（例如被[撤銷](/tokens/token-revocation/)），所以用戶端仍要能處理 `invalid_token`。
+
+## 限制權杖能做什麼
+
+存取權杖的權限<strong>應該（SHOULD）</strong>限縮到用途所需的最小範圍（[RFC 9700 §2.3](https://www.rfc-editor.org/rfc/rfc9700#section-2.3)）。限制有兩個面向：
+
+- **受眾（Audience）**：權杖<strong>應該（SHOULD）</strong>限定給特定的資源伺服器，做不到時限定給少數幾個。有這種限制時，資源伺服器要在每次請求確認權杖是給自己的，不是的話<strong>必須（MUST）</strong>拒絕。這能避免某個 API 收到的權杖被拿去呼叫另一個 API。
+- **scope 與資源**：限定可以對哪些資源做哪些動作。用戶端可以用 `scope`、`resource`（[RFC 8707](https://www.rfc-editor.org/rfc/rfc8707)）或 `authorization_details`（[RFC 9396](https://www.rfc-editor.org/rfc/rfc9396)）表達需求。
+
+權杖帶有足夠的 scope，不代表請求一定要放行。除了 scope，資源伺服器還要套用自己的其他政策（見下文[資源伺服器要檢查什麼](#資源伺服器要檢查什麼)），例如使用者本身是否有這項操作的權限（本站舉例）。
+
+## 壽命
+
+存取權杖的到期時間由授權伺服器決定。壽命短，外洩後能被利用的時間就短：
+
+- 授權伺服器<strong>應該（SHOULD）</strong>核發短壽命的 Bearer 權杖，尤其用戶端在瀏覽器等容易外洩的環境時（[`draft-ietf-oauth-v2-1-18` §7.1.3.5](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-18#section-7.1.3.5)）。
+- [RFC 6750 §5.3](https://www.rfc-editor.org/rfc/rfc6750#section-5.3) 給了具體數字：<strong>應該（SHOULD）</strong>在一小時以內。
+
+需要長時間存取時，搭配[更新權杖](/tokens/refresh-tokens/)換發新的存取權杖，而不是拉長存取權杖的壽命。
+
+## 資源伺服器要檢查什麼
+
+收到存取權杖後，資源伺服器<strong>必須（MUST）</strong>確認（[`draft-ietf-oauth-v2-1-18` §5.2](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-18#section-5.2)）：
+
+1. 權杖沒有過期。
+2. 權杖被授權存取所請求的資源。
+3. 權杖的 scope 足夠。
+4. 符合資源伺服器自己的其他政策。
+
+怎麼取得這些資訊取決於格式：參考型權杖用[內省](/tokens/token-introspection/)，JWT 格式依 [RFC 9068 的驗證步驟](/tokens/jwt-access-tokens/)。檢查失敗時的回應格式見 [Bearer Token](/tokens/bearer-tokens/)。
+
+## 綁定發送者的權杖
+
+一般的存取權杖是 Bearer 權杖，誰拿到誰就能用。綁定發送者的權杖（Sender-Constrained Access Token）要求呼叫者額外證明自己持有某個金鑰，偷到權杖字串還不夠。授權伺服器與資源伺服器<strong>應該（SHOULD）</strong>採用這類機制（[RFC 9700 §2.2.1](https://www.rfc-editor.org/rfc/rfc9700#section-2.2.1)）：
+
+- [DPoP（RFC 9449）](https://www.rfc-editor.org/rfc/rfc9449)：應用層機制，用戶端為每個請求簽署一份 DPoP proof（JWT），內容包含 HTTP 方法與 URI，藉此證明持有私鑰。
+- [Mutual TLS（RFC 8705）](https://www.rfc-editor.org/rfc/rfc8705)：把權杖綁定到用戶端的 TLS 憑證。
+
+限制是金鑰本身不能外洩。如果攻擊者能控制用戶端（例如瀏覽器應用程式遭到 XSS），權杖和金鑰可能一起被利用（[RFC 9700 §4.10.1](https://www.rfc-editor.org/rfc/rfc9700#section-4.10.1)）。
+
+## 保密
+
+存取權杖在傳輸與儲存時<strong>必須（MUST）</strong>保密，只能讓授權伺服器、該權杖適用的資源伺服器，以及取得權杖的用戶端知道（[RFC 6749 §10.3](https://www.rfc-editor.org/rfc/rfc6749#section-10.3)）。實務上也不要把完整權杖寫進日誌或錯誤回報。
+
+## 參考資料
+
+- [RFC 6749: The OAuth 2.0 Authorization Framework §1.4](https://www.rfc-editor.org/rfc/rfc6749#section-1.4)
+- [RFC 6750: Bearer Token Usage](https://www.rfc-editor.org/rfc/rfc6750)
+- [RFC 9700: Best Current Practice for OAuth 2.0 Security](https://www.rfc-editor.org/rfc/rfc9700)
+- [The OAuth 2.1 Authorization Framework (`draft-ietf-oauth-v2-1-18`) §1.4](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-18#section-1.4)
+- [OAuth.net: Access Tokens](https://oauth.net/2/access-tokens/)

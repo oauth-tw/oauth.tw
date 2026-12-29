@@ -1,0 +1,134 @@
+---
+title: JWT 格式的存取權杖（RFC 9068）
+description: RFC 9068 為 JWT 格式的存取權杖定義的標頭、聲明、請求規則與資源伺服器驗證步驟，以及隱私與安全上的注意事項
+sidebar:
+  order: 5
+---
+
+> 本文依據 RFC 9068、RFC 7519 與 RFC 8725 §3.11，內容查證於 2026 年 11 月。
+
+[存取權杖](/tokens/access-tokens/)的格式本來沒有規定。實務上許多授權伺服器選擇把它做成 [JWT](/tokens/jwt/)，讓資源伺服器不必每次詢問授權伺服器，就能自己驗證。各家的聲明名稱與驗證規則卻不一致，[RFC 9068](https://www.rfc-editor.org/rfc/rfc9068) 就是把這種做法標準化的 profile：定義一組共通的聲明、授權伺服器怎麼決定內容，以及資源伺服器怎麼驗證。
+
+RFC 9068 §1 特別提醒，它與 [RFC 7523](https://www.rfc-editor.org/rfc/rfc7523) 不同：RFC 7523 談的是**拿 JWT 去換存取權杖**，RFC 9068 談的是**把存取權杖本身編成 JWT**。
+
+## 標頭
+
+[RFC 9068 §2.1](https://www.rfc-editor.org/rfc/rfc9068#section-2.1) 對標頭的要求：
+
+- JWT 存取權杖<strong>必須（MUST）</strong>簽章；原文是 `JWT access tokens MUST be signed.`
+- 簽章演算法<strong>建議（RECOMMENDED）</strong>使用非對稱演算法，因為資源伺服器只需取得公鑰。
+- <strong>不得（MUST NOT）</strong>使用 `none` 演算法。
+- 授權伺服器與資源伺服器<strong>必須（MUST）</strong>支援 `RS256`。
+- `typ` 標頭<strong>必須（MUST）</strong>帶有 media type `application/at+jwt`；依 RFC 7515 的慣例省略 `application/` 前綴，所以 `typ` 值<strong>應該（SHOULD）</strong>是 `at+jwt`。
+
+`typ` 的目的是讓資源伺服器能和 ID Token 區分，見[ID Token 與存取權杖的差別](/tokens/id-tokens-vs-access-tokens/)。
+
+<Aside type="note" title="at+jwt 的大小寫">
+
+RFC 9068 §3 的範例標頭寫成 `{"typ":"at+JWT",...}`，與正文的 `at+jwt` 大小寫不同。media type 本身不分大小寫，但資源伺服器的驗證規則（§4）寫的是 `"at+jwt" or "application/at+jwt"`。實作時請產生小寫的 `at+jwt`，不要照抄範例的大小寫。
+
+</Aside>
+
+一個假的範例標頭與聲明：
+
+```json
+{
+  "typ": "at+jwt",
+  "alg": "RS256",
+  "kid": "example-key-1"
+}
+```
+
+```json
+{
+  "iss": "https://as.example.com/",
+  "sub": "user-1234",
+  "aud": "https://api.example.com/",
+  "exp": 1893456000,
+  "iat": 1893452400,
+  "jti": "a1b2c3d4-0000-0000-0000-000000000000",
+  "client_id": "example-app",
+  "scope": "contacts.read"
+}
+```
+
+## 聲明
+
+[RFC 9068 §2.2](https://www.rfc-editor.org/rfc/rfc9068#section-2.2) 規定的聲明如下。注意 [RFC 7519](https://www.rfc-editor.org/rfc/rfc7519#section-4.1) 的註冊聲明本身全是選用，這裡的「必要」是這份 profile 自己加上的要求。
+
+| 聲明                              | 狀態                                                 | 說明                                                                                                                                                                                                               |
+| --------------------------------- | ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `iss`                             | **REQUIRED**                                         | 簽發者                                                                                                                                                                                                             |
+| `exp`                             | **REQUIRED**                                         | 到期時間                                                                                                                                                                                                           |
+| `aud`                             | **REQUIRED**                                         | 受眾，見下節                                                                                                                                                                                                       |
+| `sub`                             | **REQUIRED**                                         | 有資源擁有者時，<strong>應該（SHOULD）</strong>是資源擁有者的識別碼；沒有資源擁有者（如[用戶端憑證流程](/grant-types/client-credentials/)）時，<strong>應該（SHOULD）</strong>是授權伺服器用來識別該用戶端的識別碼 |
+| `client_id`                       | **REQUIRED**                                         | 定義於 RFC 8693 §4.3                                                                                                                                                                                               |
+| `iat`                             | **REQUIRED**                                         | 簽發時間                                                                                                                                                                                                           |
+| `jti`                             | **REQUIRED**                                         | 權杖識別碼                                                                                                                                                                                                         |
+| `auth_time`、`acr`、`amr`         | OPTIONAL                                             | 驗證資訊，定義於 OIDC Core §2                                                                                                                                                                                      |
+| `scope`                           | 請求帶 `scope` 時<strong>應該（SHOULD）</strong>包含 | 定義於 RFC 8693 §4.2；每個 scope 字串<strong>必須（MUST）</strong>對 `aud` 所指的資源有意義                                                                                                                        |
+| `groups`、`roles`、`entitlements` | 選用                                                 | 要放這類授權屬性時，<strong>應該（SHOULD）</strong>用這些名稱（沿用 RFC 7643）                                                                                                                                     |
+
+用戶端沒有辦法指定要在權杖裡放哪些聲明（§2.2.2：`This profile does not introduce any mechanism for a client to directly request the presence of specific claims in JWT access tokens`）；授權伺服器依 `client_id`、`scope` 與 `resource` 自行決定。
+
+## 授權伺服器怎麼決定 aud
+
+[RFC 9068 §3](https://www.rfc-editor.org/rfc/rfc9068#section-3)：
+
+- 請求帶有 `resource` 參數（RFC 8707）時，`aud` <strong>應該（SHOULD）</strong>與它相同。
+- 沒有 `resource` 參數時，授權伺服器<strong>必須（MUST）</strong>使用預設的資源識別碼；若 `scope` 對應到不同的預設資源，授權伺服器<strong>應該（SHOULD）</strong>回 `invalid_scope`。
+- 授權的內容有歧義時，授權伺服器<strong>不得（MUST NOT）</strong>核發 JWT 存取權杖。例如請求同時列出多個資源，卻無法判斷每個 scope 屬於哪個資源。
+
+## 資源伺服器的驗證步驟
+
+[RFC 9068 §4](https://www.rfc-editor.org/rfc/rfc9068#section-4) 要求資源伺服器<strong>必須（MUST）</strong>做到：
+
+1. 檢查 `typ` 是 `at+jwt` 或 `application/at+jwt`，其他值一律拒絕。
+2. 若權杖有加密，先用與授權伺服器約定好的金鑰解密。已協商加密但收到未加密的權杖時，<strong>應該（SHOULD）</strong>拒絕。
+3. `iss` 要與授權伺服器的簽發者識別碼**完全相符**。
+4. `aud` 必須包含自己的資源識別碼，否則拒絕。
+5. 依標頭的 `alg` 驗證簽章，使用授權伺服器提供的金鑰；`alg` 是 `none` 就拒絕。
+6. 目前時間必須在 `exp` 之前（可容忍幾分鐘的時鐘偏移）。
+
+驗證失敗時，回應要帶 `invalid_token` 錯誤碼（格式見 [Bearer Token](/tokens/bearer-tokens/)）。通過後，資源伺服器<strong>應該（SHOULD）</strong>結合 `scope` 等授權聲明與其他脈絡資訊，決定是否放行。
+
+RFC 9068 §4 與 [RFC 8725 §3.1](https://www.rfc-editor.org/rfc/rfc8725#section-3.1) 並存：前者說依標頭的 `alg` 驗證，後者要求程式庫<strong>必須（MUST）</strong>讓呼叫者指定允許的演算法清單。實務上兩者都要滿足：資源伺服器自己設定允許的演算法（至少含 `RS256`），標頭的 `alg` 不在清單內就拒絕。JWT 驗證的通用陷阱見 [JWT](/tokens/jwt/)。
+
+### 金鑰從哪來
+
+授權伺服器<strong>應該（SHOULD）</strong>用[授權伺服器 Metadata（RFC 8414）](https://www.rfc-editor.org/rfc/rfc8414)，透過 `jwks_uri` 公布簽章金鑰，並用 `issuer` 公布預期的 `iss` 值。若同時支援 OpenID Connect Discovery，兩邊的值<strong>必須（MUST）</strong>一致（§4）。
+
+## 安全考量
+
+- **與 ID Token 混淆**：JWT 存取權杖的結構和 ID Token 很像。RFC 9068 §5 說，標準要求的明確型別（`typ`）配合 RFC 8725 的建議，能幫資源伺服器區分兩者。
+- **跨 JWT 混淆**：同一個簽發者為不同資源核發的存取權杖，授權伺服器<strong>必須（MUST）</strong>用不同的 `aud` 識別（§5，對應 [RFC 8725 §2.8](https://www.rfc-editor.org/rfc/rfc8725#section-2.8)）。
+- **簽 ID Token 與簽存取權杖用不同金鑰，不能防止金鑰外洩的後果**：資源伺服器沒辦法知道該用哪一把，只能接受 metadata 中所有金鑰簽的 JWT，攻擊者只要攻破其中任一把就能偽造（§5）。
+- **`sub` 的設計**：授權伺服器要避免用戶端能影響 `sub`。例如用 `client_id` 當 `sub` 時，不能讓用戶端任意註冊 `client_id`，否則惡意用戶端可以選一個高權限資源擁有者的識別碼。
+
+## 隱私考量
+
+JWT 存取權杖把資訊放在權杖裡，未加密時用戶端與使用者都看得到內容（[RFC 9068 §6](https://www.rfc-editor.org/rfc/rfc9068#section-6)）：
+
+> The client MUST NOT inspect the content of the access token: the authorization server and the resource server might decide to change the token format at any time (for example, by switching from this profile to opaque tokens); hence, any logic in the client relying on the ability to read the access token content would break without recourse.
+
+**用戶端不得（MUST NOT）解析存取權杖**。要使用者資訊請用 ID Token 或 UserInfo 端點。
+
+RFC 9068 §6 列出的緩解方式：加密整個權杖、加密敏感聲明、省略敏感聲明，或乾脆改用不透明權杖。`sub` 也要依隱私評估設計：要防止多個資源伺服器串通追蹤同一個使用者時，可以對不同資源伺服器核發不同的 `sub`；甚至每張權杖都不同，不過用戶端就得每次呼叫都重新取得權杖。
+
+## JWT 存取權杖還是不透明權杖？
+
+|          | JWT 存取權杖                                   | 不透明權杖 + [內省](/tokens/token-introspection/) |
+| -------- | ---------------------------------------------- | ------------------------------------------------- |
+| 驗證方式 | 資源伺服器本地驗簽                             | 每次詢問授權伺服器（或快取）                      |
+| 撤銷     | 到期前資源伺服器不會知道，要靠短壽命或額外狀態 | 授權伺服器能即時反映（快取會延遲）                |
+| 內容外洩 | 內容隨權杖傳遞，要評估隱私                     | 權杖本身不含資訊                                  |
+| 適用     | 呼叫量大、不想每次都詢問授權伺服器             | 需要即時撤銷、資訊敏感                            |
+
+這張表是依 RFC 9068 與 [RFC 7009 §3](https://www.rfc-editor.org/rfc/rfc7009#section-3) 的取捨說明整理的。撤銷的細節見[權杖撤銷](/tokens/token-revocation/)。
+
+## 參考資料
+
+- [RFC 9068: JSON Web Token (JWT) Profile for OAuth 2.0 Access Tokens](https://www.rfc-editor.org/rfc/rfc9068)
+- [RFC 7519: JSON Web Token (JWT)](https://www.rfc-editor.org/rfc/rfc7519)
+- [RFC 8725: JSON Web Token Best Current Practices](https://www.rfc-editor.org/rfc/rfc8725)
+- [OAuth.net: JWT Profile for OAuth 2.0 Access Tokens](https://oauth.net/2/jwt-access-tokens/)

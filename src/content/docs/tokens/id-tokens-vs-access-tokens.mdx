@@ -1,0 +1,127 @@
+---
+title: ID Token 與存取權杖的差別
+description: ID Token 是給用戶端看的登入證明，存取權杖是給資源伺服器看的授權憑證；兩者的用途、受眾、誰負責驗證，以及常見的誤用
+sidebar:
+  order: 9
+---
+
+> 本文依據 OpenID Connect Core 1.0 §2、§3.1.3.7、RFC 9068 §2.1、§4–§6、RFC 8725 與 `draft-ietf-oauth-v2-1-18` §1.4，內容查證於 2026 年 12 月。
+
+OpenID Connect 在 OAuth 之上多了一種權杖：ID Token。它和[存取權杖](/tokens/access-tokens/)常常一起出現在同一個權杖回應裡，而且兩者都可能是 [JWT](/tokens/jwt/)，聲明名稱也有重疊（`iss`、`sub`、`aud`、`exp`、`iat`），所以很容易被混用。本文說明兩者各自的用途，並整理常見的誤用。OAuth 與 OIDC 的整體關係見 [OAuth 與 OpenID Connect 的差別](/getting-started/oauth-vs-oidc/)。
+
+一句話：**ID Token 是給用戶端的，證明某位使用者完成了登入；存取權杖是給資源伺服器的，證明用戶端被授權做某些事。**
+
+## ID Token 是什麼
+
+[OpenID Connect Core §2](https://openid.net/specs/openid-connect-core-1_0.html#IDToken) 的定義：
+
+> The ID Token is a security token that contains Claims about the Authentication of an End-User by an Authorization Server when using a Client, and potentially other requested Claims.
+
+它一定是 JWT，<strong>必須（MUST）</strong>簽章，也可以再加密；若要加密，<strong>必須（MUST）</strong>先簽再加密，結果是巢狀 JWT（Nested JWT）。
+
+必要的聲明：
+
+| 聲明                | 狀態                                                          | 說明                                                                                    |
+| ------------------- | ------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
+| `iss`               | **REQUIRED**                                                  | 簽發者識別碼，是 `https` URL，不含 query 與 fragment                                    |
+| `sub`               | **REQUIRED**                                                  | 使用者在該簽發者內的識別碼，長度<strong>不得（MUST NOT）</strong>超過 255 個 ASCII 字元 |
+| `aud`               | **REQUIRED**                                                  | <strong>必須（MUST）</strong>包含依賴方（用戶端）的 `client_id`                         |
+| `exp`               | **REQUIRED**                                                  | 到期時間                                                                                |
+| `iat`               | **REQUIRED**                                                  | 簽發時間                                                                                |
+| `auth_time`         | 有 `max_age` 請求，或被要求為 Essential Claim 時 **REQUIRED** | 使用者完成驗證的時間                                                                    |
+| `nonce`             | 授權請求有帶 `nonce` 時，<strong>必須（MUST）</strong>出現    | 用戶端<strong>必須（MUST）</strong>核對與送出的值相同                                   |
+| `acr`、`amr`、`azp` | OPTIONAL                                                      | 驗證強度、方式、授權對象                                                                |
+
+OIDC Core §2 另外提醒：`The ID Token expiration time is unrelated the lifetime of the authenticated session between the RP and the OP.` ID Token 的 `exp` 不是登入工作階段的長度。
+
+## 兩種權杖的對照
+
+| 面向             | ID Token                                    | 存取權杖                                                                   |
+| ---------------- | ------------------------------------------- | -------------------------------------------------------------------------- |
+| 定義於           | OIDC Core §2                                | RFC 6749 §1.4；若是 JWT 則見 [RFC 9068](/tokens/jwt-access-tokens/)        |
+| 格式             | 一定是 JWT                                  | 不限：不透明字串或 JWT                                                     |
+| 回答的問題       | 「剛才登入的是誰？怎麼登入的？」            | 「這個用戶端可以做什麼？」                                                 |
+| 受眾（`aud`）    | 用戶端的 `client_id`                        | 資源伺服器                                                                 |
+| 誰驗證           | 用戶端                                      | 資源伺服器（或詢問授權伺服器，見[權杖內省](/tokens/token-introspection/)） |
+| 用戶端能否解析   | 可以，而且<strong>必須（MUST）</strong>驗證 | 不應解析                                                                   |
+| 能否拿去呼叫 API | 不能                                        | 這就是它的用途                                                             |
+| 典型 `typ`       | 沒有特別規定                                | JWT 格式時是 `at+jwt`                                                      |
+
+## 誰負責驗證
+
+### ID Token：用戶端
+
+[OIDC Core §3.1.3.7](https://openid.net/specs/openid-connect-core-1_0.html#IDTokenValidation) 要求用戶端（依賴方）<strong>必須（MUST）</strong>驗證 ID Token：
+
+- `iss` <strong>必須（MUST）</strong>與 OpenID Provider 的簽發者識別碼完全相符。
+- `aud` <strong>必須（MUST）</strong>包含自己的 `client_id`；若 `aud` 不含自己，或含有用戶端不信任的其他受眾，ID Token <strong>必須（MUST）</strong>被拒絕。
+- 簽章：直接從權杖端點以 TLS 收到時，可以用 TLS 伺服器驗證取代簽章檢查；其他情況<strong>必須（MUST）</strong>驗證簽章，並使用簽發者提供的金鑰。`alg` 預設是 `RS256`。
+- 目前時間<strong>必須（MUST）</strong>在 `exp` 之前。
+- 授權請求有送 `nonce` 時，ID Token <strong>必須（MUST）</strong>帶有 `nonce` 並核對相同。
+
+### 存取權杖：資源伺服器
+
+資源伺服器要檢查權杖沒有過期、被授權存取該資源、scope 足夠，並符合自己的其他政策（[`draft-ietf-oauth-v2-1-18` §5.2](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-18#section-5.2)）。JWT 格式的存取權杖有一組完整的驗證步驟，見 [JWT 格式的存取權杖](/tokens/jwt-access-tokens/)。
+
+**用戶端對存取權杖沒有驗證的責任**，也不該去解析它：`draft-ietf-oauth-v2-1-18` §1.4 寫的是 `The client MUST NOT expect to be able to parse the access token value.`；RFC 9068 §6 更直接：`The client MUST NOT inspect the content of the access token`。
+
+## 為什麼容易混淆，規範怎麼防
+
+RFC 9068 §5 指出：
+
+> The JWT access token data layout described here is very similar to that of the id_token as defined by [OpenID.Core]. The explicit typing required in this profile, in line with the recommendations in [RFC8725], helps the resource server to distinguish between JWT access tokens and OpenID Connect ID Tokens.
+
+防護靠三樣東西：
+
+1. **明確型別**：JWT 存取權杖的 `typ` 必須是 `at+jwt`，資源伺服器<strong>必須（MUST）</strong>拒絕其他值（[RFC 9068 §4](https://www.rfc-editor.org/rfc/rfc9068#section-4)）。[RFC 8725 §3.11](https://www.rfc-editor.org/rfc/rfc8725#section-3.11) 建議新的 JWT 用法都採用明確型別。
+2. **受眾檢查**：資源伺服器<strong>必須（MUST）</strong>確認 `aud` 含有自己的資源識別碼；ID Token 的 `aud` 是用戶端 ID，天然通不過這一關（本站整理）。
+3. **互斥的驗證規則**：[RFC 8725 §3.12](https://www.rfc-editor.org/rfc/rfc8725#section-3.12) 要求同一個簽發者核發多種 JWT 時，驗證規則<strong>必須（MUST）</strong>互斥，能拒絕型別錯誤的 JWT。
+
+要注意的是，OAuth 相關規範**沒有**一句獨立的「ID Token 不得當存取權杖使用」。能引用的是上面這些驗證規則；oauth.net 的 access-tokens 頁寫了 `ID tokens must not be used to make requests to the resource server`，那是 oauth.net 的說法，不是 RFC 原句。
+
+## 常見誤用
+
+### 1. 拿 ID Token 呼叫 API
+
+資源伺服器若只檢查簽章與 `iss` 就接受 ID Token，風險很大：任何用戶端都能從授權伺服器拿到自己的 ID Token，也就能對這個 API 發請求；ID Token 的受眾是用戶端而不是 API，授權範圍也沒有被表達。
+
+正確做法：API 只接受存取權杖，並檢查 `typ`、`aud`、`scope`。這個誤用也是 [RFC 8725 §2.7](https://www.rfc-editor.org/rfc/rfc8725#section-2.7) 的替換攻擊與 §2.8 的跨 JWT 混淆的具體例子。
+
+### 2. 在用戶端解析存取權杖，從裡面讀使用者資訊
+
+存取權杖的格式隨時可能改變。RFC 9068 §6 說明授權伺服器與資源伺服器可以隨時改格式，例如從 JWT 改成不透明權杖，依賴內容的用戶端邏輯就會壞掉。要取得使用者資訊，請用 ID Token 或 UserInfo 端點。
+
+### 3. 把存取權杖當成「使用者已登入」的證明
+
+OAuth 本身是授權協定，不是驗證協定。有存取權杖，只代表某個用戶端被授權；不代表此刻有使用者在場，也不代表這個用戶端知道使用者是誰。登入應該用 ID Token。
+
+用戶端可以用 ID Token 裡的 `at_hash` 聲明來檢查 ID Token 與存取權杖是否配對（OIDC Core §3.1.3.8：`if the ID Token contains an at_hash Claim, the Client MAY use it to validate the Access Token`）。
+
+### 4. 把 ID Token 的 `exp` 當成登入工作階段的長度
+
+見上文，OIDC Core §2 明確說兩者無關。工作階段要多久，是應用程式自己的 session 政策，不是 ID Token 決定。
+
+### 5. 省略 `nonce` 與 `aud` 的檢查
+
+這是 OIDC Core §3.1.3.7 的 **MUST**。[RFC 9700 §4.5.3.2](https://www.rfc-editor.org/rfc/rfc9700#section-4.5.3.2) 也強調：用 `nonce` 防授權碼注入時，用戶端<strong>必須（MUST）</strong>驗證從權杖端點取得的 ID Token 裡的 `nonce`，並且在驗證通過前，所有權杖（ID Token 與存取權杖）都要被忽略、不得用於任何其他目的。
+
+### 6. 用 ID Token 當作給後端的 session 憑證
+
+ID Token 的受眾是用戶端。若是瀏覽器應用程式把 ID Token 直接送給自己的後端，後端必須以「用戶端」的身分驗證它（`aud` 是 `client_id`），而且 ID Token 不能代表授權。建議的做法是讓後端自己完成授權碼流程（見[伺服器端 Web 應用程式](/app-types/web-apps/)與[瀏覽器應用程式](/app-types/browser-based-apps/)），或使用該後端專屬的存取權杖。這一點是本站的整理，規範沒有逐字描述。
+
+## 該用哪一個
+
+| 想做的事                           | 用什麼                                                                       |
+| ---------------------------------- | ---------------------------------------------------------------------------- |
+| 知道使用者是誰、何時以什麼方式登入 | ID Token（用戶端驗證）                                                       |
+| 呼叫受保護的 API                   | 存取權杖（資源伺服器驗證）                                                   |
+| 取得更多使用者屬性                 | ID Token 中的聲明，或用存取權杖呼叫 UserInfo 端點                            |
+| 在服務之間傳遞使用者身分           | [權杖交換](/tokens/token-exchange/)，換成目標服務的權杖，而不是轉送 ID Token |
+
+## 參考資料
+
+- [OpenID Connect Core 1.0 §2 - ID Token](https://openid.net/specs/openid-connect-core-1_0.html#IDToken)
+- [OpenID Connect Core 1.0 §3.1.3.7 - ID Token Validation](https://openid.net/specs/openid-connect-core-1_0.html#IDTokenValidation)
+- [RFC 9068: JWT Profile for OAuth 2.0 Access Tokens](https://www.rfc-editor.org/rfc/rfc9068)
+- [RFC 8725: JSON Web Token Best Current Practices](https://www.rfc-editor.org/rfc/rfc8725)
+- [OAuth.net: Access Tokens](https://oauth.net/2/access-tokens/)

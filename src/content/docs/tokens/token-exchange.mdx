@@ -1,0 +1,178 @@
+---
+title: 權杖交換（Token Exchange）
+description: RFC 8693 讓用戶端拿一個權杖換另一個權杖：請求與回應、token type URI、委派與冒用的差別，以及 act 與 may_act 聲明
+sidebar:
+  order: 8
+---
+
+> 本文依據 RFC 8693，內容查證於 2026 年 11 月。
+
+<strong>權杖交換（Token Exchange）</strong>定義於 [RFC
+8693](https://www.rfc-editor.org/rfc/rfc8693)：用戶端出示一個權杖，向授權伺服器換取另一個權杖。典型的情境是微服務：服務
+A 收到使用者的[存取權杖](/tokens/access-tokens/)，要呼叫後端服務
+B，但不想（也不該）把使用者原本的權杖原封不動轉送出去，就拿它去換一張適合 B
+的新權杖。
+
+它是擴充授權類型（Extension Grant，[RFC 6749 §4.5](https://www.rfc-editor.org/rfc/rfc6749#section-4.5)）的一種，用 `grant_type` 的 URN 識別，請求送到一般的權杖端點。RFC 8693 §2.1 的說明：授權伺服器在這裡扮演的是安全權杖服務（Security Token Service，STS）。
+
+```text
++------------+          +------------+          +------------+
+|   服務 A   |          | 授權伺服器 |          |   服務 B   |
+|  (Client)  |          |    (AS)    |          |    (RS)    |
++------------+          +------------+          +------------+
+      |                       |                       |
+      |--(1) POST /token ---->|                       |
+      |  (subject_token=...)  |                       |
+      |<-(2) 新的 access_token|                       |
+      |                       |                       |
+      |--(3) 帶新權杖呼叫 --------------------------->|
+      |                       |                       |
+```
+
+## 請求
+
+用戶端對權杖端點發出 `POST`，參數用 `application/x-www-form-urlencoded`（[RFC 8693 §2.1](https://www.rfc-editor.org/rfc/rfc8693#section-2.1)）：
+
+```http
+POST /token HTTP/1.1
+Host: as.example.com
+Authorization: Basic ZXhhbXBsZS1hcHA6czNjcjN0
+Content-Type: application/x-www-form-urlencoded
+
+grant_type=urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Atoken-exchange
+&subject_token=2YotnFZFEjr1zCsicMWpAA
+&subject_token_type=urn%3Aietf%3Aparams%3Aoauth%3Atoken-type%3Aaccess_token
+&audience=https%3A%2F%2Fservice-b.example.com
+&scope=orders.read
+```
+
+| 參數                   | 狀態                                                                        | 說明                                                                     |
+| ---------------------- | --------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
+| `grant_type`           | **REQUIRED**                                                                | `urn:ietf:params:oauth:grant-type:token-exchange`                        |
+| `subject_token`        | **REQUIRED**                                                                | 代表「代表誰」發出請求的權杖                                             |
+| `subject_token_type`   | **REQUIRED**                                                                | `subject_token` 的類型 URI                                               |
+| `actor_token`          | OPTIONAL                                                                    | 代表行動者（被授權使用新權杖的一方）的權杖                               |
+| `actor_token_type`     | 有 `actor_token` 時 **REQUIRED**，否則<strong>不得（MUST NOT）</strong>出現 | `actor_token` 的類型 URI                                                 |
+| `requested_token_type` | OPTIONAL                                                                    | 想要的權杖類型；沒指定時由授權伺服器決定                                 |
+| `resource`             | OPTIONAL                                                                    | 目標資源的絕對 URI，<strong>不得（MUST NOT）</strong>含 fragment；可重複 |
+| `audience`             | OPTIONAL                                                                    | 目標服務的邏輯名稱；可重複                                               |
+| `scope`                | OPTIONAL                                                                    | 想要的 [scope](/getting-started/scope/)                                  |
+
+幾個重點：
+
+- **用戶端認證**由授權伺服器決定要不要求。RFC 8693 §2.1 提醒：若不要求認證，任何持有被盜權杖的人都能透過 STS 換到其他權杖。認證方式見[用戶端認證](/getting-started/client-authentication/)。
+- 授權伺服器<strong>必須（MUST）</strong>依權杖類型驗證 `subject_token`，有 `actor_token` 時也要驗證它。
+- **交換是一次性事件**：沒有其他語意（如單次使用）時，交換**不會**使原本的權杖失效；輸入與輸出的權杖之間沒有緊密連結，原權杖的續期不會反映到新權杖，撤銷也不會自動傳遞（§2.1）。
+- `resource`、`audience`、`scope` 合起來的語意是「要一張在所有目標服務上都可用、具指定 scope 的權杖」，有效權限相當於所有目標服務與所有 scope 的笛卡兒積（§2.1.1）。要求太廣時授權伺服器可能無法滿足，會用 `invalid_target` 回應。
+
+## token type URI
+
+`subject_token_type`、`actor_token_type`、`requested_token_type` 與回應的 `issued_token_type` 都用 URI 表示類型（[RFC 8693 §3](https://www.rfc-editor.org/rfc/rfc8693#section-3)）：
+
+| URI                                              | 意義                                     |
+| ------------------------------------------------ | ---------------------------------------- |
+| `urn:ietf:params:oauth:token-type:access_token`  | 該授權伺服器核發的存取權杖               |
+| `urn:ietf:params:oauth:token-type:refresh_token` | 該授權伺服器核發的更新權杖               |
+| `urn:ietf:params:oauth:token-type:id_token`      | OIDC Core §2 定義的 ID Token             |
+| `urn:ietf:params:oauth:token-type:saml1`         | base64url 編碼的 SAML 1.1 assertion      |
+| `urn:ietf:params:oauth:token-type:saml2`         | base64url 編碼的 SAML 2.0 assertion      |
+| `urn:ietf:params:oauth:token-type:jwt`           | JWT（定義在 RFC 7519 §9，不是 RFC 8693） |
+
+拼寫要注意：`access_token`、`refresh_token`、`id_token` 用底線，`token-type`、`token-exchange` 用連字號。
+
+`access_token` 與 `jwt` 的差別（§3）：前者表示「該授權伺服器核發、對用戶端不透明、用法與其他存取權杖相同」，後者特指權杖是 [JWT](/tokens/jwt/) 格式。存取權杖可以是 JWT 但不一定，JWT 也不一定是存取權杖。
+
+## 回應
+
+成功時回傳一般的權杖端點回應（[RFC 8693 §2.2.1](https://www.rfc-editor.org/rfc/rfc8693#section-2.2.1)）：
+
+```http
+HTTP/1.1 200 OK
+Content-Type: application/json
+Cache-Control: no-store
+
+{
+  "access_token": "8xLOxBtZp8",
+  "issued_token_type": "urn:ietf:params:oauth:token-type:access_token",
+  "token_type": "Bearer",
+  "expires_in": 600,
+  "scope": "orders.read"
+}
+```
+
+| 參數                | 狀態                                     | 說明                                                      |
+| ------------------- | ---------------------------------------- | --------------------------------------------------------- |
+| `access_token`      | **REQUIRED**                             | 核發的權杖。名稱是歷史因素，核發的不一定是 OAuth 存取權杖 |
+| `issued_token_type` | **REQUIRED**                             | 核發權杖的類型 URI                                        |
+| `token_type`        | **REQUIRED**                             | 例如 `Bearer`；核發的不是存取權杖時用 `N_A`               |
+| `expires_in`        | RECOMMENDED                              | 有效秒數                                                  |
+| `scope`             | 與請求相同時 OPTIONAL，否則 **REQUIRED** |                                                           |
+| `refresh_token`     | OPTIONAL                                 | 以暫時憑證換暫時憑證時通常不發                            |
+
+### 錯誤
+
+- 請求本身無效，或 `subject_token`／`actor_token` 無效、或依政策不被接受：`error` <strong>必須（MUST）</strong>是 `invalid_request`。
+- 授權伺服器不願或無法為 `resource`／`audience` 指定的目標核發權杖：<strong>應該（SHOULD）</strong>用 `invalid_target`。
+
+## 委派與冒用
+
+RFC 8693 §1.1 區分兩種語意。**冒用（impersonation）**：
+
+> When principal A impersonates principal B, A is given all the rights that B has within some defined rights context and is indistinguishable from B in that context.
+
+**委派（delegation）**：
+
+> With delegation semantics, principal A still has its own identity separate from B, and it is explicitly understood that while B may have delegated some of its rights to A, any actions taken are being taken by A representing B. In a sense, A is an agent for B.
+
+簡單說：冒用時，收到權杖的人只看得到 B；委派時，權杖仍然指向 B，但同時標明實際動手的是 A。
+
+怎麼對應到請求（本站整理，規範沒有逐字寫出）：只帶 `subject_token` 通常是冒用語意；加上 `actor_token` 則是委派語意，核發的權杖會帶 `act` 聲明。實際核發什麼，仍由授權伺服器的政策決定。
+
+## act 與 may_act 聲明
+
+RFC 8693 §4 為 JWT（以及[權杖內省](/tokens/token-introspection/)回應）定義了表達委派的聲明。
+
+### act：目前的行動者
+
+`act` 的值是 JSON 物件，標明代表權杖主體行動的一方：
+
+```json
+{
+  "aud": "https://service-b.example.com",
+  "iss": "https://as.example.com",
+  "exp": 1893456000,
+  "sub": "user@example.com",
+  "act": {
+    "sub": "https://service-a.example.com"
+  }
+}
+```
+
+這張權杖是關於 `user@example.com` 的，`act` 表示目前實際行動的是服務 A。
+
+- `act` 內的聲明只描述行動者身分，與整張 JWT 的有效性無關，所以 `exp`、`nbf`、`aud` 在 `act` 內沒有意義。
+- 可以巢狀表示委派鏈：最外層是目前的行動者，越內層越早，最深的是最早的一個。
+- 做存取控制決定時，權杖的接收者<strong>必須（MUST）</strong>只看頂層聲明與 `act` 所標明的目前行動者；巢狀裡的前任行動者**只供參考**，不得用於存取控制（§4.1）。
+
+### may_act：被授權的行動者
+
+`may_act` 說明「某一方被授權成為行動者，代表另一方行動」。它放在 `subject_token` 裡，授權伺服器可據此判斷提出請求的用戶端（或 `actor_token` 的主體）是否被允許進行委派或冒用（§4.4）。
+
+## 安全與隱私
+
+[RFC 8693 §5、§6](https://www.rfc-editor.org/rfc/rfc8693#section-5)：
+
+- 委派與冒用都有被濫用的風險。建議用 `scope` 聲明與短壽命等限制，縮小被委派權限的行使範圍。
+- 權杖可能含隱私資訊，<strong>必須（MUST）</strong>只在加密通道（如 TLS）傳輸；若不想讓用戶端看到內容，權杖<strong>必須（MUST）</strong>加密給預期接收者；部署<strong>應該（SHOULD）</strong>只放最少必要的資料。
+
+## 使用情境
+
+- 微服務間的委派：服務 A 代表使用者呼叫服務 B（本文的範例）。
+- 權杖格式轉換：以不透明權杖換 JWT，或換成不同受眾的權杖。
+- oauth.net 還列出原生 App 之間共享登入（Native SSO）；RFC 8693 本文沒有談這個用法，要實作請另外參考相關文件。
+
+## 參考資料
+
+- [RFC 8693: OAuth 2.0 Token Exchange](https://www.rfc-editor.org/rfc/rfc8693)
+- [RFC 7519 §9: URI for Declaring that Content is a JWT](https://www.rfc-editor.org/rfc/rfc7519#section-9)
+- [OAuth.net: Token Exchange](https://oauth.net/2/token-exchange/)

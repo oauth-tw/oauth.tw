@@ -1,0 +1,153 @@
+---
+title: 權杖內省（Token Introspection）
+description: RFC 7662 讓資源伺服器向授權伺服器查詢權杖是否有效與其中繼資料：請求、回應、active、端點認證、快取取捨與隱私
+sidebar:
+  order: 6
+---
+
+> 本文依據 RFC 7662 與 `draft-ietf-oauth-v2-1-18` §5.2，內容查證於 2026 年 12 月。
+
+資源伺服器收到不透明的[存取權杖](/tokens/access-tokens/)時，看不出權杖是否有效、屬於誰、有哪些 scope。<strong>權杖內省（Token Introspection）</strong>定義於 [RFC 7662](https://www.rfc-editor.org/rfc/rfc7662)，讓資源伺服器向授權伺服器的內省端點（introspection endpoint）查詢，拿回一份描述該權杖的 JSON。
+
+OAuth 2.1 草案 §5.2 把它列為驗證「參考型權杖」的標準方式（另一種是自含型權杖，例如 [JWT 存取權杖](/tokens/jwt-access-tokens/)）。
+
+```text
++------------+          +------------+          +------------+
+|   用戶端   |          | 資源伺服器 |          | 授權伺服器 |
+|  (Client)  |          |    (RS)    |          |    (AS)    |
++------------+          +------------+          +------------+
+      |                       |                       |
+      |--(1) 帶存取權杖 ----->|                       |
+      |                       |--(2) POST /introspect |
+      |                       |      (token=...) ---->|
+      |                       |<-(3) {"active":true,  |
+      |                       |       "scope":...} ---|
+      |<-(4) 放行或拒絕 ------|                       |
+      |                       |                       |
+```
+
+## 請求
+
+資源伺服器對內省端點發出 HTTP `POST`，參數用 `application/x-www-form-urlencoded`（[RFC 7662 §2.1](https://www.rfc-editor.org/rfc/rfc7662#section-2.1)）：
+
+```http
+POST /introspect HTTP/1.1
+Host: as.example.com
+Accept: application/json
+Content-Type: application/x-www-form-urlencoded
+Authorization: Basic ZXhhbXBsZS1hcHA6czNjcjN0
+
+token=2YotnFZFEjr1zCsicMWpAA
+&token_type_hint=access_token
+```
+
+| 參數              | 狀態         | 說明                                                                                                                             |
+| ----------------- | ------------ | -------------------------------------------------------------------------------------------------------------------------------- |
+| `token`           | **REQUIRED** | 權杖字串，可以是存取權杖或更新權杖                                                                                               |
+| `token_type_hint` | OPTIONAL     | `access_token` 或 `refresh_token`；只是提示，找不到時伺服器<strong>必須（MUST）</strong>擴大到所有支援的權杖類型搜尋，也可以忽略 |
+
+### 呼叫者要通過認證
+
+內省端點若不設防，攻擊者可以一直試各種權杖值來「釣」出有效的權杖。所以 RFC 7662 §2.1 規定：
+
+> To prevent token scanning attacks, the endpoint MUST also require some form of authorization to access this endpoint, such as client authentication as described in OAuth 2.0 [RFC6749] or a separate OAuth 2.0 access token such as the bearer token described in OAuth 2.0 Bearer Token Usage [RFC6750].
+
+§4 另外要求授權伺服器<strong>必須（MUST）</strong>要求資源伺服器認證，並<strong>應該（SHOULD）</strong>要求它們被明確授權才能呼叫內省端點。認證方式請見[用戶端認證](/getting-started/client-authentication/)，上面的範例用 HTTP Basic。
+
+傳輸層：端點<strong>必須（MUST）</strong>受傳輸層安全機制保護，§4 要求伺服器<strong>必須（MUST）</strong>支援 TLS 1.2。授權伺服器<strong>可以（MAY）</strong>禁用 GET，避免權杖進入伺服器日誌。
+
+## 回應
+
+回應是 `application/json`（[RFC 7662 §2.2](https://www.rfc-editor.org/rfc/rfc7662#section-2.2)）：
+
+```http
+HTTP/1.1 200 OK
+Content-Type: application/json
+
+{
+  "active": true,
+  "client_id": "example-app",
+  "username": "alice",
+  "scope": "contacts.read calendar.read",
+  "sub": "user-1234",
+  "aud": "https://api.example.com/",
+  "iss": "https://as.example.com/",
+  "exp": 1893456000,
+  "iat": 1893452400
+}
+```
+
+| 成員                       | 狀態         | 說明                                  |
+| -------------------------- | ------------ | ------------------------------------- |
+| `active`                   | **REQUIRED** | 權杖目前是否有效                      |
+| `scope`                    | OPTIONAL     | 空白分隔的 scope 字串                 |
+| `client_id`                | OPTIONAL     | 請求該權杖的用戶端                    |
+| `username`                 | OPTIONAL     | 資源擁有者的可讀識別                  |
+| `token_type`               | OPTIONAL     | 權杖類型                              |
+| `exp`、`iat`、`nbf`        | OPTIONAL     | 整數時間戳（秒）                      |
+| `sub`、`aud`、`iss`、`jti` | OPTIONAL     | 意義同 [JWT](/tokens/jwt/) 的註冊聲明 |
+
+「active」的精確定義依授權伺服器而定，通常是：由該伺服器核發、沒有過期、沒有被撤銷、對呼叫的資源可用。
+
+### 不活躍的權杖
+
+權杖無效、不存在，或呼叫者無權查詢這張權杖時，授權伺服器<strong>必須（MUST）</strong>回傳 `active` 為 `false` 的內省回應；為避免洩漏授權伺服器的內部狀態，<strong>不應該（SHOULD NOT）</strong>附加任何其他資訊，包括權杖為什麼無效：
+
+```http
+HTTP/1.1 200 OK
+Content-Type: application/json
+
+{
+  "active": false
+}
+```
+
+注意這**不是錯誤回應**，HTTP 狀態仍是 200（§2.3）。只有呼叫者自己的憑證有問題時才回 401。
+
+回應可以因呼叫的資源伺服器而異（§2.2）：授權伺服器<strong>可以（MAY）</strong>限制每個資源伺服器看得到的 scope，避免它知道超出需要的資訊。跨網域使用的擴充成員<strong>必須（MUST）</strong>登記在 "OAuth Token Introspection Response" registry。
+
+## 授權伺服器要檢查什麼
+
+資源伺服器完全信任內省的結果，所以授權伺服器<strong>必須（MUST）</strong>做完所有適用的檢查（[RFC 7662 §4](https://www.rfc-editor.org/rfc/rfc7662#section-4)）：
+
+- 權杖若會過期，是否已過期。
+- 權杖若有生效時間（`nbf`），是否已生效。
+- 權杖若可被撤銷，是否已被撤銷。
+- 權杖若有簽章，簽章是否有效。
+- 權杖若只能用於特定資源伺服器，呼叫者是否是其中之一。
+
+哪些檢查適用，由授權伺服器依部署決定。
+
+## 快取的取捨
+
+資源伺服器<strong>可以（MAY）</strong>快取內省結果，減少對授權伺服器的請求，代價是資訊不再即時（[RFC 7662 §2.2](https://www.rfc-editor.org/rfc/rfc7662#section-2.2)）。§4 說明了風險：
+
+> This creates a window during which a revoked token could be used at the protected resource.
+
+規範的要求：
+
+- 設計系統的人<strong>必須（MUST）</strong>考慮快取在效能與安全上的取捨。
+- 若回應含 `exp`，快取時間<strong>不得（MUST NOT）</strong>超過它。
+- 高敏感的環境可以完全停用快取。
+
+實務上的選擇（編輯性建議）：短快取（幾秒到幾十秒）能把撤銷的延遲限制在可接受的範圍；若完全不快取，每次 API 呼叫都會多一次往返，授權伺服器要能承受這個流量。[權杖撤銷](/tokens/token-revocation/)之後多久才會在資源伺服器生效，取決於這個快取時間。
+
+## 隱私
+
+內省回應可能含有使用者識別碼等敏感資訊，<strong>必須（MUST）</strong>採取措施避免洩漏給不相關的人；可以對不同資源伺服器回傳不同的識別碼，最簡單的做法是回應中不要放敏感資訊（[RFC 7662 §5](https://www.rfc-editor.org/rfc/rfc7662#section-5)）。
+
+## 與 JWT 存取權杖的選擇
+
+|                | 不透明權杖 + 內省      | [JWT 存取權杖](/tokens/jwt-access-tokens/) |
+| -------------- | ---------------------- | ------------------------------------------ |
+| 每次請求的成本 | 多一次往返（或讀快取） | 本地驗簽                                   |
+| 撤銷           | 較快反映（受快取影響） | 到期前資源伺服器不會知道                   |
+| 授權伺服器負載 | 隨 API 流量增加        | 與 API 流量無關                            |
+
+兩者也可以並用：資源伺服器先本地驗簽，遇到高風險操作再做內省。這是常見做法，不是規範要求。
+
+## 參考資料
+
+- [RFC 7662: OAuth 2.0 Token Introspection](https://www.rfc-editor.org/rfc/rfc7662)
+- [The OAuth 2.1 Authorization Framework (`draft-ietf-oauth-v2-1-18`) §5.2 - Access Token Validation](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-18#section-5.2)
+- [OAuth.net: Token Introspection](https://oauth.net/2/token-introspection/)
