@@ -139,10 +139,10 @@ const resolvedMarkdownUrl =
     />
     <ClientRouter />
 
-    <!-- Google Analytics (gtag), rendered only when gaId is set. The site
-         uses view transitions (ClientRouter), so config sends no automatic
-         page_view; one page_view is sent on every astro:page-load (initial
-         load included). -->
+    <!-- Google Analytics (gtag), rendered only when gaId is set. page_view is
+         sent by GA itself: config covers the initial load, and enhanced
+         measurement ("page changes based on browser history events") covers
+         view-transition navigations. Don't also send it manually. -->
     {gaId && (
       <>
         <script
@@ -158,13 +158,7 @@ const resolvedMarkdownUrl =
             dataLayer.push(arguments);
           }
           gtag("js", new Date());
-          gtag("config", gaId, { send_page_view: false });
-          document.addEventListener("astro:page-load", () => {
-            gtag("event", "page_view", {
-              page_path: location.pathname,
-              page_title: document.title,
-            });
-          });
+          gtag("config", gaId);
         </script>
       </>
     )}
