@@ -5,11 +5,11 @@ sidebar:
   order: 6
 ---
 
-> 本文依據 RFC 6749、OpenID Connect Core 1.0 與 `draft-ietf-oauth-v2-1-17` §1，內容查證於 2026 年 11 月。
+> 本文依據 RFC 6749、OpenID Connect Core 1.0 與 `draft-ietf-oauth-v2-1-18` §1，內容查證於 2026 年 12 月。
 
 在開發「使用 Google／LINE／GitHub 帳號登入」功能時，初學者最常遇到的誤解就是把 OAuth 2.0 當成身分驗證（Authentication）協定來用。
 
-事實上，[OAuth 2.0（RFC 6749）](https://www.rfc-editor.org/rfc/rfc6749) 與 [OAuth 2.1（`draft-ietf-oauth-v2-1-17` §1）](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-17#section-1) 都明確指出：**OAuth 是授權（Authorization）協定，不是身分驗證（Authentication）協定**。如果你需要確認「目前坐在螢幕前的使用者是誰」並讓他登入你的應用程式，你應該使用建立在 OAuth 2.0 之上的 **OpenID Connect（OIDC）**。
+事實上，[OAuth 2.0（RFC 6749）](https://www.rfc-editor.org/rfc/rfc6749) 與 [OAuth 2.1（`draft-ietf-oauth-v2-1-18` §1）](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-18#section-1) 都明確指出：**OAuth 是授權（Authorization）協定，不是身分驗證（Authentication）協定**。如果你需要確認「目前坐在螢幕前的使用者是誰」並讓他登入你的應用程式，你應該使用建立在 OAuth 2.0 之上的 **OpenID Connect（OIDC）**。
 
 ## 授權（Authorization）vs 身分驗證（Authentication）
 
@@ -26,7 +26,7 @@ sidebar:
 
 ### 1. 存取權杖對用戶端是不透明的（Opaque）
 
-在 OAuth 規範中，存取權杖的目標受眾（Audience）是**資源伺服器（RS）**，而用戶端（Client）只是權杖的持有與轉交者（[`draft-ietf-oauth-v2-1-17` §1.4](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-17#section-1.4)）。OAuth 並沒有規定存取權杖的格式，且明確要求用戶端**絕對不能（MUST NOT）**假設自己能解析存取權杖的內容。單憑收到一張存取權杖，用戶端根本無從得知這是哪一位使用者授權的。
+在 OAuth 規範中，存取權杖的目標受眾（Audience）是**資源伺服器（RS）**，而用戶端（Client）只是權杖的持有與轉交者（[`draft-ietf-oauth-v2-1-18` §1.4](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-18#section-1.4)）。OAuth 並沒有規定存取權杖的格式，且明確要求用戶端<strong>絕對不能（MUST NOT）</strong>假設自己能解析存取權杖的內容。單憑收到一張存取權杖，用戶端根本無從得知這是哪一位使用者授權的。
 
 ### 2. 呼叫個人資料 API 不等於證明使用者在場
 
@@ -107,5 +107,5 @@ ID Token 透過以下標準化聲明（Claims）直接解決了前述的所有�
 ## 參考資料
 
 - [OpenID Connect Core 1.0 incorporating errata set 2](https://openid.net/specs/openid-connect-core-1_0.html)
-- [The OAuth 2.1 Authorization Framework (`draft-ietf-oauth-v2-1-17`) §1](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-17#section-1)
+- [The OAuth 2.1 Authorization Framework (`draft-ietf-oauth-v2-1-18`) §1](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-18#section-1)
 - [OAuth.net: End User Authentication with OAuth 2.0](https://oauth.net/articles/authentication/)

@@ -5,9 +5,13 @@ sidebar:
   order: 4
 ---
 
-> 本文依據 RFC 8628 與 `draft-ietf-oauth-v2-1-17` §4.4，內容查證於 2026 年 11 月。
+> 本文依據 RFC 8628 與 `draft-ietf-oauth-v2-1-18` §4.4，內容查證於 2026 年 12 月。
 
-**裝置授權流程（Device Authorization Grant，常稱為 Device Flow）**定義於 [RFC 8628](https://www.rfc-editor.org/rfc/rfc8628)，專門讓**沒有內建瀏覽器**或**文字輸入受限（Input-Constrained）**的連線裝置取得使用者的 OAuth 授權。
+<strong>裝置授權流程（Device Authorization Grant，常稱為 Device Flow）</strong>
+定義於 [RFC
+8628](https://www.rfc-editor.org/rfc/rfc8628)，專門讓**沒有內建瀏覽器**或
+<strong>文字輸入受限（Input-Constrained）</strong>的連線裝置取得使用者的 OAuth
+授權。
 
 常見的適用裝置包括：
 
@@ -19,10 +23,15 @@ sidebar:
 
 與[授權碼流程](/grant-types/authorization-code/)不同，裝置授權流程**不使用 `redirect_uri`**，也不需要裝置本身開啟瀏覽器（也不使用 PKCE）：
 
-1. **受限裝置（Client）**先向授權伺服器申請一組代碼：包含給機器輪詢用的 `device_code`、給使用者輸入的短碼 `user_code`，以及簡短好記的驗證網址 `verification_uri`。
+1. <strong>受限裝置（Client）</strong>
+   先向授權伺服器申請一組代碼：包含給機器輪詢用的
+   `device_code`、給使用者輸入的短碼 `user_code`，以及簡短好記的驗證網址
+   `verification_uri`。
 2. 裝置在畫面（或終端機）上顯示 `verification_uri` 與 `user_code`（或同時顯示 QR Code）。
-3. **使用者（Resource Owner）**拿出自己的**第二台裝置**（例如智慧型手機或個人電腦），打開瀏覽器造訪該網址、登入帳號、輸入 `user_code` 並按下同意。
-4. 在使用者操作的同時，受限裝置在背景定期**輪詢（Polling）**授權伺服器的權杖端點，直到使用者完成核准並取得存取權杖（Access Token）。
+3. <strong>使用者（Resource Owner）</strong>
+   拿出自己的**第二台裝置**（例如智慧型手機或個人電腦），打開瀏覽器造訪該網址、登入帳號、輸入
+   `user_code` 並按下同意。
+4. 在使用者操作的同時，受限裝置在背景定期<strong>輪詢（Polling）</strong>授權伺服器的權杖端點，直到使用者完成核准並取得存取權杖（Access Token）。
 
 ## 協定流程圖
 
@@ -48,9 +57,9 @@ sidebar:
 
 ## 步驟一：裝置授權請求（Device Authorization Request）
 
-受限裝置向授權伺服器的**裝置授權端點（Device Authorization Endpoint）**發起 HTTP `POST` 請求（[RFC 8628 §3.1](https://www.rfc-editor.org/rfc/rfc8628#section-3.1)）。
+受限裝置向授權伺服器的<strong>裝置授權端點（Device Authorization Endpoint）</strong>發起 HTTP `POST` 請求（[RFC 8628 §3.1](https://www.rfc-editor.org/rfc/rfc8628#section-3.1)）。
 
-為了避免所有開機裝置同時塞爆授權伺服器，規範建議用戶端**應該（SHOULD）**在使用者主動觸發（例如按下「登入」按鈕）時才發起請求，而不要在應用程式啟動或前次授權過期時自動發起。
+為了避免所有開機裝置同時塞爆授權伺服器，規範建議用戶端<strong>應該（SHOULD）</strong>在使用者主動觸發（例如按下「登入」按鈕）時才發起請求，而不要在應用程式啟動或前次授權過期時自動發起。
 
 ```http
 POST /device_authorization HTTP/1.1
@@ -61,10 +70,10 @@ client_id=example-tv-app
 &scope=movies.read%20profile
 ```
 
-- **TLS 要求**：來自裝置的所有請求都**必須（MUST）**使用 TLS（[RFC 8446](https://www.rfc-editor.org/rfc/rfc8446)）並遵循 BCP 195（[RFC 7525](https://www.rfc-editor.org/rfc/rfc7525)）最佳實務。
+- **TLS 要求**：來自裝置的所有請求都<strong>必須（MUST）</strong>使用 TLS（[RFC 8446](https://www.rfc-editor.org/rfc/rfc8446)）並遵循 BCP 195（[RFC 7525](https://www.rfc-editor.org/rfc/rfc7525)）最佳實務。
 - **`client_id`**：若用戶端沒有透過其他方式進行[用戶端認證](/getting-started/client-authentication/)，則為 **REQUIRED**。若為[機密用戶端](/getting-started/client-types/)，其認證方式與權杖端點相同。
 - **`scope`（OPTIONAL）**：請求的[授權範圍](/getting-started/scope/)。
-- 請求與回應中的所有參數都**絕對不能（MUST NOT）**重複出現超過一次。
+- 請求與回應中的所有參數都<strong>絕對不能（MUST NOT）</strong>重複出現超過一次。
 
 ## 步驟二：裝置授權回應（Device Authorization Response）
 
@@ -87,36 +96,38 @@ Cache-Control: no-store
 
 ### 回應參數說明
 
-| 參數                        | 是否必填     | 說明                                                                                                |
-| --------------------------- | ------------ | --------------------------------------------------------------------------------------------------- |
-| `device_code`               | **REQUIRED** | 供裝置向權杖端點輪詢用的高熵識別碼（不應顯示給使用者看，以免混淆）                                  |
-| `user_code`                 | **REQUIRED** | 顯示在裝置畫面上、供終端使用者在瀏覽器中輸入的短驗證碼                                              |
-| `verification_uri`          | **REQUIRED** | 使用者需在手機或電腦瀏覽器輸入的網址；應該設計得簡短且好記                                          |
-| `verification_uri_complete` | OPTIONAL     | 已預先帶入 `user_code` 的完整驗證 URI，專供 QR Code 或 NFC 等非文字方式傳遞                         |
-| `expires_in`                | **REQUIRED** | `device_code` 與 `user_code` 的有效秒數（例如 `1800` 代表 30 分鐘）                                 |
-| `interval`                  | OPTIONAL     | 裝置兩次輪詢請求之間**應該（SHOULD）**等待的最少秒數；若省略，用戶端**必須（MUST）**預設使用 `5` 秒 |
+| 參數                        | 是否必填     | 說明                                                                                                                          |
+| --------------------------- | ------------ | ----------------------------------------------------------------------------------------------------------------------------- |
+| `device_code`               | **REQUIRED** | 供裝置向權杖端點輪詢用的高熵識別碼（不應顯示給使用者看，以免混淆）                                                            |
+| `user_code`                 | **REQUIRED** | 顯示在裝置畫面上、供終端使用者在瀏覽器中輸入的短驗證碼                                                                        |
+| `verification_uri`          | **REQUIRED** | 使用者需在手機或電腦瀏覽器輸入的網址；應該設計得簡短且好記                                                                    |
+| `verification_uri_complete` | OPTIONAL     | 已預先帶入 `user_code` 的完整驗證 URI，專供 QR Code 或 NFC 等非文字方式傳遞                                                   |
+| `expires_in`                | **REQUIRED** | `device_code` 與 `user_code` 的有效秒數（例如 `1800` 代表 30 分鐘）                                                           |
+| `interval`                  | OPTIONAL     | 裝置兩次輪詢請求之間<strong>應該（SHOULD）</strong>等待的最少秒數；若省略，用戶端<strong>必須（MUST）</strong>預設使用 `5` 秒 |
 
 ## 步驟三：使用者互動與 `user_code` 設計
 
 ### 雙裝置互動與防範遠端釣魚（`verification_uri_complete` 風險）
 
-根據 [RFC 8628 §3.3](https://www.rfc-editor.org/rfc/rfc8628#section-3.3)，授權伺服器**必須（MUST）**實作讓使用者先造訪 `verification_uri`、並在互動過程中提供 `user_code` 的流程；且**不建議（NOT RECOMMENDED）**在基本的 `verification_uri` 中直接塞入 `user_code`。
+根據 [RFC 8628 §3.3](https://www.rfc-editor.org/rfc/rfc8628#section-3.3)，授權伺服器<strong>必須（MUST）</strong>實作讓使用者先造訪 `verification_uri`、並在互動過程中提供 `user_code` 的流程；且<strong>不建議（NOT RECOMMENDED）</strong>在基本的 `verification_uri` 中直接塞入 `user_code`。
 
-如果回應包含了選用的 `verification_uri_complete`（[RFC 8628 §3.3.1](https://www.rfc-editor.org/rfc/rfc8628#section-3.3.1)），裝置可以將它編碼成 **QR Code** 顯示在電視或終端機上，讓使用者用手機掃描後免去手動打字的麻煩。但這會提高**遠端社交工程釣魚（Remote Phishing，[RFC 8628 §5.4](https://www.rfc-editor.org/rfc/rfc8628#section-5.4)）**的風險——攻擊者可能在自己的裝置申請一組代碼，再把 `verification_uri_complete` 連結或 QR Code 透過釣魚信件、訊息傳給受害者點擊。一旦受害者沒注意就按下同意，攻擊者的裝置就會取得受害者帳號的存取權杖。
+如果回應包含了選用的 `verification_uri_complete`（[RFC 8628 §3.3.1](https://www.rfc-editor.org/rfc/rfc8628#section-3.3.1)），裝置可以將它編碼成 **QR Code** 顯示在電視或終端機上，讓使用者用手機掃描後免去手動打字的麻煩。但這會提高<strong>遠端社交工程釣魚（Remote Phishing，[RFC 8628 §5.4](https://www.rfc-editor.org/rfc/rfc8628#section-5.4)）</strong>的風險——攻擊者可能在自己的裝置申請一組代碼，再把 `verification_uri_complete` 連結或 QR Code 透過釣魚信件、訊息傳給受害者點擊。一旦受害者沒注意就按下同意，攻擊者的裝置就會取得受害者帳號的存取權杖。
 
 因此，[RFC 8628 §3.3.1](https://www.rfc-editor.org/rfc/rfc8628#section-3.3.1) 規定：
 
-- 即使呈現了 QR Code（`verification_uri_complete`），用戶端裝置**仍然必須（MUST）**在畫面上顯示 `user_code`，且**建議（RECOMMENDED）**一併顯示文字版的 `verification_uri`。
-- 當使用者透過 `verification_uri_complete` 進入網頁時，授權伺服器**應該（SHOULD）**在畫面上顯示該 `user_code`，並要求使用者核對它與自己眼前裝置上顯示的代碼一致後才按下同意。
+- 即使呈現了 QR Code（`verification_uri_complete`），用戶端裝置<strong>仍然必須（MUST）</strong>在畫面上顯示 `user_code`，且<strong>建議（RECOMMENDED）</strong>一併顯示文字版的 `verification_uri`。
+- 當使用者透過 `verification_uri_complete` 進入網頁時，授權伺服器<strong>應該（SHOULD）</strong>在畫面上顯示該 `user_code`，並要求使用者核對它與自己眼前裝置上顯示的代碼一致後才按下同意。
+
+這類跨裝置流程的威脅與緩解方式，另有安全最佳實務 [RFC 10027](https://www.rfc-editor.org/rfc/rfc10027) 完整說明。
 
 ### `user_code` 字元集與熵值建議（RFC 8628 §5.1、§6.1）
 
 為了兼顧「人類好輸入、不看錯」與「防止暴力猜測」，[RFC 8628 §5.1](https://www.rfc-editor.org/rfc/rfc8628#section-5.1) 與 [§6.1](https://www.rfc-editor.org/rfc/rfc8628#section-6.1) 提出以下設計建議：
 
-- **避免易混淆字元**：**建議（RECOMMENDED）**避免同時使用外觀容易混淆的字元，例如數字 `0` 與字母 `O`、或 `1`、`l` 與 `I`。
+- **避免易混淆字元**：<strong>建議（RECOMMENDED）</strong>避免同時使用外觀容易混淆的字元，例如數字 `0` 與字母 `O`、或 `1`、`l` 與 `I`。
 - **建議字元集（Base 20 純子音字母）**：使用不分大小寫的英文字母，並移除數字與母音（`A, E, I, O, U, Y`），可避免拼出不雅字詞並得到 20 個字元：`BCDFGHJKLMNPQRSTVWXZ`。例如 8 個字元的 `WDJB-MJHT` 具有 `20^8`（約 34.5 bits）的熵值。
 - **純數字替代方案**：在僅有數字鍵盤的場景，可使用較長的純數字碼，例如 9 位數 `019-450-730`（熵值 `10^9`）。
-- **寬鬆比對與速率限制**：連字號（`-`）僅用於提升人類閱讀體驗；授權伺服器在驗證使用者輸入時，應該自動剝除連字號、空白與標點符號，並將英文字母統一轉為大寫再比對。同時，授權伺服器必須搭配**速率限制（Rate-Limiting）**與有效期限控制，讓暴力破解不可行。
+- **寬鬆比對與速率限制**：連字號（`-`）僅用於提升人類閱讀體驗；授權伺服器在驗證使用者輸入時，應該自動剝除連字號、空白與標點符號，並將英文字母統一轉為大寫再比對。同時，授權伺服器必須搭配<strong>速率限制（Rate-Limiting）</strong>與有效期限控制，讓暴力破解不可行。
 
 ## 步驟四：輪詢權杖端點（Polling Token Endpoint）
 
@@ -134,25 +145,25 @@ grant_type=urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Adevice_code
 
 - **`grant_type`（REQUIRED）**：值必須為 `urn:ietf:params:oauth:grant-type:device_code`。
 - **`device_code`（REQUIRED）**：步驟二收到的裝置驗證碼。
-- **`client_id`**：未進行其他用戶端認證時 **REQUIRED**；若已配發用戶端憑證則**必須（MUST）**進行認證（注意：打包在公開散佈軟體中的靜態憑證無法視為機密，見 [RFC 8628 §5.6](https://www.rfc-editor.org/rfc/rfc8628#section-5.6)）。
+- **`client_id`**：未進行其他用戶端認證時 **REQUIRED**；若已配發用戶端憑證則<strong>必須（MUST）</strong>進行認證（注意：打包在公開散佈軟體中的靜態憑證無法視為機密，見 [RFC 8628 §5.6](https://www.rfc-editor.org/rfc/rfc8628#section-5.6)）。
 
 ### 輪詢狀態與專屬錯誤碼（RFC 8628 §3.5）
 
 與其他授權類型單次請求定生死不同，裝置授權流程預期用戶端會根據回應的錯誤碼持續輪詢，直到使用者完成操作：
 
-| 回應結果 / `error` 值                              | 狀態說明                                | 裝置（Client）必須採取的動作                                                          |
-| -------------------------------------------------- | --------------------------------------- | ------------------------------------------------------------------------------------- |
-| HTTP 200（含 `access_token`）                      | 使用者已核准授權                        | **停止輪詢**，保存並使用取得的權杖                                                    |
-| `authorization_pending`                            | 使用者尚未完成登入或同意操作            | **繼續輪詢**，但下次請求前**必須（MUST）**至少等待 `interval` 秒（預設 5 秒）         |
-| `slow_down`                                        | 仍待使用者核准，但裝置輪詢頻率太快      | **繼續輪詢**，但從這次及後續所有請求起，輪詢間隔 `interval` **必須（MUST）累加 5 秒** |
-| `access_denied`                                    | 使用者拒絕了授權請求                    | **必須停止輪詢**，並向使用者顯示取消訊息                                              |
-| `expired_token`                                    | `device_code` 與 `user_code` 已逾時失效 | **必須停止輪詢**；應等待使用者再次互動後才重新發起新的裝置授權請求                    |
-| 其他錯誤碼（如 `invalid_client`、`invalid_grant`） | 請求本身有誤                            | **必須（MUST）停止輪詢**並處理錯誤                                                    |
+| 回應結果 / `error` 值                              | 狀態說明                                | 裝置（Client）必須採取的動作                                                               |
+| -------------------------------------------------- | --------------------------------------- | ------------------------------------------------------------------------------------------ |
+| HTTP 200（含 `access_token`）                      | 使用者已核准授權                        | **停止輪詢**，保存並使用取得的權杖                                                         |
+| `authorization_pending`                            | 使用者尚未完成登入或同意操作            | **繼續輪詢**，但下次請求前<strong>必須（MUST）</strong>至少等待 `interval` 秒（預設 5 秒） |
+| `slow_down`                                        | 仍待使用者核准，但裝置輪詢頻率太快      | **繼續輪詢**，但從這次及後續所有請求起，輪詢間隔 `interval` **必須（MUST）累加 5 秒**      |
+| `access_denied`                                    | 使用者拒絕了授權請求                    | **必須停止輪詢**，並向使用者顯示取消訊息                                                   |
+| `expired_token`                                    | `device_code` 與 `user_code` 已逾時失效 | **必須停止輪詢**；應等待使用者再次互動後才重新發起新的裝置授權請求                         |
+| 其他錯誤碼（如 `invalid_client`、`invalid_grant`） | 請求本身有誤                            | **必須（MUST）停止輪詢**並處理錯誤                                                         |
 
 <Aside type="caution" title="正確處理 slow_down 與網路逾時">
   許多初學實作將 `slow_down` 當成「這次多等 5 秒，下次恢復原狀」，這是違反規範的。[RFC 8628 §3.5](https://www.rfc-editor.org/rfc/rfc8628#section-3.5) 規定收到 `slow_down` 時，輪詢間隔**必須為本次與後續所有請求永久加上 5 秒**（例如原本 5 秒 ➔ 變為 10 秒；若再收到一次 `slow_down` ➔ 變為 15 秒）。
 
-此外，若輪詢時遇到網路連線逾時（Connection Timeout），裝置**必須（MUST）**主動降低輪詢頻率，規範**建議（RECOMMENDED）**採用指數退避（Exponential Backoff，例如每次逾時將間隔加倍）。
+此外，若輪詢時遇到網路連線逾時（Connection Timeout），裝置<strong>必須（MUST）</strong>主動降低輪詢頻率，規範<strong>建議（RECOMMENDED）</strong>採用指數退避（Exponential Backoff，例如每次逾時將間隔加倍）。
 
 </Aside>
 
@@ -166,6 +177,6 @@ grant_type=urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Adevice_code
 ## 參考資料
 
 - [RFC 8628: OAuth 2.0 Device Authorization Grant](https://www.rfc-editor.org/rfc/rfc8628)
-- [The OAuth 2.1 Authorization Framework (`draft-ietf-oauth-v2-1-17`) §4.4 - Extension Grants](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-17#section-4.4)
+- [The OAuth 2.1 Authorization Framework (`draft-ietf-oauth-v2-1-18`) §4.4 - Extension Grants](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-18#section-4.4)
 - [OAuth.net: Device Authorization Grant](https://oauth.net/2/grant-types/device-code/)
 - [OAuth.net: OAuth 2.0 Device Flow](https://oauth.net/2/device-flow/)

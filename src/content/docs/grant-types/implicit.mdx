@@ -5,41 +5,46 @@ sidebar:
   order: 6
 ---
 
-> 本文依據 RFC 6749 §4.2、RFC 9700 §2.1.2 與 `draft-ietf-oauth-v2-1-17` §10.1，內容查證於 2026 年 11 月。
+> 本文依據 RFC 6749 §4.2、RFC 9700 §2.1.2 與 `draft-ietf-oauth-v2-1-18` §10.1，內容查證於 2026 年 12 月。
 
 <Aside type="caution" title="已淘汰：請勿在新應用程式中使用 Implicit 流程">
   **Implicit 授權流程（`response_type=token`）已不建議使用（Deprecated）。**
   OAuth 2.0 安全最佳實務（[RFC 9700
-  §2.1.2](https://www.rfc-editor.org/rfc/rfc9700#section-2.1.2)）明確規定用戶端**不應該（SHOULD
-  NOT）**使用此流程，且 [OAuth 2.1（`draft-ietf-oauth-v2-1-17`
-  §10.1）](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-17#section-10.1)
-  已將其從規範中完全移除。無論是單頁應用程式（SPA）或原生應用程式，請一律改用**[授權碼流程（Authorization
-  Code）](/grant-types/authorization-code/)搭配 [PKCE](/grant-types/pkce/)**。
+  §2.1.2](https://www.rfc-editor.org/rfc/rfc9700#section-2.1.2)）明確規定用戶端
+  <strong>不應該（SHOULD NOT）</strong>使用此流程，且 [OAuth
+  2.1（`draft-ietf-oauth-v2-1-18`
+  §10.1）](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-18#section-10.1)
+  已將其從規範中完全移除。無論是單頁應用程式（SPA）或原生應用程式，請一律改用
+  <strong>
+    [授權碼流程（Authorization Code）](/grant-types/authorization-code/)搭配
+    [PKCE](/grant-types/pkce/)
+  </strong>
+  。
 </Aside>
 
 ## 當時為什麼會設計 Implicit 流程？
 
-在 2012 年 [RFC 6749 §4.2](https://www.rfc-editor.org/rfc/rfc6749#section-4.2) 發布時，**Implicit Grant（隱含授權流程）**是專為在瀏覽器中執行的 JavaScript 應用程式所設計的簡化流程。
+在 2012 年 [RFC 6749 §4.2](https://www.rfc-editor.org/rfc/rfc6749#section-4.2) 發布時，<strong>Implicit Grant（隱含授權流程）</strong>是專為在瀏覽器中執行的 JavaScript 應用程式所設計的簡化流程。
 
 在那個時期，瀏覽器的跨來源資源共用（**CORS**，Cross-Origin Resource Sharing）尚未普及。如果瀏覽器中的 JavaScript 拿到授權碼（`code`），往往因為同源政策（Same-Origin Policy）限制，無法向不同網域的授權伺服器權杖端點（Token Endpoint）發起 `POST` 請求換取權杖。
 
-為了繞過這個早期瀏覽器限制，Implicit 流程省去了「授權碼交換」的中間步驟：當使用者在授權伺服器按下同意後，授權伺服器直接將**存取權杖（Access Token）**放在重新導向 URI 的 **URL Fragment（`#` 號後面的片段）**中傳回給瀏覽器，讓頁面上的 JavaScript 透過 `window.location.hash` 讀取。
+為了繞過這個早期瀏覽器限制，Implicit 流程省去了「授權碼交換」的中間步驟：當使用者在授權伺服器按下同意後，授權伺服器直接將<strong>存取權杖（Access Token）</strong>放在重新導向 URI 的 <strong>URL Fragment（`#` 號後面的片段）</strong>中傳回給瀏覽器，讓頁面上的 JavaScript 透過 `window.location.hash` 讀取。
 
 ### 過去的運作方式（僅供維護舊系統理解，切勿實作）
 
 1. **授權請求（[RFC 6749 §4.2.1](https://www.rfc-editor.org/rfc/rfc6749#section-4.2.1)）**：用戶端將瀏覽器導向授權端點，並指定 `response_type=token`（以及 `client_id`、選用的 `redirect_uri`、`scope` 與建議的 `state`）。
-2. **直接回傳權杖（[RFC 6749 §4.2.2](https://www.rfc-editor.org/rfc/rfc6749#section-4.2.2)）**：授權伺服器驗證 `redirect_uri` 後，將 `access_token`、`token_type`、`expires_in`、`scope` 與 `state` 放在重新導向 URI 的 fragment 中回傳（例如 `https://app.example.com/callback#access_token=2YotnFZFEjr1zCsicMWpAA&token_type=Bearer&expires_in=3600&state=xyz`）。在此流程中，授權伺服器**絕對不能（MUST NOT）**核發更新權杖（Refresh Token）。
+2. **直接回傳權杖（[RFC 6749 §4.2.2](https://www.rfc-editor.org/rfc/rfc6749#section-4.2.2)）**：授權伺服器驗證 `redirect_uri` 後，將 `access_token`、`token_type`、`expires_in`、`scope` 與 `state` 放在重新導向 URI 的 fragment 中回傳（例如 `https://app.example.com/callback#access_token=2YotnFZFEjr1zCsicMWpAA&token_type=Bearer&expires_in=3600&state=xyz`）。在此流程中，授權伺服器<strong>絕對不能（MUST NOT）</strong>核發更新權杖（Refresh Token）。
 
 ## 為什麼 Implicit 流程被淘汰？（RFC 9700 §2.1.2）
 
-透過前端瀏覽器重新導向（Front-Channel）直接傳遞存取權杖，在安全架構上存在多個根本弱點。根據 [RFC 9700 §2.1.2](https://www.rfc-editor.org/rfc/rfc9700#section-2.1.2)，除非能同時防範存取權杖注入並緩解所有外洩管道，否則用戶端**不應該（SHOULD NOT）**使用 `response_type=token` 或任何會在授權回應中直接核發存取權杖的回應類型：
+透過前端瀏覽器重新導向（Front-Channel）直接傳遞存取權杖，在安全架構上存在多個根本弱點。根據 [RFC 9700 §2.1.2](https://www.rfc-editor.org/rfc/rfc9700#section-2.1.2)，除非能同時防範存取權杖注入並緩解所有外洩管道，否則用戶端<strong>不應該（SHOULD NOT）</strong>使用 `response_type=token` 或任何會在授權回應中直接核發存取權杖的回應類型：
 
 ### 1. 極高的存取權杖外洩風險（Access Token Leakage）
 
 與用完即丟、且需要搭配 `code_verifier` 才能兌換的授權碼不同，存取權杖只要外洩，攻擊者就能立刻拿去呼叫資源伺服器 API：
 
 - **暴露於瀏覽器歷史紀錄（[RFC 9700 §4.3.2](https://www.rfc-editor.org/rfc/rfc9700#section-4.3.2)）**：在用戶端 JavaScript 來得及透過 History API 清除網址列的 `#access_token=...` 之前，完整的 URL 就已經被寫入瀏覽器的歷史紀錄（Browser History）中。
-- **重新導向與 Fragment 重新附加攻擊（[RFC 9700 §4.1.2](https://www.rfc-editor.org/rfc/rfc9700#section-4.1.2)）**：如果攻擊者能利用不嚴格的 `redirect_uri` 驗證或用戶端伺服器上的開放重新導向器（Open Redirector），現代瀏覽器在處理 HTTP 3xx 重新導向時，會自動把原本 URL 上的 `#access_token=...` fragment **重新附加（re-attach）**到最終導向的目標網址上，讓攻擊者的伺服器透過腳本直接取得存取權杖。
+- **重新導向與 Fragment 重新附加攻擊（[RFC 9700 §4.1.2](https://www.rfc-editor.org/rfc/rfc9700#section-4.1.2)）**：如果攻擊者能利用不嚴格的 `redirect_uri` 驗證或用戶端伺服器上的開放重新導向器（Open Redirector），現代瀏覽器在處理 HTTP 3xx 重新導向時，會自動把原本 URL 上的 `#access_token=...` fragment <strong>重新附加（re-attach）</strong>到最終導向的目標網址上，讓攻擊者的伺服器透過腳本直接取得存取權杖。
 - **頁面第三方腳本與 XSS**：頁面上一旦載入任何第三方追蹤碼或發生 XSS，都能直接從 `location.hash` 讀走權杖。
 
 ### 2. 無法防範存取權杖注入攻擊（Access Token Injection，RFC 9700 §4.6）
@@ -51,8 +56,8 @@ sidebar:
 根據 [RFC 9700 §2.1.2](https://www.rfc-editor.org/rfc/rfc9700#section-2.1.2)，當存取權杖是從授權端點透過瀏覽器網址重新導向核發時，目前**沒有任何標準化方法**能將該存取權杖綁定至特定用戶端（Sender-Constrained Tokens，如 DPoP 或 mTLS 都是在後端權杖端點互動時綁定）。這意味著任何拿到該權杖字串的人都能直接使用。
 
 <Aside type="note" title="OAuth 2.1 移除 response_type=token 的範圍">
-  [`draft-ietf-oauth-v2-1-17`
-  §10.1](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-17#section-10.1)
+  [`draft-ietf-oauth-v2-1-18`
+  §10.1](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-18#section-10.1)
   說明，移除 Implicit
   流程的目的是「不再於授權回應中核發存取權杖（`response_type=token`）」。這項移除**不影響**其他不回傳存取權杖的擴充回應類型（例如
   OpenID Connect 定義的 `response_type=id_token`，只要不含 `token`
@@ -75,7 +80,7 @@ sidebar:
 ## 參考資料
 
 - [RFC 9700: Best Current Practice for OAuth 2.0 Security §2.1.2 - Implicit Grant](https://www.rfc-editor.org/rfc/rfc9700#section-2.1.2)
-- [The OAuth 2.1 Authorization Framework (`draft-ietf-oauth-v2-1-17`) §10.1](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-17#section-10.1)
+- [The OAuth 2.1 Authorization Framework (`draft-ietf-oauth-v2-1-18`) §10.1](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-18#section-10.1)
 - [RFC 10017: OAuth 2.0 for Browser-Based Applications](https://www.rfc-editor.org/rfc/rfc10017)
 - [RFC 6749: The OAuth 2.0 Authorization Framework §4.2 - Implicit Grant](https://www.rfc-editor.org/rfc/rfc6749#section-4.2)
 - [OAuth.net: Implicit Flow](https://oauth.net/2/grant-types/implicit/)

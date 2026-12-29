@@ -5,7 +5,7 @@ sidebar:
   order: 2
 ---
 
-> 本文依據 RFC 6749 §2.1 與 `draft-ietf-oauth-v2-1-17` §2.1，內容查證於 2026 年 11 月。
+> 本文依據 RFC 6749 §2.1 與 `draft-ietf-oauth-v2-1-18` §2.1，內容查證於 2026 年 12 月。
 
 在向授權伺服器（Authorization Server）註冊應用程式時，OAuth 根據應用程式**能否安全地保管憑證並向授權伺服器進行認證**，將用戶端（Client）分為兩大類型（[RFC 6749 §2.1](https://www.rfc-editor.org/rfc/rfc6749#section-2.1)）。
 
@@ -29,16 +29,16 @@ sidebar:
 
 在 RFC 6749 中，用戶端類型是以「是否有能力維持憑證機密性（capable of maintaining the confidentiality of their credentials）」來定義的。但這在實務上有時會造成混淆——例如，某個原生 App 若透過動態用戶端註冊（Dynamic Client Registration，RFC 7591）為單一裝置安裝實例申請了專屬的執行期憑證，它算不算機密用戶端？
 
-為了消除模糊地帶，[OAuth 2.1](/getting-started/oauth-2-1/)（[`draft-ietf-oauth-v2-1-17` §2.1](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-17#section-2.1)）將定義簡化為純粹看**該用戶端在授權伺服器上是否配置了憑證（whether the client has credentials）**：
+為了消除模糊地帶，[OAuth 2.1](/getting-started/oauth-2-1/)（[`draft-ietf-oauth-v2-1-18` §2.1](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-18#section-2.1)）將定義簡化為純粹看**該用戶端在授權伺服器上是否配置了憑證（whether the client has credentials）**：
 
-- **機密用戶端（Confidential Client）**：在授權伺服器上擁有認證憑證（credentials）的用戶端。任何持有憑證的用戶端都**必須（MUST）**採取防範措施避免憑證外洩與濫用。
+- **機密用戶端（Confidential Client）**：在授權伺服器上擁有認證憑證（credentials）的用戶端。任何持有憑證的用戶端都<strong>必須（MUST）</strong>採取防範措施避免憑證外洩與濫用。
 - **公開用戶端（Public Client）**：沒有配置認證憑證的用戶端。
 
-此外，OAuth 2.1 規範同一個 `client_id` **不應該（SHOULD NOT）**同時被當成多種用戶端類型來對待。
+此外，OAuth 2.1 規範同一個 `client_id` <strong>不應該（SHOULD NOT）</strong>同時被當成多種用戶端類型來對待。
 
 ## 常見應用程式架構歸類
 
-[RFC 6749 §2.1](https://www.rfc-editor.org/rfc/rfc6749#section-2.1) 與 [`draft-ietf-oauth-v2-1-17` §2.1](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-17#section-2.1) 針對三種核心應用程式剖析（Client Profiles）說明了它們與用戶端類型的對應關係：
+[RFC 6749 §2.1](https://www.rfc-editor.org/rfc/rfc6749#section-2.1) 與 [`draft-ietf-oauth-v2-1-18` §2.1](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-18#section-2.1) 針對三種核心應用程式剖析（Client Profiles）說明了它們與用戶端類型的對應關係：
 
 | 應用程式剖析                                                         | 執行環境與特性                                                   | 憑證可見性                                                                                   | 預設歸類                                                   |
 | -------------------------------------------------------------------- | ---------------------------------------------------------------- | -------------------------------------------------------------------------------------------- | ---------------------------------------------------------- |
@@ -60,10 +60,10 @@ sidebar:
 
 1. **強制使用 PKCE**：無論是公開用戶端還是機密用戶端，使用授權碼流程時都必須搭配 PKCE（RFC 7636），確保即使授權碼在重新導向過程中被攔截，攻擊者也無法兌換成存取權杖。
 2. **嚴格比對重新導向 URI**：授權伺服器必須要求預先註冊完整的重新導向 URI（Redirect URI），並進行精確字串比對（Exact String Matching）。
-3. **限制更新權杖（Refresh Token）**：發給公開用戶端的更新權杖若外洩，攻擊者不需用戶端憑證就能直接換取新權杖。因此 OAuth 2.1 與 RFC 9700 規定，公開用戶端的更新權杖**必須（MUST）**是綁定發送者的權杖（Sender-Constrained Token，如 DPoP），或是採用單次使用輪替（Refresh Token Rotation）。
+3. **限制更新權杖（Refresh Token）**：發給公開用戶端的更新權杖若外洩，攻擊者不需用戶端憑證就能直接換取新權杖。因此 OAuth 2.1 與 RFC 9700 規定，公開用戶端的更新權杖<strong>必須（MUST）</strong>是綁定發送者的權杖（Sender-Constrained Token，如 DPoP），或是採用單次使用輪替（Refresh Token Rotation）。
 
 ## 參考資料
 
 - [RFC 6749: The OAuth 2.0 Authorization Framework §2.1 - Client Types](https://www.rfc-editor.org/rfc/rfc6749#section-2.1)
-- [The OAuth 2.1 Authorization Framework (`draft-ietf-oauth-v2-1-17`) §2.1 - Client Types](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-17#section-2.1)
+- [The OAuth 2.1 Authorization Framework (`draft-ietf-oauth-v2-1-18`) §2.1 - Client Types](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-18#section-2.1)
 - [OAuth.net: Confidential and Public Clients](https://oauth.net/2/client-types/)

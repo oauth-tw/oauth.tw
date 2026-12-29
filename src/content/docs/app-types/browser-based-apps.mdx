@@ -5,13 +5,13 @@ sidebar:
   order: 2
 ---
 
-> 本文依據 RFC 10017、RFC 9700 §2.6、§4.14.2、§4.17 與 `draft-ietf-oauth-v2-1-17` §9，內容查證於 2026 年 11 月。
+> 本文依據 RFC 10017、RFC 9700 §2.6、§4.14.2、§4.17 與 `draft-ietf-oauth-v2-1-18` §9，內容查證於 2026 年 12 月。
 
 **瀏覽器應用程式（Browser-Based Application）**——常稱為單頁應用程式（Single-Page Application，SPA）——是指下載至使用者瀏覽器（User Agent）並在其中執行 JavaScript 的應用程式（[RFC 6749 §2.1](https://www.rfc-editor.org/rfc/rfc6749#section-2.1)、[RFC 10017](https://www.rfc-editor.org/rfc/rfc10017)）。
 
-根據 [RFC 10017](https://www.rfc-editor.org/rfc/rfc10017) 與 [`draft-ietf-oauth-v2-1-17` §9](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-17#section-9)，瀏覽器應用程式**必須（MUST）**使用**[授權碼流程（Authorization Code Grant）](/grant-types/authorization-code/)搭配 [PKCE](/grant-types/pkce/)** 取得存取權杖（Access Token），且**絕對不能（MUST NOT）**使用 [Implicit 流程](/grant-types/implicit/)或 [Password 流程](/grant-types/password/)。
+根據 [RFC 10017](https://www.rfc-editor.org/rfc/rfc10017) 與 [`draft-ietf-oauth-v2-1-18` §9](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-18#section-9)，瀏覽器應用程式<strong>必須（MUST）</strong>使用<strong>[授權碼流程（Authorization Code Grant）](/grant-types/authorization-code/)搭配 [PKCE](/grant-types/pkce/)</strong> 取得存取權杖（Access Token），且<strong>絕對不能（MUST NOT）</strong>使用 [Implicit 流程](/grant-types/implicit/)或 [Password 流程](/grant-types/password/)。
 
-然而，SPA 並不一定只能當公開用戶端（Public Client）。[RFC 10017 §6](https://www.rfc-editor.org/rfc/rfc10017#section-6) 依安全程度由高到低定義了三種架構，其中前兩種透過搭配專屬後端，將 OAuth 用戶端轉為**[機密用戶端（Confidential Client）](/getting-started/client-types/)**。
+然而，SPA 並不一定只能當公開用戶端（Public Client）。[RFC 10017 §6](https://www.rfc-editor.org/rfc/rfc10017#section-6) 依安全程度由高到低定義了三種架構，其中前兩種透過搭配專屬後端，將 OAuth 用戶端轉為<strong>[機密用戶端（Confidential Client）](/getting-started/client-types/)</strong>。
 
 ## 威脅模型：為什麼在瀏覽器保管權杖很危險？
 
@@ -36,7 +36,7 @@ sidebar:
 
 ## 架構一：BFF（Backend For Frontend）
 
-在 **BFF 架構**（[RFC 10017 §6.1](https://www.rfc-editor.org/rfc/rfc10017#section-6.1)、[`draft-ietf-oauth-v2-1-17` §9.1](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-17#section-9.1)）中，前端部署一個輕量的伺服器端元件（BFF）作為專屬後端。**BFF 本身就是 OAuth 用戶端**，負責三件事：
+在 **BFF 架構**（[RFC 10017 §6.1](https://www.rfc-editor.org/rfc/rfc10017#section-6.1)、[`draft-ietf-oauth-v2-1-18` §9.1](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-18#section-9.1)）中，前端部署一個輕量的伺服器端元件（BFF）作為專屬後端。**BFF 本身就是 OAuth 用戶端**，負責三件事：
 
 1. 以機密用戶端身分與授權伺服器互動。
 2. 以 `HttpOnly` Cookie Session 與瀏覽器溝通，將存取權杖與更新權杖保管在伺服器端，絕不暴露給瀏覽器。
@@ -61,55 +61,58 @@ sidebar:
 
 ### BFF 的規範要求
 
-- **機密用戶端與授權碼流程**：BFF **必須（MUST）**與授權伺服器建立憑證以作為機密用戶端運作，且**必須（MUST）**使用授權碼流程搭配 PKCE（[RFC 10017 §6.1.3.1](https://www.rfc-editor.org/rfc/rfc10017#section-6.1.3.1)、[`draft-ietf-oauth-v2-1-17` §9.1](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-17#section-9.1)）。
+- **機密用戶端與授權碼流程**：BFF <strong>必須（MUST）</strong>與授權伺服器建立憑證以作為機密用戶端運作，且<strong>必須（MUST）</strong>使用授權碼流程搭配 PKCE（[RFC 10017 §6.1.3.1](https://www.rfc-editor.org/rfc/rfc10017#section-6.1.3.1)、[`draft-ietf-oauth-v2-1-18` §9.1](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-18#section-9.1)）。
 - **Cookie 安全屬性**（[RFC 10017 §6.1.3.2](https://www.rfc-editor.org/rfc/rfc10017#section-6.1.3.2)）：
-  - **必須（MUST）**啟用 `Secure` 與 `HttpOnly` 旗標。
-  - **應該（SHOULD）**啟用 `SameSite=Strict`、將 `Path` 設為 `/`、**不應該（SHOULD NOT）**設定 `Domain` 屬性，並**應該（SHOULD）**使用代表經由 HTTPS 設定的前綴（例如 `__Host-Http-`）。
-  - 若採用將權杖包在 Cookie 內的用戶端 Session，BFF **應該（SHOULD）**加密 Cookie 內容。
-- **CSRF 防護**（[§6.1.3.3](https://www.rfc-editor.org/rfc/rfc10017#section-6.1.3.3)）：BFF **必須（MUST）**實作適當的 CSRF 防禦。除了 `SameSite`（注意同一個 eTLD+1 下的子網域接管仍可能發動 CSRF），常見做法是要求前端在每個請求加上自訂靜態標頭（例如 `X-CSRF`），觸發 CORS 預檢請求（Preflight），且 BFF **必須（MUST）**驗證每個進來的請求都帶有此標頭（[§6.1.3.3.2](https://www.rfc-editor.org/rfc/rfc10017#section-6.1.3.3.2)），或採用 Anti-Forgery / Double-Submit Cookie（[§6.1.3.3.3](https://www.rfc-editor.org/rfc/rfc10017#section-6.1.3.3.3)）。
-- **嚴格限制轉發目的地**（[§6.1.3.6](https://www.rfc-editor.org/rfc/rfc10017#section-6.1.3.6)）：BFF **必須（MUST）**在轉發請求前驗證目標主機（只允許白名單內的資源伺服器），避免淪為攻擊者任意探測內網的開放代理（Open Proxy）。
+  - <strong>必須（MUST）</strong>啟用 `Secure` 與 `HttpOnly` 旗標。
+  - <strong>應該（SHOULD）</strong>啟用 `SameSite=Strict`、將 `Path` 設為 `/`、
+    <strong>不應該（SHOULD NOT）</strong>設定 `Domain` 屬性，並
+    <strong>應該（SHOULD）</strong>使用代表經由 HTTPS 設定的前綴（例如
+    `__Host-Http-`）。
+  - 若採用將權杖包在 Cookie 內的用戶端 Session，BFF <strong>應該（SHOULD）</strong>加密 Cookie 內容。
+- **CSRF 防護**（[§6.1.3.3](https://www.rfc-editor.org/rfc/rfc10017#section-6.1.3.3)）：BFF <strong>必須（MUST）</strong>實作適當的 CSRF 防禦。除了 `SameSite`（注意同一個 eTLD+1 下的子網域接管仍可能發動 CSRF），常見做法是要求前端在每個請求加上自訂靜態標頭（例如 `X-CSRF`），觸發 CORS 預檢請求（Preflight），且 BFF <strong>必須（MUST）</strong>驗證每個進來的請求都帶有此標頭（[§6.1.3.3.2](https://www.rfc-editor.org/rfc/rfc10017#section-6.1.3.3.2)），或採用 Anti-Forgery / Double-Submit Cookie（[§6.1.3.3.3](https://www.rfc-editor.org/rfc/rfc10017#section-6.1.3.3.3)）。
+- **嚴格限制轉發目的地**（[§6.1.3.6](https://www.rfc-editor.org/rfc/rfc10017#section-6.1.3.6)）：BFF <strong>必須（MUST）</strong>在轉發請求前驗證目標主機（只允許白名單內的資源伺服器），避免淪為攻擊者任意探測內網的開放代理（Open Proxy）。
 - **營運與隱私考量**（[§6.1.3.4–§6.1.3.5](https://www.rfc-editor.org/rfc/rfc10017#section-6.1.3.4)）：所有 API 流量都會經過 BFF，除了增加伺服器負擔外，資源伺服器看到的來源 IP 都會是 BFF（需注意速率限制設定）；此外 BFF 能看到所有明文請求與回應。
 
 ## 架構二：Token-Mediating Backend
 
-若因流量規模、延遲或架構限制（例如前端需直接連向第三方 API 或上傳大型檔案），無法讓 BFF 代理所有 API 請求，退一步的選擇是 **Token-Mediating Backend**（[RFC 10017 §6.2](https://www.rfc-editor.org/rfc/rfc10017#section-6.2)、[`draft-ietf-oauth-v2-1-17` §9.2](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-17#section-9.2)）：
+若因流量規模、延遲或架構限制（例如前端需直接連向第三方 API 或上傳大型檔案），無法讓 BFF 代理所有 API 請求，退一步的選擇是 **Token-Mediating Backend**（[RFC 10017 §6.2](https://www.rfc-editor.org/rfc/rfc10017#section-6.2)、[`draft-ietf-oauth-v2-1-18` §9.2](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-18#section-9.2)）：
 
-- 後端同樣**必須（MUST）**是機密用戶端並使用授權碼流程（[§6.2.3.1](https://www.rfc-editor.org/rfc/rfc10017#section-6.2.3.1)），且 Cookie 與取得權杖端點的 CSRF 規則與 BFF 相同（[§6.2.3.2–§6.2.3.3](https://www.rfc-editor.org/rfc/rfc10017#section-6.2.3.2)）。
+- 後端同樣<strong>必須（MUST）</strong>是機密用戶端並使用授權碼流程（[§6.2.3.1](https://www.rfc-editor.org/rfc/rfc10017#section-6.2.3.1)），且 Cookie 與取得權杖端點的 CSRF 規則與 BFF 相同（[§6.2.3.2–§6.2.3.3](https://www.rfc-editor.org/rfc/rfc10017#section-6.2.3.2)）。
 - **更新權杖留在後端，存取權杖交給瀏覽器**：前端不需要在 `localStorage` 持久保存權杖，需要呼叫 API 時透過 Cookie Session 向後端索取短效存取權杖，再由瀏覽器直接呼叫資源伺服器。
-- **最小權限縮減**（[§6.2.2.3](https://www.rfc-editor.org/rfc/rfc10017#section-6.2.2.3)）：若後端快取的存取權杖所含的 [`scope`](/getting-started/scope/) 大於前端當下請求的範圍，後端**不應該（SHOULD NOT）**直接回傳該權杖，而**應該（SHOULD）**用更新權杖向授權伺服器換發一張範圍較小的存取權杖。
+- **最小權限縮減**（[§6.2.2.3](https://www.rfc-editor.org/rfc/rfc10017#section-6.2.2.3)）：若後端快取的存取權杖所含的 [`scope`](/getting-started/scope/) 大於前端當下請求的範圍，後端<strong>不應該（SHOULD NOT）</strong>直接回傳該權杖，而<strong>應該（SHOULD）</strong>用更新權杖向授權伺服器換發一張範圍較小的存取權杖。
 - **限制**（[§6.2.4.3](https://www.rfc-editor.org/rfc/rfc10017#section-6.2.4.3)）：雖然保護了更新權杖，但惡意 JavaScript 依然能向後端端點索取最新的存取權杖；且因為取得權杖的是後端、使用權杖的是瀏覽器，要實作 DPoP 等[綁定發送者的權杖](/getting-started/glossary/)會面臨職責拆分的困難。
 
 ## 架構三：純瀏覽器 OAuth 用戶端
 
-當應用程式完全沒有任何後端元件時，SPA 本身就是一個**[公開用戶端](/getting-started/client-types/)**，直接在瀏覽器中執行 OAuth 流程並保管權杖（[RFC 10017 §6.3](https://www.rfc-editor.org/rfc/rfc10017#section-6.3)、[`draft-ietf-oauth-v2-1-17` §9.3](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-17#section-9.3)）。
+當應用程式完全沒有任何後端元件時，SPA 本身就是一個<strong>[公開用戶端](/getting-started/client-types/)</strong>，直接在瀏覽器中執行 OAuth 流程並保管權杖（[RFC 10017 §6.3](https://www.rfc-editor.org/rfc/rfc10017#section-6.3)、[`draft-ietf-oauth-v2-1-18` §9.3](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-18#section-9.3)）。
 
 ### 必備安全規範
 
-1. **強制使用 PKCE**（[§6.3.2.1](https://www.rfc-editor.org/rfc/rfc10017#section-6.3.2.1)）：公開的瀏覽器用戶端**必須（MUST）**實作 [PKCE](/grant-types/pkce/)，授權伺服器也**必須（MUST）**支援並強制要求。
-2. **禁止使用靜態共享密鑰認證**（[§6.3.3.1](https://www.rfc-editor.org/rfc/rfc10017#section-6.3.3.1)）：授權伺服器**絕對不能（MUST NOT）**要求瀏覽器應用程式使用共享密鑰（Client Secret）進行用戶端認證；若伺服器因舊系統限制仍要求傳入密鑰，**必須（MUST）**將該用戶端視為公開用戶端，不得把該密鑰當成身分證明。
-3. **精確比對 `redirect_uri` 與防範 CSRF**（[§6.3.2.2](https://www.rfc-editor.org/rfc/rfc10017#section-6.3.2.2)、[§6.3.3.2.1](https://www.rfc-editor.org/rfc/rfc10017#section-6.3.3.2.1)）：用戶端與授權伺服器都**必須（MUST）**要求預先註冊的 `redirect_uri` 完全相符，並透過 PKCE、`state` 或 OpenID Connect `nonce` 防範 CSRF。
-4. **跨來源資源共用（CORS）**（[§6.3.3.4](https://www.rfc-editor.org/rfc/rfc10017#section-6.3.3.4)、[RFC 9700 §2.6](https://www.rfc-editor.org/rfc/rfc9700#section-2.6)）：因為瀏覽器會直接用 `fetch()` 呼叫權杖端點與資源伺服器，授權伺服器的權杖端點（以及瀏覽器會直接存取的 Metadata、JWKS、撤銷、Introspection 或 UserInfo 端點）與資源伺服器**必須（MUST）**回傳必要的 CORS 標頭。但注意：**授權端點絕對不能（MUST NOT）支援 CORS**（[RFC 9700 §2.6](https://www.rfc-editor.org/rfc/rfc9700#section-2.6)），因為用戶端是透過重新導向瀏覽器前往授權端點，而非由腳本直接發出跨域請求。
-5. **瀏覽器內通訊驗證**（[§6.3.3.3](https://www.rfc-editor.org/rfc/rfc10017#section-6.3.3.3)、[RFC 9700 §4.17](https://www.rfc-editor.org/rfc/rfc9700#section-4.17)）：若使用 `postMessage` 在視窗或 `iframe` 間傳遞授權結果，發起方與接收方的 Origin **必須（MUST）**雙向嚴格驗證。
+1. **強制使用 PKCE**（[§6.3.2.1](https://www.rfc-editor.org/rfc/rfc10017#section-6.3.2.1)）：公開的瀏覽器用戶端<strong>必須（MUST）</strong>實作 [PKCE](/grant-types/pkce/)，授權伺服器也<strong>必須（MUST）</strong>支援並強制要求。
+2. **禁止使用靜態共享密鑰認證**（[§6.3.3.1](https://www.rfc-editor.org/rfc/rfc10017#section-6.3.3.1)）：授權伺服器<strong>絕對不能（MUST NOT）</strong>要求瀏覽器應用程式使用共享密鑰（Client Secret）進行用戶端認證；若伺服器因舊系統限制仍要求傳入密鑰，<strong>必須（MUST）</strong>將該用戶端視為公開用戶端，不得把該密鑰當成身分證明。
+3. **精確比對 `redirect_uri` 與防範 CSRF**（[§6.3.2.2](https://www.rfc-editor.org/rfc/rfc10017#section-6.3.2.2)、[§6.3.3.2.1](https://www.rfc-editor.org/rfc/rfc10017#section-6.3.3.2.1)）：用戶端與授權伺服器都<strong>必須（MUST）</strong>要求預先註冊的 `redirect_uri` 完全相符，並透過 PKCE、`state` 或 OpenID Connect `nonce` 防範 CSRF。
+4. **跨來源資源共用（CORS）**（[§6.3.3.4](https://www.rfc-editor.org/rfc/rfc10017#section-6.3.3.4)、[RFC 9700 §2.6](https://www.rfc-editor.org/rfc/rfc9700#section-2.6)）：因為瀏覽器會直接用 `fetch()` 呼叫權杖端點與資源伺服器，授權伺服器的權杖端點（以及瀏覽器會直接存取的 Metadata、JWKS、撤銷、Introspection 或 UserInfo 端點）與資源伺服器<strong>必須（MUST）</strong>回傳必要的 CORS 標頭。但注意：**授權端點絕對不能（MUST NOT）支援 CORS**（[RFC 9700 §2.6](https://www.rfc-editor.org/rfc/rfc9700#section-2.6)），因為用戶端是透過重新導向瀏覽器前往授權端點，而非由腳本直接發出跨域請求。
+5. **瀏覽器內通訊驗證**（[§6.3.3.3](https://www.rfc-editor.org/rfc/rfc10017#section-6.3.3.3)、[RFC 9700 §4.17](https://www.rfc-editor.org/rfc/rfc9700#section-4.17)）：若使用 `postMessage` 在視窗或 `iframe` 間傳遞授權結果，發起方與接收方的 Origin <strong>必須（MUST）</strong>雙向嚴格驗證。
 
 ### 純瀏覽器用戶端的更新權杖限制
 
-在過往的隱私機制下，SPA 常利用第三方 Cookie 在隱藏 `iframe` 中靜默更新權杖；隨著主流瀏覽器封鎖第三方 Cookie，核發[更新權杖](/grant-types/refresh-token/)給瀏覽器應用變得普遍，但風險極高。因此 [RFC 10017 §6.3.2.3](https://www.rfc-editor.org/rfc/rfc10017#section-6.3.2.3) 與 [`draft-ietf-oauth-v2-1-17` §9.3.2](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-17#section-9.3.2) 對核發給瀏覽器公開用戶端的更新權杖設下嚴格限制：
+在過往的隱私機制下，SPA 常利用第三方 Cookie 在隱藏 `iframe` 中靜默更新權杖；隨著主流瀏覽器封鎖第三方 Cookie，核發[更新權杖](/grant-types/refresh-token/)給瀏覽器應用變得普遍，但風險極高。因此 [RFC 10017 §6.3.2.3](https://www.rfc-editor.org/rfc/rfc10017#section-6.3.2.3) 與 [`draft-ietf-oauth-v2-1-18` §9.3.2](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-18#section-9.3.2) 對核發給瀏覽器公開用戶端的更新權杖設下嚴格限制：
 
-- **強制輪替或綁定發送者**：授權伺服器**必須（MUST）**在每次使用時輪替更新權杖（Refresh Token Rotation），**或者**使用綁定發送者的更新權杖（如 DPoP，見 [RFC 9700 §4.14.2](https://www.rfc-editor.org/rfc/rfc9700#section-4.14.2) 與 [`draft-ietf-oauth-v2-1-17` §4.3.1](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-17#section-4.3.1)）。
-- **強制設定壽命上限或閒置逾時**：授權伺服器**必須（MUST）**為更新權杖設定最長有效期限，或者在一段時間未使用後使其過期。
-- **輪替不得無限延長壽命**：若更新權杖設有預先決定的過期時間，授權伺服器在核發輪替後的新更新權杖時，**絕對不能（MUST NOT）**將新權杖的壽命延長超過初始更新權杖的到期時間（例如初始更新權杖壽命為 8 小時，每 10 分鐘換發一次，8 小時後仍必須強制到期並重新走授權碼流程）。
-- **綁定使用者登入狀態**：授權伺服器**應該（SHOULD）**將更新權杖的壽命連結至使用者在授權伺服器上的認證工作階段（使用者登出時一併失效）。
+- **強制輪替或綁定發送者**：授權伺服器<strong>必須（MUST）</strong>在每次使用時輪替更新權杖（Refresh Token Rotation），**或者**使用綁定發送者的更新權杖（如 DPoP，見 [RFC 9700 §4.14.2](https://www.rfc-editor.org/rfc/rfc9700#section-4.14.2) 與 [`draft-ietf-oauth-v2-1-18` §4.3.1](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-18#section-4.3.1)）。
+- **強制設定壽命上限或閒置逾時**：授權伺服器<strong>必須（MUST）</strong>為更新權杖設定最長有效期限，或者在一段時間未使用後使其過期。
+- **輪替不得無限延長壽命**：若更新權杖設有預先決定的過期時間，授權伺服器在核發輪替後的新更新權杖時，<strong>絕對不能（MUST NOT）</strong>將新權杖的壽命延長超過初始更新權杖的到期時間（例如初始更新權杖壽命為 8 小時，每 10 分鐘換發一次，8 小時後仍必須強制到期並重新走授權碼流程）。
+- **綁定使用者登入狀態**：授權伺服器<strong>應該（SHOULD）</strong>將更新權杖的壽命連結至使用者在授權伺服器上的認證工作階段（使用者登出時一併失效）。
 
 ## 瀏覽器端的權杖儲存比較
 
-若採用「純瀏覽器用戶端」或「Token-Mediating Backend」，前端勢必需要在瀏覽器中保存權杖。[RFC 10017 §8](https://www.rfc-editor.org/rfc/rfc10017#section-8) 與 [`draft-ietf-oauth-v2-1-17` §9.4](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-17#section-9.4) 評估了各種瀏覽器儲存機制：
+若採用「純瀏覽器用戶端」或「Token-Mediating Backend」，前端勢必需要在瀏覽器中保存權杖。[RFC 10017 §8](https://www.rfc-editor.org/rfc/rfc10017#section-8) 與 [`draft-ietf-oauth-v2-1-18` §9.4](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-18#section-9.4) 評估了各種瀏覽器儲存機制：
 
-| 儲存方式                                                                                                                     | 特性與隔離程度                                                                                                                                    | RFC 10017 規範與安全評估                                                                                                                                                                                                                                                |
-| ---------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **JavaScript Cookie API**（`document.cookie`，[§8.1](https://www.rfc-editor.org/rfc/rfc10017#section-8.1)）                  | XSS 可直接讀寫；且瀏覽器載入頁面資源時會自動把 Cookie 傳給同網域伺服器                                                                            | **不建議使用（NOT RECOMMENDED）**（注意：這與 BFF 由伺服器端設定的 `HttpOnly` Cookie 不同）                                                                                                                                                                             |
-| **持久化儲存**（`localStorage`、`sessionStorage`、`IndexedDB`，[§8.5](https://www.rfc-editor.org/rfc/rfc10017#section-8.5)） | `localStorage` 跨分頁共用且為同步 API；`sessionStorage` 限單一分頁；`IndexedDB` 可存 `CryptoKeyPair`                                              | **無法防範 XSS 竊取**：只要惡意程式碼在同一個 Origin 執行，就能直接讀取並外洩所有權杖                                                                                                                                                                                   |
-| **JavaScript 記憶體**（In-Memory，[§8.4](https://www.rfc-editor.org/rfc/rfc10017#section-8.4)）                              | 僅存在當前頁面執行環境，重新整理即消失；可用閉包（Closure）封裝變數                                                                               | 比 `localStorage` 減少落盤暴露面，但**仍可能透過原型污染（Prototype Poisoning）或重新發起授權流程被突破**                                                                                                                                                               |
-| **Web Worker / Service Worker**（[§8.2–§8.3](https://www.rfc-editor.org/rfc/rfc10017#section-8.2)）                          | 擁有獨立於主視窗的記憶體空間；可把更新權杖藏在 Worker 內，或搭配 DPoP 私鑰（[§6.3.4.2](https://www.rfc-editor.org/rfc/rfc10017#section-6.3.4.2)） | 用 Service Worker 隔離權杖時，**絕對不能（MUST NOT）**將權杖存進與主視窗共用的持久化儲存（如 `IndexedDB`，[§8.2](https://www.rfc-editor.org/rfc/rfc10017#section-8.2)）。雖能隔離更新權杖，但**無法阻止惡意腳本向 Worker 索取存取權杖，或自己在隱藏 `iframe` 跑新流程** |
+| 儲存方式                                                                                                                     | 特性與隔離程度                                                                                                                                    | RFC 10017 規範與安全評估                                                                                                                                                                                                                                                             |
+| ---------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **JavaScript Cookie API**（`document.cookie`，[§8.1](https://www.rfc-editor.org/rfc/rfc10017#section-8.1)）                  | XSS 可直接讀寫；且瀏覽器載入頁面資源時會自動把 Cookie 傳給同網域伺服器                                                                            | **不建議使用（NOT RECOMMENDED）**（注意：這與 BFF 由伺服器端設定的 `HttpOnly` Cookie 不同）                                                                                                                                                                                          |
+| **持久化儲存**（`localStorage`、`sessionStorage`、`IndexedDB`，[§8.5](https://www.rfc-editor.org/rfc/rfc10017#section-8.5)） | `localStorage` 跨分頁共用且為同步 API；`sessionStorage` 限單一分頁；`IndexedDB` 可存 `CryptoKeyPair`                                              | **無法防範 XSS 竊取**：只要惡意程式碼在同一個 Origin 執行，就能直接讀取並外洩所有權杖                                                                                                                                                                                                |
+| **JavaScript 記憶體**（In-Memory，[§8.4](https://www.rfc-editor.org/rfc/rfc10017#section-8.4)）                              | 僅存在當前頁面執行環境，重新整理即消失；可用閉包（Closure）封裝變數                                                                               | 比 `localStorage` 減少落盤暴露面，但**仍可能透過原型污染（Prototype Poisoning）或重新發起授權流程被突破**                                                                                                                                                                            |
+| **Web Worker / Service Worker**（[§8.2–§8.3](https://www.rfc-editor.org/rfc/rfc10017#section-8.2)）                          | 擁有獨立於主視窗的記憶體空間；可把更新權杖藏在 Worker 內，或搭配 DPoP 私鑰（[§6.3.4.2](https://www.rfc-editor.org/rfc/rfc10017#section-6.3.4.2)） | 用 Service Worker 隔離權杖時，<strong>絕對不能（MUST NOT）</strong>將權杖存進與主視窗共用的持久化儲存（如 `IndexedDB`，[§8.2](https://www.rfc-editor.org/rfc/rfc10017#section-8.2)）。雖能隔離更新權杖，但**無法阻止惡意腳本向 Worker 索取存取權杖，或自己在隱藏 `iframe` 跑新流程** |
 
 <Aside type="caution" title="記憶體儲存不是萬靈丹">
   社群常見「把權杖存在記憶體（而非 `localStorage`）就安全了」的說法，但 [RFC
@@ -123,6 +126,6 @@ sidebar:
 ## 參考資料
 
 - [RFC 10017: OAuth 2.0 for Browser-Based Applications](https://www.rfc-editor.org/rfc/rfc10017)
-- [The OAuth 2.1 Authorization Framework (`draft-ietf-oauth-v2-1-17`) §9 - Browser-Based Applications](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-17#section-9)
+- [The OAuth 2.1 Authorization Framework (`draft-ietf-oauth-v2-1-18`) §9 - Browser-Based Applications](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-18#section-9)
 - [RFC 9700: Best Current Practice for OAuth 2.0 Security §2.6 & §4.17](https://www.rfc-editor.org/rfc/rfc9700#section-2.6)
 - [OAuth.net: Browser-Based Apps](https://oauth.net/2/browser-based-apps/)

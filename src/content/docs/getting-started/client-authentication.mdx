@@ -5,11 +5,11 @@ sidebar:
   order: 3
 ---
 
-> 本文依據 RFC 6749 §2.3、RFC 7523、RFC 8705 與 `draft-ietf-oauth-v2-1-17` §2.4，內容查證於 2026 年 11 月。
+> 本文依據 RFC 6749 §2.3、RFC 7523、RFC 8705、RFC 10070 與 `draft-ietf-oauth-v2-1-18` §2.4，內容查證於 2026 年 12 月。
 
 當[機密用戶端（Confidential Client）](/getting-started/client-types/)向授權伺服器（Authorization Server）的權杖端點（Token Endpoint）或其他後端端點發起請求時，必須向授權伺服器證明自己的身分，這個過程稱為**用戶端認證（Client Authentication）**（[RFC 6749 §2.3](https://www.rfc-editor.org/rfc/rfc6749#section-2.3)）。
 
-授權伺服器只有在確保憑證的核發與保存過程具備機密性時，才能依賴用戶端認證。此外，為了避免判斷上的衝突，用戶端在單一請求中**絕對不能（MUST NOT）**同時使用超過一種認證方式。
+授權伺服器只有在確保憑證的核發與保存過程具備機密性時，才能依賴用戶端認證。此外，為了避免判斷上的衝突，用戶端在單一請求中<strong>絕對不能（MUST NOT）</strong>同時使用超過一種認證方式。
 
 <Aside type="caution" title="PKCE 不是用戶端認證">
   PKCE（Proof Key for Code Exchange，[RFC
@@ -32,7 +32,7 @@ IANA 的 [OAuth Token Endpoint Authentication Methods](https://www.iana.org/assi
 
 ## 用戶端密鑰（Client Secret）
 
-[RFC 6749 §2.3.1](https://www.rfc-editor.org/rfc/rfc6749#section-2.3.1) 定義了以對稱密鑰（在 RFC 6749 中稱為 Client Password，在 [OAuth 2.1](/getting-started/oauth-2-1/) 中稱為 Client Secret）進行認證的兩種傳遞方式。無論使用哪一種，都**必須（MUST）**透過 TLS（HTTPS）傳輸，且絕對不能將 `client_secret` 放在 URL query string 中。
+[RFC 6749 §2.3.1](https://www.rfc-editor.org/rfc/rfc6749#section-2.3.1) 定義了以對稱密鑰（在 RFC 6749 中稱為 Client Password，在 [OAuth 2.1](/getting-started/oauth-2-1/) 中稱為 Client Secret）進行認證的兩種傳遞方式。無論使用哪一種，都<strong>必須（MUST）</strong>透過 TLS（HTTPS）傳輸，且絕對不能將 `client_secret` 放在 URL query string 中。
 
 ### 請求本體傳遞（`client_secret_post`）
 
@@ -68,7 +68,7 @@ grant_type=authorization_code
 <Aside type="note" title="OAuth 2.0 與 OAuth 2.1 對 Basic 與 Post 的要求差異">
 在原本的 [RFC 6749 §2.3.1](https://www.rfc-editor.org/rfc/rfc6749#section-2.3.1) 中，授權伺服器必須支援 `client_secret_basic`，且不建議使用 `client_secret_post`。然而實務上，`client_secret_basic` 要求在 Base64 之前先做一次 URL 編碼，許多實作漏掉或做錯這一步，導致嚴重的互通性問題。
 
-因此，[OAuth 2.1（`draft-ietf-oauth-v2-1-17` §2.4.1）](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-17#section-2.4.1) 反轉了這項要求：支援用戶端密鑰的授權伺服器**必須（MUST）**支援在請求本體傳遞憑證（`client_secret_post`），並**可以（MAY）**支援 `client_secret_basic`。
+因此，[OAuth 2.1（`draft-ietf-oauth-v2-1-18` §2.4.1）](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-18#section-2.4.1) 反轉了這項要求：支援用戶端密鑰的授權伺服器<strong>必須（MUST）</strong>支援在請求本體傳遞憑證（`client_secret_post`），並<strong>可以（MAY）</strong>支援 `client_secret_basic`。
 
 </Aside>
 
@@ -76,13 +76,15 @@ grant_type=authorization_code
 
 使用對稱的 `client_secret` 意味著用戶端與授權伺服器都必須儲存同一把共享密鑰；一旦任一方外洩，或開發者不小心將密鑰提交到版本控制系統，攻擊者就能冒充該用戶端。
 
-因此，[`draft-ietf-oauth-v2-1-17` §2.4](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-17#section-2.4) **建議（RECOMMENDED）**優先採用基於公開金鑰密碼學的非對稱認證方式。如此一來，授權伺服器只需要保存用戶端的公開金鑰（或透過 JWKS URI 動態抓取），不需要保管敏感的對稱密鑰，也更容易實作金鑰輪替（Key Rotation）。
+因此，[`draft-ietf-oauth-v2-1-18` §2.4](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-18#section-2.4) <strong>建議（RECOMMENDED）</strong>優先採用基於公開金鑰密碼學的非對稱認證方式。如此一來，授權伺服器只需要保存用戶端的公開金鑰（或透過 JWKS URI 動態抓取），不需要保管敏感的對稱密鑰，也更容易實作金鑰輪替（Key Rotation）。
 
 主流的非對稱用戶端認證方式有兩種：
 
 ### Private Key JWT（`private_key_jwt`）
 
-定義於 [RFC 7521](https://www.rfc-editor.org/rfc/rfc7521)、[RFC 7523](https://www.rfc-editor.org/rfc/rfc7523)（及其更新草案 `draft-ietf-oauth-rfc7523bis-11`）與 OpenID Connect Core。用戶端在發起請求時，用自己保管的私鑰簽署一張包含 `iss`（用戶端 ID）、`sub`（用戶端 ID）、`aud`（授權伺服器的 Issuer URL）與短效 `exp` 的 JWT，並透過 `client_assertion` 與 `client_assertion_type=urn:ietf:params:oauth:client-assertion-type:jwt-bearer` 參數送給授權伺服器驗證（詳見之後的「Private Key JWT」專文）。
+定義於 [RFC 7521](https://www.rfc-editor.org/rfc/rfc7521)、[RFC 7523](https://www.rfc-editor.org/rfc/rfc7523)（由 [RFC 10070](https://www.rfc-editor.org/rfc/rfc10070) 更新）與 OpenID Connect Core。用戶端在發起請求時，用自己保管的私鑰簽署一張包含 `iss`（用戶端 ID）、`sub`（用戶端 ID）、`aud`（授權伺服器的 Issuer URL）與短效 `exp` 的 JWT，並透過 `client_assertion` 與 `client_assertion_type=urn:ietf:params:oauth:client-assertion-type:jwt-bearer` 參數送給授權伺服器驗證（詳見之後的「Private Key JWT」專文）。
+
+RFC 10070 收緊了 `aud` 的規則：<strong>必須（MUST）</strong>以授權伺服器的簽發者識別碼（Issuer Identifier）作為唯一值，授權伺服器<strong>必須（MUST）</strong>拒絕不符合的 JWT；權杖端點 URL 不能再拿來當受眾。這類 JWT 也<strong>應該（SHOULD）</strong>在標頭用 `"typ": "client-authentication+jwt"` 標明類型。
 
 ```http
 POST /token HTTP/1.1
@@ -108,7 +110,8 @@ mTLS 的額外優勢是可以同時將核發的存取權杖綁定在該用戶端
 ## 參考資料
 
 - [RFC 6749: The OAuth 2.0 Authorization Framework §2.3 - Client Authentication](https://www.rfc-editor.org/rfc/rfc6749#section-2.3)
-- [The OAuth 2.1 Authorization Framework (`draft-ietf-oauth-v2-1-17`) §2.4 - Client Authentication](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-17#section-2.4)
+- [The OAuth 2.1 Authorization Framework (`draft-ietf-oauth-v2-1-18`) §2.4 - Client Authentication](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-18#section-2.4)
 - [RFC 7523: JSON Web Token (JWT) Profile for OAuth 2.0 Client Authentication and Authorization Grants](https://www.rfc-editor.org/rfc/rfc7523)
+- [RFC 10070: Updates to OAuth 2.0 JWT Client Authentication and Assertion-Based Authorization Grants](https://www.rfc-editor.org/rfc/rfc10070)
 - [RFC 8705: OAuth 2.0 Mutual-TLS Client Authentication and Certificate-Bound Access Tokens](https://www.rfc-editor.org/rfc/rfc8705)
 - [OAuth.net: Client Authentication](https://oauth.net/2/client-authentication/)

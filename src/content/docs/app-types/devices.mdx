@@ -75,9 +75,9 @@ RFC 8628 §1 也提到：裝置用戶端通常自己選定要支援哪個授權�
 - **顯示 `verification_uri` 與 `user_code`；不顯示 `device_code`**。`device_code` 不是給使用者看的，顯示它只會讓使用者混淆（RFC 8628 §3.3）。
 - **網址要短、好記**：`The URI should be short and easy to remember as end users will be asked to manually type it into their user agent.`（§3.2）。這是授權伺服器的設計責任，裝置上的畫面只是把它顯示出來。
 - **有 `verification_uri_complete` 時可以提供 QR code**，讓使用者掃描就能開啟網址（§3.3.1），但要注意：
-  - 規範**建議（RECOMMENDED）**仍然顯示文字網址，給不方便掃碼的使用者。
-  - 裝置**必須（MUST）**仍然顯示 `user_code`：`Clients MUST still display the "user_code", as the authorization server will require the user to confirm it to disambiguate devices or as remote phishing mitigation`。
-- **不要自動啟動**：裝置**應該（SHOULD）**只在使用者主動觸發時才發起裝置授權請求，不要在 App 啟動時，或上一次授權過期、失敗時自動重來（§3.1）。UX 上的做法是：使用者按下「登入」才顯示代碼，過期後提供「重新取得代碼」按鈕。
+  - 規範<strong>建議（RECOMMENDED）</strong>仍然顯示文字網址，給不方便掃碼的使用者。
+  - 裝置<strong>必須（MUST）</strong>仍然顯示 `user_code`：`Clients MUST still display the "user_code", as the authorization server will require the user to confirm it to disambiguate devices or as remote phishing mitigation`。
+- **不要自動啟動**：裝置<strong>應該（SHOULD）</strong>只在使用者主動觸發時才發起裝置授權請求，不要在 App 啟動時，或上一次授權過期、失敗時自動重來（§3.1）。UX 上的做法是：使用者按下「登入」才顯示代碼，過期後提供「重新取得代碼」按鈕。
 - **顯示剩餘時間與等待狀態**（編輯性建議）：`expires_in` 是 `device_code` 與 `user_code` 的有效秒數；畫面上可以顯示倒數，讓使用者知道什麼時候要重來。輪詢期間顯示「等待您在手機上完成授權」之類的狀態，成功後自動進入下一頁。
 - **處理失敗**：使用者拒絕（`access_denied`）時，顯示明確訊息並停止輪詢；代碼過期（`expired_token`）時，`The client MAY commence a new device authorization request but SHOULD wait for user interaction before restarting to avoid unnecessary polling.`（§3.5）。各錯誤碼的處理見[裝置授權流程](/grant-types/device-code/)。
 
@@ -94,7 +94,7 @@ RFC 8628 §6.1（非規範性章節）給了設計 `user_code` 時的建議，�
 
 ### 不一定要用畫面
 
-RFC 8628 §5.7 與 §6.2 指出，代碼不一定要用視覺方式傳達：可以用語音（text-to-speech）、藍牙低功耗（BLE）傳給授權伺服器的伴隨 App 等。若採用，規範**建議（RECOMMENDED）**選擇「只有鄰近的人才能接收到」的管道，例如看得到或聽得到裝置的使用者。
+RFC 8628 §5.7 與 §6.2 指出，代碼不一定要用視覺方式傳達：可以用語音（text-to-speech）、藍牙低功耗（BLE）傳給授權伺服器的伴隨 App 等。若採用，規範<strong>建議（RECOMMENDED）</strong>選擇「只有鄰近的人才能接收到」的管道，例如看得到或聽得到裝置的使用者。
 
 這些替代方式的使用者互動不在 RFC 8628 的範圍內，授權伺服器與裝置之間要自行約定。
 
@@ -102,8 +102,8 @@ RFC 8628 §5.7 與 §6.2 指出，代碼不一定要用視覺方式傳達：可�
 
 使用者在手機上開啟網址後，授權伺服器應該告知使用者「你正在做什麼」，並讓使用者同意或拒絕（RFC 8628 §3.3；此處原文是小寫的 should，不是規範關鍵字）。針對釣魚風險，[RFC 8628 §5.4](https://www.rfc-editor.org/rfc/rfc8628#section-5.4) 進一步要求：
 
-- 在使用者互動階段，**建議（RECOMMENDED）**告知使用者他們正在授權一台裝置，並請使用者確認該裝置在自己手上。
-- 授權伺服器**應該（SHOULD）**顯示該裝置的資訊，讓使用者能察覺軟體用戶端是否在冒充硬體裝置。
+- 在使用者互動階段，<strong>建議（RECOMMENDED）</strong>告知使用者他們正在授權一台裝置，並請使用者確認該裝置在自己手上。
+- 授權伺服器<strong>應該（SHOULD）</strong>顯示該裝置的資訊，讓使用者能察覺軟體用戶端是否在冒充硬體裝置。
 - 使用 `verification_uri_complete` 時，使用者不必再手動輸入代碼，所以更要確認裝置在使用者手上；規範的建議做法是顯示代碼，請使用者核對與裝置畫面上的一致。
 
 ## 安全風險與分工

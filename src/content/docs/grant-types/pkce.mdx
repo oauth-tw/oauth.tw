@@ -5,11 +5,11 @@ sidebar:
   order: 2
 ---
 
-> 本文依據 RFC 7636、RFC 9700 §2.1.1 與 `draft-ietf-oauth-v2-1-17` §4.1、§7.5，內容查證於 2026 年 11 月。
+> 本文依據 RFC 7636、RFC 9700 §2.1.1 與 `draft-ietf-oauth-v2-1-18` §4.1、§7.5，內容查證於 2026 年 12 月。
 
 **PKCE**（**Proof Key for Code Exchange**，發音同 "pixy"，定義於 [RFC 7636](https://www.rfc-editor.org/rfc/rfc7636)）是[授權碼流程（Authorization Code Grant）](/grant-types/authorization-code/)的安全擴充機制，並在 [OAuth 2.1](/getting-started/oauth-2-1/) 中直接整併為授權碼流程的核心步驟。
 
-PKCE 透過在每次授權請求動態產生一組單次使用的密碼學隨機密鑰（`code_verifier`）與雜湊挑戰（`code_challenge`），確保**「拿著授權碼到權杖端點換取權杖的用戶端」與「當初發起授權請求的用戶端」是同一個實例**，藉此防範授權碼攔截、授權碼注入與跨站請求偽造（CSRF）攻擊。
+PKCE 透過在每次授權請求動態產生一組單次使用的密碼學隨機密鑰（`code_verifier`）與雜湊挑戰（`code_challenge`），確保<strong>「拿著授權碼到權杖端點換取權杖的用戶端」與「當初發起授權請求的用戶端」是同一個實例</strong>，藉此防範授權碼攔截、授權碼注入與跨站請求偽造（CSRF）攻擊。
 
 <Aside type="caution" title="PKCE 不是用戶端認證">
   PKCE
@@ -63,9 +63,9 @@ PKCE 透過在每次授權請求動態產生一組單次使用的密碼學隨機
 
 1. **產生驗證碼與挑戰值**：用戶端在發起每次授權請求前，先產生一個高熵隨機字串 `code_verifier`，並透過 SHA-256 雜湊與 Base64URL 編碼計算出 `code_challenge`。用戶端將 `code_verifier` 保存在當前瀏覽器或應用程式的本地工作階段中。
 2. **發送授權請求**：用戶端在導向授權端點時，附上 `code_challenge` 與 `code_challenge_method=S256`（不傳送 `code_verifier`）。
-3. **綁定並核發授權碼**：授權伺服器必須（MUST）將收到的 `code_challenge` 與 `code_challenge_method` 關聯（綁定）至即將核發的授權碼（[RFC 7636 §4.4](https://www.rfc-editor.org/rfc/rfc7636#section-4.4)、[`draft-ietf-oauth-v2-1-17` §4.1.2](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-17#section-4.1.2)）。
+3. **綁定並核發授權碼**：授權伺服器必須（MUST）將收到的 `code_challenge` 與 `code_challenge_method` 關聯（綁定）至即將核發的授權碼（[RFC 7636 §4.4](https://www.rfc-editor.org/rfc/rfc7636#section-4.4)、[`draft-ietf-oauth-v2-1-18` §4.1.2](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-18#section-4.1.2)）。
 4. **發送權杖請求**：用戶端收到授權碼後，向權杖端點發起 `POST` 請求，同時傳送 `code` 與當初保存在本地的原始 `code_verifier`（[RFC 7636 §4.5](https://www.rfc-editor.org/rfc/rfc7636#section-4.5)）。
-5. **驗證挑戰值**：授權伺服器將收到的 `code_verifier` 依照當初記錄的 `code_challenge_method` 重新計算，並比對結果是否與該授權碼綁定的 `code_challenge` 完全相符（[RFC 7636 §4.6](https://www.rfc-editor.org/rfc/rfc7636#section-4.6)）。若相符才核發權杖；若不符則**必須（MUST）**回傳 `invalid_grant` 錯誤。
+5. **驗證挑戰值**：授權伺服器將收到的 `code_verifier` 依照當初記錄的 `code_challenge_method` 重新計算，並比對結果是否與該授權碼綁定的 `code_challenge` 完全相符（[RFC 7636 §4.6](https://www.rfc-editor.org/rfc/rfc7636#section-4.6)）。若相符才核發權杖；若不符則<strong>必須（MUST）</strong>回傳 `invalid_grant` 錯誤。
 
 即使攻擊者在步驟（3）攔截了授權碼，由於 `code_challenge` 是單向 SHA-256 雜湊值，攻擊者無法反推出 `code_verifier`，因此無法在步驟（4）換取權杖。
 
@@ -75,7 +75,7 @@ PKCE 透過在每次授權請求動態產生一組單次使用的密碼學隨機
 
 - **字元集**：僅能使用 [RFC 3986 §2.3](https://www.rfc-editor.org/rfc/rfc3986#section-2.3) 定義的未保留字元（unreserved characters）：`[A-Z]`、`[a-z]`、`[0-9]`、`-`、`.`、`_`、`~`。
 - **長度限制**：最短 **43 個字元**，最長 **128 個字元**。
-- **熵值要求**：用戶端**應該（SHOULD）**使用具備至少 **256 bits 熵值**的密碼學安全虛擬亂數產生器（CSPRNG）來產生 `code_verifier`。[RFC 7636 §4.1](https://www.rfc-editor.org/rfc/rfc7636#section-4.1) **建議（RECOMMENDED）**產生一組 **32 octets（32 bytes）** 的隨機位元組序列，再進行無填充（no padding）的 Base64URL 編碼，即可剛好得到長度為 **43 個字元**的 URL 安全字串。
+- **熵值要求**：用戶端<strong>應該（SHOULD）</strong>使用具備至少 **256 bits 熵值**的密碼學安全虛擬亂數產生器（CSPRNG）來產生 `code_verifier`。[RFC 7636 §4.1](https://www.rfc-editor.org/rfc/rfc7636#section-4.1) <strong>建議（RECOMMENDED）</strong>產生一組 **32 octets（32 bytes）** 的隨機位元組序列，再進行無填充（no padding）的 Base64URL 編碼，即可剛好得到長度為 **43 個字元**的 URL 安全字串。
 
 ### 2. `S256` 轉換計算（RFC 7636 §4.2）
 
@@ -134,19 +134,19 @@ printf "code_verifier:  %s\ncode_challenge: %s\n" "$VERIFIER" "$CHALLENGE"
 
 然而，`plain` 方法會在前端授權請求的 URL 中直接暴露明文的 `code_verifier`，一旦授權請求經過的瀏覽器紀錄、系統日誌或網路環境遭窺探，PKCE 就失去保護作用：
 
-- **RFC 7636 §4.2 與 §7.2**：若用戶端有能力使用 `S256`，**必須（MUST）**使用 `S256`；新實作**不應該（SHOULD NOT）**使用 `plain`，且嘗試 `S256` 後**絕對不能（MUST NOT）**降級為 `plain`。
-- **RFC 9700 §2.1.1**：用戶端**應該（SHOULD）**使用不會在授權請求中暴露 verifier 的挑戰方法（目前僅有 `S256`）。
-- **OAuth 2.1（`draft-ietf-oauth-v2-1-17` §4.1.1、§7.5.2）**：用戶端**必須（MUST）**使用不暴露 `code_verifier` 的方法，`code_challenge_method` 改為 **REQUIRED**，且**明確禁止（explicitly forbidden）使用 `plain` 方法**。
+- **RFC 7636 §4.2 與 §7.2**：若用戶端有能力使用 `S256`，<strong>必須（MUST）</strong>使用 `S256`；新實作<strong>不應該（SHOULD NOT）</strong>使用 `plain`，且嘗試 `S256` 後<strong>絕對不能（MUST NOT）</strong>降級為 `plain`。
+- **RFC 9700 §2.1.1**：用戶端<strong>應該（SHOULD）</strong>使用不會在授權請求中暴露 verifier 的挑戰方法（目前僅有 `S256`）。
+- **OAuth 2.1（`draft-ietf-oauth-v2-1-18` §4.1.1、§7.5.2）**：用戶端<strong>必須（MUST）</strong>使用不暴露 `code_verifier` 的方法，`code_challenge_method` 改為 **REQUIRED**，且**明確禁止（explicitly forbidden）使用 `plain` 方法**。
 
 ## 授權伺服器的安全實作要求
 
-根據 [RFC 7636 §4.4.1](https://www.rfc-editor.org/rfc/rfc7636#section-4.4.1)、[RFC 9700 §2.1.1](https://www.rfc-editor.org/rfc/rfc9700#section-2.1.1)、[§4.8.2](https://www.rfc-editor.org/rfc/rfc9700#section-4.8.2) 與 [`draft-ietf-oauth-v2-1-17` §4.1.2.1](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-17#section-4.1.2.1)、[§4.1.3](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-17#section-4.1.3)，授權伺服器必須實作以下檢查：
+根據 [RFC 7636 §4.4.1](https://www.rfc-editor.org/rfc/rfc7636#section-4.4.1)、[RFC 9700 §2.1.1](https://www.rfc-editor.org/rfc/rfc9700#section-2.1.1)、[§4.8.2](https://www.rfc-editor.org/rfc/rfc9700#section-4.8.2) 與 [`draft-ietf-oauth-v2-1-18` §4.1.2.1](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-18#section-4.1.2.1)、[§4.1.3](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-18#section-4.1.3)，授權伺服器必須實作以下檢查：
 
-1. **強制支援與執行 PKCE**：授權伺服器**必須（MUST）**支援 PKCE。當公開用戶端（以及 OAuth 2.1 中的所有用戶端，除符合特定 OIDC `nonce` 例外的機密用戶端外）發起授權請求卻未帶 `code_challenge`，或不支援所請求的 `code_challenge_method` 時，授權端點**必須（MUST）**回傳 `invalid_request` 錯誤拒絕請求。
+1. **強制支援與執行 PKCE**：授權伺服器<strong>必須（MUST）</strong>支援 PKCE。當公開用戶端（以及 OAuth 2.1 中的所有用戶端，除符合特定 OIDC `nonce` 例外的機密用戶端外）發起授權請求卻未帶 `code_challenge`，或不支援所請求的 `code_challenge_method` 時，授權端點<strong>必須（MUST）</strong>回傳 `invalid_request` 錯誤拒絕請求。
 2. **防範 PKCE 降級攻擊（PKCE Downgrade Attack）**：
-   - 若授權請求中有包含有效的 `code_challenge`，權杖端點**必須（MUST）**強制要求並驗證 `code_verifier`。
-   - 反之，若當初的授權請求**沒有**包含 `code_challenge`，但權杖請求卻帶了 `code_verifier` 參數，授權伺服器**必須（MUST）**拒絕該權杖請求（OAuth 2.1 §3.2.4 將此情況歸類為 `invalid_request`）。否則攻擊者可以在受害者的授權請求中拿掉 `code_challenge`，取得一張沒有綁定挑戰值的授權碼再注入用戶端；用戶端照常送出 `code_verifier` 時，不檢查這種情況的授權伺服器會照樣核發權杖（[RFC 9700 §4.8](https://www.rfc-editor.org/rfc/rfc9700#section-4.8)）。
-3. **公布支援狀態**：授權伺服器**必須（MUST）**提供偵測其是否支援 PKCE 的方式，**建議（RECOMMENDED）**在授權伺服器中繼資料（Authorization Server Metadata，RFC 8414）中發布 `code_challenge_methods_supported` 欄位（例如 `["S256"]`）。
+   - 若授權請求中有包含有效的 `code_challenge`，權杖端點<strong>必須（MUST）</strong>強制要求並驗證 `code_verifier`。
+   - 反之，若當初的授權請求**沒有**包含 `code_challenge`，但權杖請求卻帶了 `code_verifier` 參數，授權伺服器<strong>必須（MUST）</strong>拒絕該權杖請求（OAuth 2.1 §3.2.4 將此情況歸類為 `invalid_request`）。否則攻擊者可以在受害者的授權請求中拿掉 `code_challenge`，取得一張沒有綁定挑戰值的授權碼再注入用戶端；用戶端照常送出 `code_verifier` 時，不檢查這種情況的授權伺服器會照樣核發權杖（[RFC 9700 §4.8](https://www.rfc-editor.org/rfc/rfc9700#section-4.8)）。
+3. **公布支援狀態**：授權伺服器<strong>必須（MUST）</strong>提供偵測其是否支援 PKCE 的方式，<strong>建議（RECOMMENDED）</strong>在授權伺服器中繼資料（Authorization Server Metadata，RFC 8414）中發布 `code_challenge_methods_supported` 欄位（例如 `["S256"]`）。
 
 <Aside type="note" title="PKCE 的安全邊界">
   [RFC 9700 §4.5.4](https://www.rfc-editor.org/rfc/rfc9700#section-4.5.4)
@@ -160,5 +160,5 @@ printf "code_verifier:  %s\ncode_challenge: %s\n" "$VERIFIER" "$CHALLENGE"
 
 - [RFC 7636: Proof Key for Code Exchange by OAuth Public Clients](https://www.rfc-editor.org/rfc/rfc7636)
 - [RFC 9700: Best Current Practice for OAuth 2.0 Security §2.1.1 & §4.8.2](https://www.rfc-editor.org/rfc/rfc9700#section-2.1.1)
-- [The OAuth 2.1 Authorization Framework (`draft-ietf-oauth-v2-1-17`) §7.5 - PKCE](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-17#section-7.5)
+- [The OAuth 2.1 Authorization Framework (`draft-ietf-oauth-v2-1-18`) §7.5 - PKCE](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-18#section-7.5)
 - [OAuth.net: PKCE](https://oauth.net/2/pkce/)

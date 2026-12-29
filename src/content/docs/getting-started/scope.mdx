@@ -5,7 +5,7 @@ sidebar:
   order: 4
 ---
 
-> 本文依據 RFC 6749 §3.3 與 `draft-ietf-oauth-v2-1-17` §1.4.1，內容查證於 2026 年 11 月。
+> 本文依據 RFC 6749 §3.3 與 `draft-ietf-oauth-v2-1-18` §1.4.1，內容查證於 2026 年 12 月。
 
 在 OAuth 中，**`scope`**（常說明為「授權範圍」）是用來限制存取權杖（Access Token）權限範圍的機制（[RFC 6749 §3.3](https://www.rfc-editor.org/rfc/rfc6749#section-3.3)）。
 
@@ -13,7 +13,7 @@ sidebar:
 
 ## `scope` 參數語法與規範
 
-根據 [RFC 6749 §3.3](https://www.rfc-editor.org/rfc/rfc6749#section-3.3) 與 [`draft-ietf-oauth-v2-1-17` §1.4.1](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-17#section-1.4.1)，`scope` 參數在授權端點（Authorization Endpoint）與權杖端點（Token Endpoint）遵循以下規範：
+根據 [RFC 6749 §3.3](https://www.rfc-editor.org/rfc/rfc6749#section-3.3) 與 [`draft-ietf-oauth-v2-1-18` §1.4.1](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-18#section-1.4.1)，`scope` 參數在授權端點（Authorization Endpoint）與權杖端點（Token Endpoint）遵循以下規範：
 
 ### 語法格式
 
@@ -40,8 +40,8 @@ Host: as.example.com
 
 ### 請求與核發的處理規則
 
-1. **授權伺服器可調整核發範圍**：授權伺服器**可以（MAY）**根據自身安全政策或資源擁有者在同意畫面上的選擇，完全或部分忽略用戶端請求的 `scope`。
-2. **實際範圍不同時必須明確回報**：如果最終核發的存取權杖 `scope` 與用戶端當初請求的不同，授權伺服器在權杖端點的回應中**必須（MUST）**包含 `scope` 參數，告知用戶端實際獲得的權限範圍：
+1. **授權伺服器可調整核發範圍**：授權伺服器<strong>可以（MAY）</strong>根據自身安全政策或資源擁有者在同意畫面上的選擇，完全或部分忽略用戶端請求的 `scope`。
+2. **實際範圍不同時必須明確回報**：如果最終核發的存取權杖 `scope` 與用戶端當初請求的不同，授權伺服器在權杖端點的回應中<strong>必須（MUST）</strong>包含 `scope` 參數，告知用戶端實際獲得的權限範圍：
 
 ```http
 HTTP/1.1 200 OK
@@ -56,7 +56,7 @@ Cache-Control: no-store
 }
 ```
 
-3. **省略 `scope` 時的行為**：如果用戶端在請求中省略了 `scope` 參數，授權伺服器**必須（MUST）**使用預先定義的預設值處理請求，或是回傳 `invalid_scope` 錯誤拒絕該請求。授權伺服器**應該（SHOULD）**在開發者文件中明確說明其 `scope` 規定與預設值。
+3. **省略 `scope` 時的行為**：如果用戶端在請求中省略了 `scope` 參數，授權伺服器<strong>必須（MUST）</strong>使用預先定義的預設值處理請求，或是回傳 `invalid_scope` 錯誤拒絕該請求。授權伺服器<strong>應該（SHOULD）</strong>在開發者文件中明確說明其 `scope` 規定與預設值。
 
 ## OAuth 沒有預先定義特定 Scope 值
 
@@ -82,14 +82,16 @@ OAuth 2.0 與 2.1 核心規格**沒有**定義任何特定的 `scope` 字串值�
 
 當用戶端請求特定 `scope` 時，授權伺服器通常會向終端使用者顯示**同意畫面（Consent Screen）**，將技術性的 `scope` 字串轉譯為人類易讀的權限說明（例如將 `contacts.read` 顯示為「檢視您的聯絡人清單」）。
 
-根據 [`draft-ietf-oauth-v2-1-17` §7.9](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-17#section-7.9) 與 [RFC 9700](https://www.rfc-editor.org/rfc/rfc9700)，設計同意畫面時應注意防範**同意社交工程釣魚（Consent Phishing）**：
+根據 [`draft-ietf-oauth-v2-1-18` §7.9](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-18#section-7.9) 與 [RFC 9700](https://www.rfc-editor.org/rfc/rfc9700)，設計同意畫面時應注意防範**同意社交工程釣魚（Consent Phishing）**：
 
 - 清楚標示正在請求授權的應用程式名稱、圖示與來源，特別是未經人工審核或屬於[公開用戶端](/getting-started/client-types/)的應用程式。
 - 明確列出本次請求將授予哪些具體權限，避免使用含糊不清的文字。
 - 對於高風險或敏感的 `scope`（例如讀取信件、變更帳號設定、存取金融資料），授權伺服器可以採取更嚴格的審核策略，或限制僅允許已通過身分驗證與審核的機密用戶端申請。
 
+[裝置授權流程](/grant-types/device-code/)這類跨裝置流程特別容易遭到同意釣魚，威脅與緩解方式見 [RFC 10027](https://www.rfc-editor.org/rfc/rfc10027)。
+
 ## 參考資料
 
 - [RFC 6749: The OAuth 2.0 Authorization Framework §3.3 - Access Token Scope](https://www.rfc-editor.org/rfc/rfc6749#section-3.3)
-- [The OAuth 2.1 Authorization Framework (`draft-ietf-oauth-v2-1-17`) §1.4.1 - Access Token Scope](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-17#section-1.4.1)
+- [The OAuth 2.1 Authorization Framework (`draft-ietf-oauth-v2-1-18`) §1.4.1 - Access Token Scope](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-18#section-1.4.1)
 - [OAuth.net: OAuth 2.0 Scopes](https://oauth.net/2/scope/)
