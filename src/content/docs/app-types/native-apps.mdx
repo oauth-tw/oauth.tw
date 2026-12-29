@@ -122,9 +122,9 @@ App 向作業系統註冊自訂的 URI Scheme（[RFC 8252 §7.1](https://www.rfc
 ### 防範跨 App 請求偽造與混淆攻擊（Mix-Up）
 
 - **跨 App 請求偽造（Cross-App Request Forgery，[RFC 8252 §8.9](https://www.rfc-editor.org/rfc/rfc8252#section-8.9)）**：為了防止惡意 App 偽造授權回應注入受害 App，原生 App <strong>建議（RECOMMENDED）</strong>在授權請求的 `state` 參數中帶上高熵隨機數，並拒絕任何 `state` 與待處理請求不符的回應。
-- **混淆攻擊防禦（Mix-Up Attack）**：同一個 App 使用多個授權伺服器時，惡意或遭入侵的授權伺服器可能藉此攻擊另一個授權伺服器。此時要同時注意兩層要求：
-  - **原生 App 的要求**：<strong>必須（REQUIRED）</strong>為每個授權伺服器使用不同的 `redirect_uri`（例如改變路徑），並拒絕接收位置不符的授權回應。App <strong>必須（MUST）</strong>把授權請求用的 `redirect_uri` 與 `state` 等工作階段資料一起存放，收到回應時確認兩者完全一致（[RFC 8252 §8.10](https://www.rfc-editor.org/rfc/rfc8252#section-8.10)）。
-  - **現行的通用指南**：用戶端<strong>應該（SHOULD）</strong>以授權回應中的 `iss` 參數（[RFC 9207](https://www.rfc-editor.org/rfc/rfc9207)），或回應裡其他的簽發者值（例如 ID Token 的 `iss`）確認回應來自哪個授權伺服器（[RFC 9700 §2.1](https://www.rfc-editor.org/rfc/rfc9700#section-2.1)）。OAuth 2.1 草案認為只靠不同 `redirect_uri` 的防護較弱，<strong>應該（SHOULD）</strong>只在沒有其他選項時單獨使用（[`draft-ietf-oauth-v2-1-18` §7.15](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-18#section-7.15)）。
+- **混淆攻擊防禦（Mix-Up Attack）**：惡意或遭入侵的授權伺服器，可能藉此攻擊同一個 App 使用的另一個授權伺服器。App 與兩個以上的授權伺服器互動時，<strong>必須（MUST）</strong>防禦這類攻擊：記錄每次授權請求送往哪個簽發者（Issuer），確認授權回應來自同一個簽發者，後續的權杖請求也只送給它（[RFC 9700 §4.4.2](https://www.rfc-editor.org/rfc/rfc9700#section-4.4.2)、[`draft-ietf-oauth-v2-1-18` §7.15](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-18#section-7.15)）。
+  - **原生 App 的要求**：<strong>必須（REQUIRED）</strong>為每個授權伺服器使用不同的 `redirect_uri`（例如改變路徑）。App <strong>必須（MUST）</strong>把授權請求用的 `redirect_uri` 與 `state` 等工作階段資料一起存放，收到回應時確認收到回應的 URI 與它完全一致，不一致就拒絕（[RFC 8252 §8.10](https://www.rfc-editor.org/rfc/rfc8252#section-8.10)）。不過依現行指南，只做到這一層並不足夠。
+  - **現行的通用指南**：用戶端<strong>應該（SHOULD）</strong>使用授權回應中的 `iss` 參數（[RFC 9207](https://www.rfc-editor.org/rfc/rfc9207)），或回應裡其他的簽發者值（例如 ID Token 的 `iss`）辨識簽發者（[RFC 9700 §2.1](https://www.rfc-editor.org/rfc/rfc9700#section-2.1)）。收到的值<strong>必須（MUST）</strong>與發出請求時記錄的簽發者做字串比對，不符就拒絕回應並中止流程（[RFC 9207 §2.4](https://www.rfc-editor.org/rfc/rfc9207#section-2.4)）。只靠不同的 `redirect_uri` 仍可能被繞過，因此<strong>應該（SHOULD）</strong>只在沒有其他選項時單獨使用（[RFC 9700 §4.4.2.2](https://www.rfc-editor.org/rfc/rfc9700#section-4.4.2.2)）。
 
 ## 權杖保存
 
