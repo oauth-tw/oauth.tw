@@ -1,0 +1,177 @@
+---
+title: OAuth 安全最佳實務（RFC 9700）
+description: RFC 9700（BCP 240）對用戶端、授權伺服器與資源伺服器的核心安全要求（MUST / SHOULD）、主要攻擊與對策總覽，以及已不建議使用的流程
+sidebar:
+  order: 1
+---
+
+> 本文依據 RFC 9700（BCP 240）與 `draft-ietf-oauth-security-topics-update-03`，內容查證於 2026 年 12 月。
+
+**[RFC 9700](https://www.rfc-editor.org/rfc/rfc9700)**（_Best Current Practice for OAuth 2.0 Security_，BCP 240，2025 年 1 月發布）是 OAuth 2.0 目前的權威安全最佳實務。它更新並延伸了 [RFC 6749](https://www.rfc-editor.org/rfc/rfc6749)、[RFC 6750](https://www.rfc-editor.org/rfc/rfc6750) 與原始威脅模型 [RFC 6819](https://www.rfc-editor.org/rfc/rfc6819) 的安全建議，同時補足新興威脅並淘汰不安全的運作模式。
+
+值得注意的是，RFC 9700 並未取代 RFC 6749、RFC 6750 與 RFC 6819 的既有安全條文，而是與它們互補（[RFC 9700 §1](https://www.rfc-editor.org/rfc/rfc9700#section-1)）。正在制定的 [OAuth 2.1](/getting-started/oauth-2-1/) 草案已將 RFC 9700 的主要要求直接整併進核心規範。
+
+## 為什麼需要 RFC 9700？適用對象是誰？
+
+自 2012 年 OAuth 2.0 發布以來，真實世界的部署型態與瀏覽器行為都出現顯著變化。[RFC 9700 §1](https://www.rfc-editor.org/rfc/rfc9700#section-1) 指出四項主要背景：
+
+1. **已知弱點持續遭濫用**：雖然多數威脅早已記載於 RFC 6819，但實務上仍有大量實作因模糊的重新導向 URI 比對、未妥善驗證 `state` 等反模式遭到攻擊，需要更具體且易於正確實作的防禦要求。
+2. **高安全性場景普及**：OAuth 被廣泛用於開放銀行（Open Banking）、電子健康醫療（eHealth）、電子化政府與電子簽章，對權杖保護與身分驗證的要求遠高於早年設計。
+3. **動態多方部署取代靜態信任**：早期的 OAuth 假設用戶端在部署時就固定知道單一授權伺服器與資源伺服器的網址；如今透過動態用戶端註冊（[RFC 7591](https://www.rfc-editor.org/rfc/rfc7591)）與授權伺服器中繼資料（[RFC 8414](https://www.rfc-editor.org/rfc/rfc8414)），同一個用戶端可能動態對接多家提供者或多租戶服務，衍生出混淆攻擊（Mix-Up Attack）等新威脅。
+4. **瀏覽器技術演進**：現代瀏覽器在處理 HTTP 重新導向時會自動重新附加 URL Fragment（[RFC 9110 §17.11](https://www.rfc-editor.org/rfc/rfc9110#section-17.11)），徹底動搖了 Implicit 流程原本仰賴的安全假設。
+
+### 適用對象與更新後的攻擊者模型
+
+RFC 9700 適用於**所有參與 OAuth 2.0 實作與維運的角色**：用戶端（Client）、授權伺服器（Authorization Server）、資源伺服器（Resource Server），以及前端瀏覽器與反向代理基礎設施。
+
+為了回應上述動態部署環境，[RFC 9700 §3](https://www.rfc-editor.org/rfc/rfc9700#section-3) 明確定義了最小攻擊者模型，要求系統至少防禦五類攻擊者能力：
+
+- **A1（Web 攻擊者）**：能架設任意網站、註冊惡意 OAuth 用戶端、甚至營運自己的授權伺服器與資源伺服器，並誘使使用者點擊任意連結。
+- **A2（網路攻擊者）**：除 A1 能力外，還能監聽、竄改、偽造或阻斷未受密碼學保護（如 TLS）的網路流量。
+- **A3（可讀取授權回應者）**：雖無法竄改，但能窺見授權回應內容（例如透過開放重新導向器、惡意 App 搶註 URI Scheme、瀏覽器歷史紀錄或日誌）。
+- **A4（可讀取授權請求者）**：能窺見授權請求內容（這正是 PKCE 不應使用明文 `plain` 方法的理由）。
+- **A5（可取得存取權杖者）**：透過假冒或遭入侵的資源伺服器等方式取得已核發的存取權杖。
+
+## 對各角色的核心要求清單（MUST / SHOULD）
+
+以下依角色整理 [RFC 9700 §2](https://www.rfc-editor.org/rfc/rfc9700#section-2) 與 [§4](https://www.rfc-editor.org/rfc/rfc9700#section-4) 的核心規範要求，作為實作與稽核的對照清單。
+
+### 用戶端（Client）
+
+- **使用授權碼流程並防範授權碼注入（[§2.1.1](https://www.rfc-editor.org/rfc/rfc9700#section-2.1.1)）**：用戶端<strong>必須（MUST）</strong>防範授權碼注入與濫用。[公開用戶端](/getting-started/client-types/)<strong>必須（MUST）</strong>使用 [PKCE](/grant-types/pkce/)；機密用戶端<strong>建議（RECOMMENDED）</strong>使用 PKCE（機密 OpenID Connect 用戶端在符合 [§4.5.3.2](https://www.rfc-editor.org/rfc/rfc9700#section-4.5.3.2) 的條件下，<strong>可以（MAY）</strong>改用 `nonce` 搭配驗證權杖端點核發的 ID Token）。挑戰值或 `nonce` <strong>必須（MUST）</strong>為單次交易專屬，並安全綁定至用戶端與發起交易的使用者代理；PKCE <strong>應該（SHOULD）</strong>選用不會在授權請求暴露 `code_verifier` 的方法（目前僅 `S256`）。
+- **防範跨站請求偽造（CSRF）（[§2.1](https://www.rfc-editor.org/rfc/rfc9700#section-2.1)、[§4.7.1](https://www.rfc-editor.org/rfc/rfc9700#section-4.7.1)）**：用戶端<strong>必須（MUST）</strong>防範 CSRF。已確認授權伺服器支援 PKCE 時，用戶端<strong>可以（MAY）</strong>依賴 PKCE 提供 CSRF 防護（OpenID Connect 流程亦可用 `nonce`）；否則<strong>必須（MUST）</strong>在 `state` 參數中攜帶單次使用、且安全綁定至使用者代理的 CSRF Token。若以 `state` 承載應用程式狀態，<strong>必須（MUST）</strong>保護其完整性避免竄改與調換。
+- **對接多個授權伺服器時防範混淆攻擊（[§2.1](https://www.rfc-editor.org/rfc/rfc9700#section-2.1)、[§4.4.2](https://www.rfc-editor.org/rfc/rfc9700#section-4.4.2)）**：只要用戶端可能與兩個以上授權伺服器互動，就<strong>必須（REQUIRED）</strong>實作混淆攻擊防禦——將每次請求的目標簽發者（Issuer）綁定至使用者代理工作階段，並<strong>應該（SHOULD）</strong>依 [RFC 9207](https://www.rfc-editor.org/rfc/rfc9207) 驗證授權回應的 `iss` 參數（或回應中 ID Token／JARM 的 `iss` 聲明）；缺乏此選項時，<strong>可以（MAY）</strong>改為替每個授權伺服器配置獨立的重新導向 URI。
+- **禁止暴露開放重新導向器（[§2.1](https://www.rfc-editor.org/rfc/rfc9700#section-2.1)、[§4.11.1](https://www.rfc-editor.org/rfc/rfc9700#section-4.11.1)）**：用戶端<strong>絕對不能（MUST NOT）</strong>暴露會將瀏覽器轉導至任意查詢參數網址的開放重新導向器（Open Redirector）。
+- **禁止在 URL 查詢參數傳遞存取權杖（[§4.3.2](https://www.rfc-editor.org/rfc/rfc9700#section-4.3.2)）**：用戶端<strong>絕對不能（MUST NOT）</strong>把存取權杖放在 URI query parameter 中傳送（見 [Bearer Token](/tokens/bearer-tokens/)）。
+- **淘汰不安全的授權類型（[§2.1.2](https://www.rfc-editor.org/rfc/rfc9700#section-2.1.2)、[§2.4](https://www.rfc-editor.org/rfc/rfc9700#section-2.4)）**：<strong>不應該（SHOULD NOT）</strong>使用 [Implicit 流程](/grant-types/implicit/)或其他於授權回應直接核發存取權杖的回應類型，<strong>應該（SHOULD）</strong>改用[授權碼流程](/grant-types/authorization-code/)；<strong>絕對不能（MUST NOT）</strong>使用 [Password 流程](/grant-types/password/)。
+- **降低 `Referer` 外洩與嚴格驗證 `postMessage`（[§4.2.4](https://www.rfc-editor.org/rfc/rfc9700#section-4.2.4)、[§4.17.2](https://www.rfc-editor.org/rfc/rfc9700#section-4.17.2)）**：接收授權回應後渲染的頁面<strong>不應該（SHOULD NOT）</strong>嵌入第三方資源或外部連結，`state` 在首次使用後<strong>應該（SHOULD）</strong>立即失效；若以 `postMessage` 等瀏覽器內通訊接收回應，<strong>必須（MUST）</strong>以精確字串比對驗證發起方的 Origin。
+- **採用中繼資料與端對端 TLS（[§2.6](https://www.rfc-editor.org/rfc/rfc9700#section-2.6)）**：可用時<strong>建議（RECOMMENDED）</strong>使用授權伺服器中繼資料（[RFC 8414](https://www.rfc-editor.org/rfc/rfc8414)）自動設定端點與金鑰，並與資源伺服器之間建立符合 [BCP 195](https://www.rfc-editor.org/info/bcp195) 的端對端 TLS 連線。
+
+### 授權伺服器（Authorization Server）
+
+- **強制重新導向 URI 精確字串比對與加密傳輸（[§2.1](https://www.rfc-editor.org/rfc/rfc9700#section-2.1)、[§2.6](https://www.rfc-editor.org/rfc/rfc9700#section-2.6)、[§4.1.3](https://www.rfc-editor.org/rfc/rfc9700#section-4.1.3)）**：比對用戶端請求與預先註冊的 `redirect_uri` 時，<strong>必須（MUST）</strong>採用精確字串比對（[RFC 3986 §6.2.1](https://www.rfc-editor.org/rfc/rfc3986#section-6.2.1)），唯一例外是[原生應用程式](/app-types/native-apps/)在本地 Loopback 介面上的動態埠號（[RFC 8252 §7.3](https://www.rfc-editor.org/rfc/rfc8252#section-7.3)）。此外，授權回應<strong>絕對不能（MUST NOT）</strong>經由未加密連線傳輸，因此<strong>絕對不能（MUST NOT）</strong>允許 `http` Scheme 的重新導向 URI（原生 App Loopback 除外）。
+- **支援 PKCE 並防範 PKCE 降級攻擊（[§2.1.1](https://www.rfc-editor.org/rfc/rfc9700#section-2.1.1)、[§4.8.2](https://www.rfc-editor.org/rfc/rfc9700#section-4.8.2)）**：<strong>必須（MUST）</strong>支援 PKCE，並提供讓用戶端偵測 PKCE 支援的方式（<strong>建議（RECOMMENDED）</strong>於 [RFC 8414](https://www.rfc-editor.org/rfc/rfc8414) 中繼資料發布 `code_challenge_methods_supported`）。當授權請求帶有 `code_challenge` 時，權杖端點<strong>必須（MUST）</strong>強制驗證 `code_verifier`；反之，若授權請求**未**包含 `code_challenge`，權杖端點<strong>必須（MUST）</strong>拒絕任何帶有 `code_verifier` 的請求，以防範 PKCE 降級攻擊。
+- **保護更新權杖（[§2.2.2](https://www.rfc-editor.org/rfc/rfc9700#section-2.2.2)、[§4.14.2](https://www.rfc-editor.org/rfc/rfc9700#section-4.14.2)）**：<strong>必須（MUST）</strong>依風險評估決定是否核發[更新權杖](/tokens/refresh-tokens/)；核發時<strong>必須（MUST）</strong>將其綁定至資源擁有者同意的 [scope](/getting-started/scope/) 與資源伺服器。核發給公開用戶端的更新權杖<strong>必須（MUST）</strong>綁定發送者（Sender-Constrained）或採用更新權杖輪替（Refresh Token Rotation）；用戶端一段時間未使用時，更新權杖<strong>應該（SHOULD）</strong>過期。
+- **限制存取權杖權限與防重放（[§2.2.1](https://www.rfc-editor.org/rfc/rfc9700#section-2.2.1)、[§2.3](https://www.rfc-editor.org/rfc/rfc9700#section-2.3)）**：<strong>應該（SHOULD）</strong>支援綁定發送者的存取權杖（如 Mutual TLS [RFC 8705](https://www.rfc-editor.org/rfc/rfc8705) 或 DPoP [RFC 9449](https://www.rfc-editor.org/rfc/rfc9449)）；存取權杖權限<strong>應該（SHOULD）</strong>限縮至最小必要範圍，包含受眾限制（Audience Restriction，可運用 `resource` [RFC 8707](https://www.rfc-editor.org/rfc/rfc8707) 或 `scope`）與資源／操作限制（可運用 `scope` 或 RAR [RFC 9396](https://www.rfc-editor.org/rfc/rfc9396)）。
+- **強化用戶端認證（[§2.5](https://www.rfc-editor.org/rfc/rfc9700#section-2.5)）**：若部署環境能妥善配發與保護憑證，<strong>應該（SHOULD）</strong>強制要求[用戶端認證](/getting-started/client-authentication/)，且<strong>建議（RECOMMENDED）</strong>採用非對稱密碼學方式（例如 Mutual TLS 或 `private_key_jwt` [RFC 7523](https://www.rfc-editor.org/rfc/rfc7523)），避免在伺服器端保存敏感的對稱共享密鑰。
+- **防止成為開放重新導向器與禁止 HTTP 307 轉導（[§2.1](https://www.rfc-editor.org/rfc/rfc9700#section-2.1)、[§4.11.2](https://www.rfc-editor.org/rfc/rfc9700#section-4.11.2)、[§4.12](https://www.rfc-editor.org/rfc/rfc9700#section-4.12)）**：<strong>絕對不能（MUST NOT）</strong>暴露開放重新導向器，重新導向前<strong>必須（MUST）</strong>先驗證使用者身分，且僅在信任目標 URI 時<strong>應該（SHOULD）</strong>自動重新導向。若被重新導向的請求可能夾帶使用者登入憑證（例如登入表單 POST），<strong>絕對不能（MUST NOT）</strong>使用 HTTP `307`（瀏覽器會保留 POST 主體轉寄給用戶端），<strong>應該（SHOULD）</strong>改用 `303 See Other`。
+- **CORS、點擊劫持、`postMessage` 與身分命名空間防護（[§2.6](https://www.rfc-editor.org/rfc/rfc9700#section-2.6)、[§4.15.1](https://www.rfc-editor.org/rfc/rfc9700#section-4.15.1)、[§4.16](https://www.rfc-editor.org/rfc/rfc9700#section-4.16)、[§4.17.2](https://www.rfc-editor.org/rfc/rfc9700#section-4.17.2)）**：
+  - 權杖端點、中繼資料、`jwks_uri` 與動態註冊端點<strong>可以（MAY）</strong>支援 CORS，但<strong>授權端點絕對不能（MUST NOT）支援 CORS</strong>。
+  - <strong>必須（MUST）</strong>防範點擊劫持（Clickjacking），除
+    `X-Frame-Options` 等機制外，<strong>應該（SHOULD）</strong>
+    在授權端點、登入頁與錯誤頁加入 CSP Level 2 以上政策（`frame-ancestors`）。
+  - 以 `postMessage` 傳送授權回應時，<strong>必須（MUST）</strong>精確比對預先註冊的接收方 Origin，<strong>絕對不能（MUST NOT）</strong>使用萬用字元 `*`。
+  - 若 `client_id` 與資源擁有者識別碼共用同一命名空間（例如 [JWT 存取權杖](/tokens/jwt-access-tokens/)的 `sub` 聲明），<strong>不應該（SHOULD NOT）</strong>允許用戶端自行影響 `client_id` 或相關聲明；無法避免時<strong>必須（MUST）</strong>提供資源伺服器區分兩類權杖的方法。
+  - <strong>建議（RECOMMENDED）</strong>依 [RFC
+    8414](https://www.rfc-editor.org/rfc/rfc8414) 發布授權伺服器中繼資料。
+
+### 資源伺服器（Resource Server）
+
+- **強制驗證受眾與授權範圍（[§2.3](https://www.rfc-editor.org/rfc/rfc9700#section-2.3)、[§4.10.2](https://www.rfc-editor.org/rfc/rfc9700#section-4.10.2)）**：針對每一筆請求，資源伺服器都要檢查該[存取權杖](/tokens/access-tokens/)的預期受眾（例如 `aud` 聲明）是否包含自己，以及權杖是否涵蓋所請求的資源與操作；若不符，<strong>必須（MUST）</strong>拒絕提供服務。
+- **驗證綁定發送者證明（[§2.2.1](https://www.rfc-editor.org/rfc/rfc9700#section-2.2.1)、[§4.10.1](https://www.rfc-editor.org/rfc/rfc9700#section-4.10.1)）**：<strong>應該（SHOULD）</strong>支援綁定發送者的存取權杖（mTLS 或 DPoP），在處理請求時驗證持有證明（Proof of Possession）並防止證明遭重放。
+- **妥善保護收到的存取權杖（[§4.9.3](https://www.rfc-editor.org/rfc/rfc9700#section-4.9.3)）**：資源伺服器<strong>必須（MUST）</strong>將存取權杖視為敏感機密，不得以明文儲存或傳輸（例如避免寫入伺服器存取日誌）。
+- **端對端 TLS 與反向代理安全（[§2.6](https://www.rfc-editor.org/rfc/rfc9700#section-2.6)、[§4.13](https://www.rfc-editor.org/rfc/rfc9700#section-4.13)）**：<strong>建議（RECOMMENDED）</strong>與用戶端維持符合 [BCP 195](https://www.rfc-editor.org/info/bcp195) 的端對端 TLS；若在前端部署終止 TLS 的反向代理並以標頭轉遞用戶端憑證（如 [RFC 9440](https://www.rfc-editor.org/rfc/rfc9440)）或安全資訊，反向代理<strong>必須（MUST）</strong>淨化所有外部傳入請求的相關標頭，且代理與應用伺服器之間的鏈路<strong>必須（MUST）</strong>防範竊聽、注入與重放。
+
+## 主要攻擊與對策總覽
+
+本節從高層次整理 RFC 9700 最核心的四類攻擊與防禦思路，並列出其餘值得留意的攻擊面。各攻擊與進階擴充機制的完整細節留待本區後續專文展開。
+
+### 1. 授權碼注入與 PKCE 降級（RFC 9700 §4.5、§4.8）
+
+在<strong>授權碼注入攻擊（Authorization Code Injection）</strong>中，攻擊者先透過其他管道取得受害者的授權碼（A3 能力），接著在自己的裝置上對合法的機密用戶端發起正常授權流程，並在授權回應經過自己裝置時，將回應中的授權碼替換為偷來的授權碼（[§4.5.1](https://www.rfc-editor.org/rfc/rfc9700#section-4.5.1)）。
+
+由於合法的機密用戶端隨後會附上自己的用戶端憑證去權杖端點兌換，即使採用 mTLS 或 `private_key_jwt` 等非對稱認證也無法攔截這類攻擊——成功後，攻擊者自己在該用戶端的工作階段就會綁定到受害者的資源或身分。
+
+- **核心對策**：使用 [PKCE](/grant-types/pkce/) 將每組授權碼與該次交易的 `code_challenge` 綁定（[§4.5.3.1](https://www.rfc-editor.org/rfc/rfc9700#section-4.5.3.1)）。合法用戶端送出的是攻擊者工作階段的 `code_verifier`，與受害者授權碼綁定的挑戰值不符，授權伺服器就會拒絕。機密 OpenID Connect 用戶端亦可驗證從權杖端點取得之 ID Token 裡的 `nonce`，且在驗證成功前<strong>必須（MUST）</strong>忽略所有核發的權杖（[§4.5.3.2](https://www.rfc-editor.org/rfc/rfc9700#section-4.5.3.2)）。
+- **防範 PKCE 降級攻擊（[§4.8](https://www.rfc-editor.org/rfc/rfc9700#section-4.8)）**：若授權伺服器允許不帶 PKCE 的流程，攻擊者可在自己的授權請求中刪除 `code_challenge` 取得未綁定挑戰值的授權碼，再將其注入受害者工作階段。因此授權伺服器<strong>必須（MUST）</strong>拒絕「當初授權請求沒有 `code_challenge`，權杖請求卻帶有 `code_verifier`」的請求。
+- **防禦邊界（[§4.5.4](https://www.rfc-editor.org/rfc/rfc9700#section-4.5.4)）**：若攻擊者能同時竄改受害者授權請求中的 `code_challenge` 並竊取回應中的授權碼，PKCE 仍可能被繞過，因此仍須妥善保護授權請求與回應不外洩。
+
+### 2. 混淆攻擊（Mix-Up Attack，RFC 9700 §4.4）
+
+當用戶端同時對接兩個以上授權伺服器，且其中一個由攻擊者控制或遭入侵（`A-AS`），攻擊者便可能發動**混淆攻擊（Mix-Up Attack）**，誘使用戶端把誠實授權伺服器（`H-AS`）核發的授權碼或存取權杖送到 `A-AS`（[§4.4.1](https://www.rfc-editor.org/rfc/rfc9700#section-4.4.1)）：
+
+```text
+使用者瀏覽器             用戶端 (Client)         惡意 A-AS         誠實 H-AS
+     |                         |                     |                 |
+     |--(1) 選擇以 A-AS 授權 ->|                     |                 |
+     |   (Session 記錄 A-AS)   |                     |                 |
+     |<-(2) 導向 A-AS /auth ---|                     |                 |
+     |--(3) 請求 A-AS /auth ------------------------>|                 |
+     |<-(4) 303 轉導至 H-AS (替換 client_id) --------|                 |
+     |--(5) 在 H-AS 完成授權 ----------------------------------------->|
+     |<-(6) 回傳 H-AS 核發的 code -------------------------------------|
+     |--(7) 送回 code -------->|                     |                 |
+     |       (用戶端誤認來自 A-AS，把 code 送到 A-AS) |                 |
+     |                         |--(8) POST /token -->|                 |
+```
+
+在 Implicit 流程下，用戶端更會直接把 `H-AS` 核發的存取權杖送到 `A-AS` 的 UserInfo 端點或攻擊者的資源伺服器。
+
+- **核心對策（[§4.4.2](https://www.rfc-editor.org/rfc/rfc9700#section-4.4.2)）**：用戶端<strong>必須（MUST）</strong>在工作階段中記錄每次授權請求送往的簽發者（Issuer，用以唯一識別該組授權端點與權杖端點，不能只比對授權端點網址）。收到回應時，<strong>應該（SHOULD）</strong>依 [RFC 9207](https://www.rfc-editor.org/rfc/rfc9207) 比對授權回應的 `iss` 參數（或回應中 ID Token／JARM 的 `iss` 聲明），不符即中止流程。僅在沒有 `iss` 可用時，才退而求其次為每個授權伺服器使用獨立的 `redirect_uri`（[§4.4.2.2](https://www.rfc-editor.org/rfc/rfc9700#section-4.4.2.2) 指出單靠獨立 `redirect_uri` 仍有遭攻擊者於 `H-AS` 註冊相同回呼網址繞過的風險）。
+
+### 3. 權杖外洩與重放（RFC 9700 §4.2、§4.3、§4.6、§4.9、§4.10、§4.14）
+
+OAuth 憑證可能在前端瀏覽器或後端服務多個環節外洩：
+
+- **前端外洩管道**：透過 `Referer` HTTP 標頭流向第三方腳本或外部連結（[§4.2](https://www.rfc-editor.org/rfc/rfc9700#section-4.2)）；或透過 URL 查詢參數與 Fragment 留存在瀏覽器歷史紀錄及代理伺服器日誌中（[§4.3](https://www.rfc-editor.org/rfc/rfc9700#section-4.3)）。此外，在 Implicit 流程中，純 OAuth 無法防範攻擊者將竊得的存取權杖注入授權回應（Access Token Injection，[§4.6](https://www.rfc-editor.org/rfc/rfc9700#section-4.6)）。
+- **資源伺服器外洩**：動態綁定 API 位址的用戶端可能誤將存取權杖寄給假冒的資源伺服器（Access Token Phishing，[§4.9.1](https://www.rfc-editor.org/rfc/rfc9700#section-4.9.1)）；或是合法資源伺服器遭入侵後，攻擊者取得權杖並重放到其他資源伺服器（[§4.9.2](https://www.rfc-editor.org/rfc/rfc9700#section-4.9.2)）。
+- **核心對策**：
+  - 改用[授權碼流程](/grant-types/authorization-code/)、停用 URL 查詢參數傳權杖、以 `Referrer-Policy: no-referrer` 等方式抑制 `Referer` 標頭，並確保授權碼單次使用。
+  - 針對[存取權杖](/tokens/access-tokens/)：採用<strong>綁定發送者（Sender-Constrained）</strong>機制（Mutual TLS [RFC 8705](https://www.rfc-editor.org/rfc/rfc8705) 或 DPoP [RFC 9449](https://www.rfc-editor.org/rfc/rfc9449)）讓竊取者少了對應私鑰就無法重放，並搭配<strong>受眾限制（Audience Restriction）</strong>避免某台資源伺服器外洩的權杖被拿去呼叫另一台服務（[§4.10](https://www.rfc-editor.org/rfc/rfc9700#section-4.10)）。
+  - 針對[更新權杖](/tokens/refresh-tokens/)：公開用戶端<strong>必須（MUST）</strong>綁定發送者或啟用輪替（Rotation），一旦偵測到已作廢的更新權杖遭重放，即撤銷目前有效的更新權杖（[§4.14.2](https://www.rfc-editor.org/rfc/rfc9700#section-4.14.2)）。
+
+### 4. 開放重新導向與重新導向 URI 驗證不足（RFC 9700 §4.1、§4.11）
+
+如果授權伺服器允許以萬用字元或前綴模式比對 `redirect_uri`（例如 `https://*.somesite.example/*`），解析實作上的細微瑕疵或子網域接管（Subdomain Takeover）就會讓攻擊者將授權回應直接導向自己控制的網域（[§4.1.1](https://www.rfc-editor.org/rfc/rfc9700#section-4.1.1)）。
+
+即使比對規則縮小到只允許查詢參數變動（如 `https://client.example/cb?*`），只要用戶端存在**開放重新導向器（Open Redirector）**，攻擊者就能搭配 Implicit 流程或 `response_mode=fragment` 觸發轉導；瀏覽器在收到的 `Location` 標頭不含 fragment 時，會自動將原本的 `#access_token=...` 重新附加到攻擊者網址上（[§4.1.2](https://www.rfc-editor.org/rfc/rfc9700#section-4.1.2)）。
+
+另一方面，授權伺服器本身也可能遭濫用為釣魚跳板（[§4.11.2](https://www.rfc-editor.org/rfc/rfc9700#section-4.11.2)）：攻擊者以合法註冊的 `client_id` 與 `redirect_uri` 刻意發送錯誤請求（例如無效 `scope`）、誘導使用者在同意畫面按拒絕，或發送 `prompt=none` 靜默請求，藉授權伺服器的高信任度網域將受害者轉導至釣魚網站。
+
+- **核心對策**：授權伺服器<strong>必須（MUST）</strong>對 `redirect_uri` 做精確字串比對（原生 App Loopback 埠號除外；若使用經用戶端認證的 PAR [RFC 9126](https://www.rfc-editor.org/rfc/rfc9126) 或 JAR [RFC 9101](https://www.rfc-editor.org/rfc/rfc9101) 驗證請求來源與完整性，則<strong>可以（MAY）</strong>免除額外比對，見 [§4.1.3](https://www.rfc-editor.org/rfc/rfc9700#section-4.1.3)）；用戶端與授權伺服器皆<strong>絕對不能（MUST NOT）</strong>暴露開放重新導向器；授權伺服器在轉導前<strong>必須（MUST）</strong>先完成使用者認證，並評估目標 URI 是否可信。伺服器亦<strong>可以（MAY）</strong>在轉導的 `Location` 標頭加上 `#_` 等佔位 fragment，阻止瀏覽器重新附加舊 fragment。
+
+### 其他常見攻擊面速覽
+
+除了上述四大類，RFC 9700 §4 還針對以下實作陷阱給出明確規範：
+
+| 攻擊或弱點               | RFC 9700 章節                                                | 核心對策摘要                                                                                                         |
+| ------------------------ | ------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------- |
+| 跨站請求偽造（CSRF）     | [§4.7](https://www.rfc-editor.org/rfc/rfc9700#section-4.7)   | 使用 PKCE（確認 AS 支援時）、OIDC `nonce`，或單次使用且綁定工作階段的 `state`                                        |
+| HTTP `307` 轉導洩帳密    | [§4.12](https://www.rfc-editor.org/rfc/rfc9700#section-4.12) | 登入表單 POST 後轉導<strong>絕對不能（MUST NOT）</strong>用 `307`，<strong>應該（SHOULD）</strong>改用 `303`         |
+| 反向代理標頭偽造         | [§4.13](https://www.rfc-editor.org/rfc/rfc9700#section-4.13) | 終止 TLS 的反向代理<strong>必須（MUST）</strong>淨化外部安全標頭並保護對內連線                                       |
+| 用戶端冒充資源擁有者     | [§4.15](https://www.rfc-editor.org/rfc/rfc9700#section-4.15) | 避免 `client_id` 與使用者 `sub` 共用命名空間時可遭用戶端操控，否則須能區分兩類權杖                                   |
+| 點擊劫持                 | [§4.16](https://www.rfc-editor.org/rfc/rfc9700#section-4.16) | 授權端點與登入頁搭配 CSP `frame-ancestors` 與傳統防框嵌機制                                                          |
+| `postMessage` 攔截／注入 | [§4.17](https://www.rfc-editor.org/rfc/rfc9700#section-4.17) | 雙向精確比對 Origin，<strong>絕對不能（MUST NOT）</strong>使用 `*`（見[瀏覽器應用](/app-types/browser-based-apps/)） |
+
+## 已不建議使用的做法
+
+RFC 9700 明確淘汰或禁止了多項早期 OAuth 2.0 規範中曾經允許的作法：
+
+- **[Implicit 流程](/grant-types/implicit/)（`response_type=token`）**：[RFC 9700 §2.1.2](https://www.rfc-editor.org/rfc/rfc9700#section-2.1.2) 規定用戶端<strong>不應該（SHOULD NOT）</strong>使用 Implicit 流程或其他於授權回應直接核發存取權杖的回應類型，因為權杖容易經由瀏覽器歷史紀錄、Fragment 重新附加與 `Referer` 外洩，且無法防範存取權杖注入或套用綁定發送者保護。[OAuth 2.1](/getting-started/oauth-2-1/) 已完全移除此流程，請改用[授權碼流程](/grant-types/authorization-code/)搭配 [PKCE](/grant-types/pkce/)。
+- **[Password 流程](/grant-types/password/)（`grant_type=password`）**：[RFC 9700 §2.4](https://www.rfc-editor.org/rfc/rfc9700#section-2.4) 毫無例外規定<strong>絕對不能（MUST NOT）</strong>使用。它將使用者帳密暴露給用戶端、助長釣魚習慣，且無法支援多因素驗證（MFA）、WebAuthn / Passkeys 與聯邦登入。[OAuth 2.1](/getting-started/oauth-2-1/) 亦已完全移除。
+- **在 URL 查詢參數傳遞存取權杖**：[RFC 9700 §4.3.2](https://www.rfc-editor.org/rfc/rfc9700#section-4.3.2) 規定用戶端<strong>絕對不能（MUST NOT）</strong>使用 [RFC 6750 §2.3](https://www.rfc-editor.org/rfc/rfc6750#section-2.3) 的 URI 查詢參數方式傳遞存取權杖，以免權杖留存在瀏覽器紀錄與伺服器日誌中；應改用 `Authorization` 標頭（詳見 [Bearer Token](/tokens/bearer-tokens/)）。
+- **模糊比對 `redirect_uri`**：[RFC 9700 §2.1](https://www.rfc-editor.org/rfc/rfc9700#section-2.1)、[§4.1.3](https://www.rfc-editor.org/rfc/rfc9700#section-4.1.3) 以精確字串比對取代早期常見的萬用字元與路徑前綴比對。
+
+## 後續演進：安全最佳實務更新草案
+
+<Aside type="note" title="工作小組草案（尚未成為 RFC）">
+  IETF OAuth 工作小組目前正透過
+  [`draft-ietf-oauth-security-topics-update-03`](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-security-topics-update-03)
+  延伸 RFC
+  9700，以涵蓋近期新發現的威脅。此文件仍屬草案階段，正式條文可能隨後續修訂調整。
+</Aside>
+
+[`draft-ietf-oauth-security-topics-update-03`](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-security-topics-update-03) 目前涵蓋四類新興攻擊：
+
+1. **受眾注入攻擊（Audience Injection，[§2.1](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-security-topics-update-03#section-2.1)）**：用戶端若以同一把私鑰透過 `private_key_jwt` 等簽章式認證連接多個授權伺服器，惡意授權伺服器可將誠實伺服器的權杖端點填入自己的中繼資料，藉 PAR、撤銷或裝置授權等其他端點騙取 `aud` 指向誠實伺服器的 Client Assertion。草案要求用戶端在 `aud` 僅使用授權伺服器的簽發者識別碼（Issuer Identifier）或實際送達的目標端點 URI（或對各授權伺服器使用不同金鑰）。
+2. **跨工具組 OAuth 帳號接管（Cross-toolkit OAuth Account Takeover，COAT，[§2.2](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-security-topics-update-03#section-2.2)）**：單一集中式用戶端（如整合多項外部工具的 AI 代理服務或多租戶 Token Vault）若未完整隔離並比對「OAuth 連線上下文（提供者、工具組與租戶）」，可能遭泛化的混淆攻擊竊取授權碼。
+3. **跨使用者 OAuth 工作階段固定（Cross-user OAuth Session Fixation，[§2.3](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-security-topics-update-03#section-2.3)）**：當授權流程跨不同使用者代理或網域（例如原生 App 搭配 BFF）時，用戶端若將授權工作階段直接編入 `state` 或預授權網址而未驗證與原發起使用者的工作階段綁定，即使啟用 PKCE，攻擊者仍能誘騙受害者完成攻擊者發起的授權流程。
+4. **代理式 OAuth 共享同意（Shared Consent in Brokered OAuth，[§2.4](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-security-topics-update-03#section-2.4)）**：若中介代理（Broker）只向上游授權伺服器註冊單一用戶端並供多個獨立的下游應用共用，使用者對誠實下游應用的同意會被靜默複用於同代理下的惡意下游應用。
+
+## 參考資料
+
+- [RFC 9700: Best Current Practice for OAuth 2.0 Security (BCP 240)](https://www.rfc-editor.org/rfc/rfc9700)
+- [Updates to OAuth 2.0 Security Best Current Practice (`draft-ietf-oauth-security-topics-update-03`)](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-security-topics-update-03)
+- [RFC 6819: OAuth 2.0 Threat Model and Security Considerations](https://www.rfc-editor.org/rfc/rfc6819)
+- [RFC 9207: OAuth 2.0 Authorization Server Issuer Identification](https://www.rfc-editor.org/rfc/rfc9207)
+- [OAuth.net: OAuth 2.0 Security Best Current Practice](https://oauth.net/2/oauth-best-practice/)
