@@ -81,6 +81,8 @@ ID Token 透過以下標準化聲明（Claims）直接解決了前述的所有�
 - **`auth_time`**：使用者實際完成身分驗證的時間戳記。
 - **數位簽章（JWS）**：由授權伺服器以私鑰簽署，用戶端可透過公開金鑰直接驗證內容未被竄改，甚至不需額外發起網路請求呼叫 API 就能立即確認使用者身分。
 
+關於 ID Token 的完整聲明定義與十三個驗證步驟，見 [ID Token 與驗證](/oidc/id-token/)。
+
 ### UserInfo 端點與標準 Scopes
 
 除了 ID Token 之外，OpenID Connect 也定義了一個標準化的受保護資源端點——**UserInfo Endpoint**，以及對應的標準 `scope`（`profile`、`email`、`address`、`phone`）。當用戶端需要取得更多使用者屬性時，可以拿著一併取得的存取權杖去呼叫 UserInfo 端點，並比對回傳的 `sub` 是否與 ID Token 中的 `sub` 一致。
