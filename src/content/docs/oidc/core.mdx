@@ -232,7 +232,7 @@ OpenID Connect Core 1.0 [§3](https://openid.net/specs/openid-connect-core-1_0.h
      - **`response_type=id_token`**：預設透過瀏覽器 URL fragment 傳遞（[§3.2.2.5](https://openid.net/specs/openid-connect-core-1_0.html#ImplicitAuthResponse)），仍會把含個人資料的 ID Token 暴露於瀏覽器歷史紀錄與頁面腳本（除非改用 `response_mode=form_post`），且 OP 無法認證用戶端、也無法核發存取權杖或更新權杖。
      - **`response_type=code id_token`**：過去主要用於讓用戶端在呼叫權杖端點前先以簽章驗證授權碼雜湊（`c_hash`，[§3.3.2.11](https://openid.net/specs/openid-connect-core-1_0.html#HybridIDToken)）與簽發者，但如今已有更單純的標準防禦（PKCE 與 [RFC 9207](https://www.rfc-editor.org/rfc/rfc9207) 的 `iss` 參數）。此外，[RFC 9700 §4.7.1](https://www.rfc-editor.org/rfc/rfc9700#section-4.7.1) 提醒，若攻擊者可讀取前端授權回應，便能從前端 ID Token 讀出 `nonce`；[§4.5.3.2](https://www.rfc-editor.org/rfc/rfc9700#section-4.5.3.2) 也強調即使收到前端 ID Token，用戶端仍<strong>必須（MUST）</strong>驗證從權杖端點取得的 ID Token 裡的 `nonce`，反而增加實作複雜度。
 
-因此，無論是[伺服器端 Web 應用程式](/app-types/web-apps/)、[瀏覽器應用程式（SPA）](/app-types/browser-based-apps/)或[行動與原生應用程式](/app-types/native-apps/)，新實作一律採用 **Authorization Code Flow（`response_type=code`）搭配 PKCE（`S256`）與 `nonce`**，即可同時享有最簡潔的流程與最完整的安全防護。
+因此，無論是[伺服器端 Web 應用程式](/app-types/web-apps/)、[瀏覽器應用程式（SPA）](/app-types/browser-based-apps/)或[行動與原生應用程式](/app-types/native-apps/)，新實作一律採用 **Authorization Code Flow（`response_type=code`）搭配 PKCE（`S256`）與 `nonce`**，即可同時享有最簡潔的流程與最完整的安全防護（完整的端到端伺服器端範例與 Session 管理見[用 OpenID Connect 實作登入](/oidc/sign-in/)）。
 
 ## 參考資料
 

@@ -1,0 +1,357 @@
+---
+title: 用 OpenID Connect 實作登入
+description: OpenID Connect 登入流程端到端實作指南：序列圖與 Node.js 伺服器端範例、以 (iss, sub) 複合鍵識別帳號、帳號連結安全風險，以及本地 Session 與登出範圍
+sidebar:
+  order: 5
+  label: 用 OIDC 實作登入
+---
+
+> 本文依據 OpenID Connect Core 1.0（incorporating errata set 2）、OpenID Connect Discovery 1.0（incorporating errata set 2）、RFC 6749、RFC 7636、RFC 9207、RFC 9700 與 `draft-ietf-oauth-v2-1-18`，內容查證於 2026 年 12 月。
+
+前面幾篇文章已分別說明為什麼不能拿純 OAuth 2.0 當登入（[OAuth 與 OpenID Connect](/getting-started/oauth-vs-oidc/)）、[OpenID Connect Core](/oidc/core/) 的協定擴充，以及 [ID Token 與驗證](/oidc/id-token/) 的十三步規範。本文把這些元件串接起來，以最常見也最安全的<strong>[伺服器端 Web 應用程式](/app-types/web-apps/)（機密用戶端）搭配授權碼流程（`response_type=code`）、[PKCE](/grant-types/pkce/)（`S256`）與 `nonce`</strong>，完整示範實務上線時會遇到的四個核心問題：端到端流程、最小可執行程式碼、以 `(iss, sub)` 識別帳號與防範帳號連結漏洞，以及本地 Session 與登出的邊界。
+
+## 端到端登入流程
+
+完整的伺服器端 OIDC 登入包含五個階段：啟動時（或快取過期時）探索 OP 設定、發起驗證並綁定瀏覽器交易狀態、驗證回呼參數、在後端兌換權杖並驗證 ID Token，最後建立本地 Session：
+
+```text
++------------+        +------------+        +------------+
+|   瀏覽器   |        |  應用後端  |        |     OP     |
+| (Browser)  |        |    (RP)    |        |    (AS)    |
++------------+        +------------+        +------------+
+      |                     |                     |
+      |                     |--(1) GET well-known>|
+      |                     |<-(2) Metadata/JWKS -|
+      |                     |                     |
+      |--(3) GET /login --->|                     |
+      |                     | 產生 state/nonce/   |
+      |                     | PKCE 並綁定 Cookie  |
+      |<-(4) 302 /authorize-|                     |
+      |--(5) 登入並同意 ------------------------->|
+      |<-(6) 302 /callback (code + state + iss) --|
+      |--(7) GET /callback->|                     |
+      |                     | 核對 Cookie、state  |
+      |                     | 與 iss（RFC 9207）  |
+      |                     |--(8) POST /token -->|
+      |                     |  (code + verifier)  |
+      |                     |<-(9) id_token 等 ---|
+      |                     | 驗證 ID Token/nonce |
+      |                     | 以 (iss,sub) 找帳號 |
+      |<-(10) 設 Session ---| 清除暫存交易並換新  |
+      |                     |                     |
+```
+
+各階段對應的規範要求與實作重點如下：
+
+1. **探索 OP 設定與金鑰**：透過 `/.well-known/openid-configuration`（[OpenID Connect Discovery 1.0 §4](https://openid.net/specs/openid-connect-discovery-1_0.html#ProviderConfig)，另見[授權伺服器 Metadata](/discovery/authorization-server-metadata/)）取得 `authorization_endpoint`、`token_endpoint`、`jwks_uri` 與是否支援 `iss` 回呼參數；收到回應後<strong>必須（MUST）</strong>確認其中的 `issuer` 與請求前綴逐字完全相同（[§4.3](https://openid.net/specs/openid-connect-discovery-1_0.html#ProviderConfigurationValidation)）。
+2. **產生並綁定單次交易狀態**：針對每一次登入嘗試，產生高熵隨機的 `state`（防 CSRF，[RFC 9700 §4.7.1](https://www.rfc-editor.org/rfc/rfc9700#section-4.7.1)）、`nonce`（防 ID Token 重放，[OIDC Core §15.5.2](https://openid.net/specs/openid-connect-core-1_0.html#NonceNotes)）與 PKCE `code_verifier`／`code_challenge`（[RFC 7636](https://www.rfc-editor.org/rfc/rfc7636)；[RFC 9700 §2.1.1](https://www.rfc-editor.org/rfc/rfc9700#section-2.1.1) 建議機密用戶端一律採用且<strong>應該（SHOULD）</strong>使用 `S256`，[`draft-ietf-oauth-v2-1-18` §7.5.1.1](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-18#section-7.5.1.1) 更列為所有用戶端必填）。將這些暫存資料存在伺服器端（設短效期如 5–10 分鐘），並以 `HttpOnly; Secure; SameSite=Lax` Cookie 綁定至當前瀏覽器。
+   - **為何交易 Cookie 用 `SameSite=Lax` 而非 `Strict`**：使用者在 OP 登入完成後，是由 OP 網域以跨站頂層 `GET` 重新導向回 `/callback`；若將這顆暫存交易 Cookie 設為 `SameSite=Strict`，瀏覽器在跨站導回時不會附帶 Cookie，導致回呼驗證必然失敗。
+3. **驗證回呼並立即消耗交易狀態**：收到 `/callback` 時先從交易 Cookie 取出並**立即刪除**暫存交易（防止重放），使用常數時間比對驗證 `state`。若 OP 支援 [RFC 9207](https://www.rfc-editor.org/rfc/rfc9207)（metadata 中 `authorization_response_iss_parameter_supported` 為 `true`），依 [RFC 9207 §2.4](https://www.rfc-editor.org/rfc/rfc9207#section-2.4) <strong>必須（MUST）</strong>以精確字串比對驗證回呼參數中的 `iss` 是否符合預期簽發者，若缺少或不符則<strong>必須（MUST）</strong>中止流程，藉此防範多 OP 環境下的混淆攻擊（Mix-Up Attack，[RFC 9700 §4.4.2.1](https://www.rfc-editor.org/rfc/rfc9700#section-4.4.2.1)）。
+4. **後端換取權杖並驗證 ID Token**：在伺服器端以機密用戶端認證攜帶 `code`、`code_verifier` 與 `redirect_uri` 向權杖端點送出 `POST` 請求（[RFC 6749 §4.1.3](https://www.rfc-editor.org/rfc/rfc6749#section-4.1.3)、[OIDC Core §3.1.3.1](https://openid.net/specs/openid-connect-core-1_0.html#TokenRequest)）。收到回應後，依 [ID Token 與驗證](/oidc/id-token/)（[OIDC Core §3.1.3.7](https://openid.net/specs/openid-connect-core-1_0.html#IDTokenValidation)）驗證 JWS 簽章（明確鎖定允許的演算法白名單）、`iss`、`aud`、`exp` 與 `nonce`。注意：依 [RFC 9700 §4.5.3.2](https://www.rfc-editor.org/rfc/rfc9700#section-4.5.3.2)，在 ID Token 的 `nonce` 驗證通過之前，依賴方<strong>必須（MUST）</strong>忽略回應中的所有權杖，不可先用來呼叫任何 API。
+5. **對應本地帳號並換發新 Session**：取出驗證通過後的 `(iss, sub)` 對應本地使用者，核發**全新的**已驗證 Session ID 寫入 Cookie，並清除暫存的登入交易 Cookie（避免 Session Fixation）。
+
+## 最小可執行範例（Node.js 伺服器端）
+
+以下範例使用 Node.js 22 內建的 `node:http`、`node:crypto`、`fetch` 與經審計的 [`jose`](https://github.com/panva/jose) 套件驗證 JWS／JWKS（`npm install jose`）。為了讓協定的每一步保持透明，範例刻意不包進高階框架；**實際生產環境建議直接選用經過認證的 OIDC 用戶端程式庫**（例如 Node.js 的 `openid-client`），並改用資料庫／Redis 保存交易與 Session，全程以 HTTPS 對外提供服務。
+
+```js
+// server.mjs — Node.js 22+ (npm install jose)
+import http from "node:http";
+import crypto from "node:crypto";
+import { createRemoteJWKSet, jwtVerify } from "jose";
+
+const ISSUER = "https://op.example.com";
+const CLIENT_ID = "example-app";
+const CLIENT_SECRET = "s3cr3t";
+const REDIRECT_URI = "https://app.example.com/callback";
+
+// 範例用記憶體儲存；正式環境請改用 Redis 或資料庫並設 TTL
+const pendingLogins = new Map();
+const sessions = new Map();
+const usersByIdentity = new Map();
+
+// 1. 取得並驗證 OpenID Provider Metadata（Discovery §4.1, §4.3）
+const discoveryUrl = `${ISSUER.replace(/\/$/, "")}/.well-known/openid-configuration`;
+const metaRes = await fetch(discoveryUrl);
+if (!metaRes.ok) throw new Error(`Discovery failed: ${metaRes.status}`);
+const metadata = await metaRes.json();
+if (metadata.issuer !== ISSUER) {
+  throw new Error("Discovery issuer mismatch");
+}
+const jwks = createRemoteJWKSet(new URL(metadata.jwks_uri));
+
+const randomUrlSafe = (bytes = 32) =>
+  crypto.randomBytes(bytes).toString("base64url");
+
+const sha256UrlSafe = input =>
+  crypto.createHash("sha256").update(input).digest("base64url");
+
+const safeEqual = (a, b) => {
+  if (typeof a !== "string" || typeof b !== "string") return false;
+  const ba = Buffer.from(a);
+  const bb = Buffer.from(b);
+  return ba.length === bb.length && crypto.timingSafeEqual(ba, bb);
+};
+
+const parseCookies = (header = "") =>
+  Object.fromEntries(
+    header
+      .split(";")
+      .map(p => p.trim().split("="))
+      .filter(([k]) => k)
+  );
+
+http
+  .createServer(async (req, res) => {
+    const url = new URL(req.url, "https://app.example.com");
+
+    // 2. 發起登入：產生 state、nonce、PKCE 並綁定 HttpOnly 交易 Cookie
+    if (req.method === "GET" && url.pathname === "/login") {
+      const txId = randomUrlSafe();
+      const state = randomUrlSafe();
+      const nonce = randomUrlSafe();
+      const codeVerifier = randomUrlSafe(32);
+      const codeChallenge = sha256UrlSafe(codeVerifier);
+
+      pendingLogins.set(txId, {
+        state,
+        nonce,
+        codeVerifier,
+        expiresAt: Date.now() + 5 * 60_000,
+      });
+
+      const authUrl = new URL(metadata.authorization_endpoint);
+      authUrl.searchParams.set("response_type", "code");
+      authUrl.searchParams.set("client_id", CLIENT_ID);
+      authUrl.searchParams.set("redirect_uri", REDIRECT_URI);
+      authUrl.searchParams.set("scope", "openid profile email");
+      authUrl.searchParams.set("state", state);
+      authUrl.searchParams.set("nonce", nonce);
+      authUrl.searchParams.set("code_challenge", codeChallenge);
+      authUrl.searchParams.set("code_challenge_method", "S256");
+
+      res.writeHead(302, {
+        Location: authUrl.toString(),
+        "Set-Cookie": `oidc_tx=${txId}; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=300`,
+      });
+      return res.end();
+    }
+
+    // 3. 處理回呼：核對 Cookie、state、iss（RFC 9207），兌換並驗證 ID Token
+    if (req.method === "GET" && url.pathname === "/callback") {
+      const cookies = parseCookies(req.headers.cookie);
+      const txId = cookies.oidc_tx;
+      const tx = txId ? pendingLogins.get(txId) : undefined;
+      if (txId) pendingLogins.delete(txId); // 單次使用，立即刪除
+
+      const clearTxCookie =
+        "oidc_tx=; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=0";
+
+      if (!tx || tx.expiresAt < Date.now()) {
+        res.writeHead(400, { "Set-Cookie": clearTxCookie });
+        return res.end("Invalid or expired login transaction");
+      }
+
+      const state = url.searchParams.get("state");
+      if (!safeEqual(state, tx.state)) {
+        res.writeHead(400, { "Set-Cookie": clearTxCookie });
+        return res.end("State mismatch");
+      }
+
+      // RFC 9207 §2.4：若 OP 宣告支援 iss 參數，必須精確比對且不可缺漏
+      const returnedIss = url.searchParams.get("iss");
+      if (metadata.authorization_response_iss_parameter_supported) {
+        if (returnedIss !== ISSUER) {
+          res.writeHead(400, { "Set-Cookie": clearTxCookie });
+          return res.end("Issuer mismatch");
+        }
+      }
+
+      const authError = url.searchParams.get("error");
+      if (authError) {
+        res.writeHead(400, { "Set-Cookie": clearTxCookie });
+        return res.end(`Authorization error: ${authError}`);
+      }
+
+      const code = url.searchParams.get("code");
+      if (!code) {
+        res.writeHead(400, { "Set-Cookie": clearTxCookie });
+        return res.end("Missing authorization code");
+      }
+
+      // 4. 後端以機密用戶端認證換取權杖
+      const basic = Buffer.from(`${CLIENT_ID}:${CLIENT_SECRET}`).toString(
+        "base64"
+      );
+      const tokenRes = await fetch(metadata.token_endpoint, {
+        method: "POST",
+        headers: {
+          Authorization: `Basic ${basic}`,
+          "Content-Type": "application/x-www-form-urlencoded",
+        },
+        body: new URLSearchParams({
+          grant_type: "authorization_code",
+          code,
+          redirect_uri: REDIRECT_URI,
+          code_verifier: tx.codeVerifier,
+        }),
+      });
+      if (!tokenRes.ok) {
+        res.writeHead(502, { "Set-Cookie": clearTxCookie });
+        return res.end("Token exchange failed");
+      }
+      const tokens = await tokenRes.json();
+      if (!tokens.id_token) {
+        res.writeHead(502, { "Set-Cookie": clearTxCookie });
+        return res.end("Missing id_token");
+      }
+
+      // 5. 驗證 ID Token 簽章、演算法白名單、iss、aud、exp 與 nonce
+      const { payload } = await jwtVerify(tokens.id_token, jwks, {
+        issuer: ISSUER,
+        audience: CLIENT_ID,
+        algorithms: ["RS256"],
+      });
+      // OIDC Core §3.1.3.7 Step 3：若 aud 為陣列且含未信任受眾，必須拒絕
+      const hasUntrustedAud =
+        Array.isArray(payload.aud) &&
+        payload.aud.some(aud => aud !== CLIENT_ID);
+      if (
+        hasUntrustedAud ||
+        !safeEqual(payload.nonce, tx.nonce) ||
+        typeof payload.sub !== "string"
+      ) {
+        res.writeHead(401, { "Set-Cookie": clearTxCookie });
+        return res.end("ID Token aud, nonce, or sub invalid");
+      }
+
+      // 6. 以 (iss, sub) 複合鍵對應本地帳號，核發全新 Session
+      const identityKey = JSON.stringify([payload.iss, payload.sub]);
+      let user = usersByIdentity.get(identityKey);
+      if (!user) {
+        user = { id: crypto.randomUUID(), iss: payload.iss, sub: payload.sub };
+        usersByIdentity.set(identityKey, user);
+      }
+
+      const sid = randomUrlSafe();
+      sessions.set(sid, { userId: user.id, createdAt: Date.now() });
+
+      res.writeHead(302, {
+        Location: "/me",
+        "Set-Cookie": [
+          clearTxCookie,
+          `sid=${sid}; HttpOnly; Secure; SameSite=Lax; Path=/`,
+        ],
+      });
+      return res.end();
+    }
+
+    // 7. 本地登出（建議使用 POST 搭配 CSRF 防護，此處僅示範清除本地 Session）
+    if (req.method === "POST" && url.pathname === "/logout") {
+      const cookies = parseCookies(req.headers.cookie);
+      if (cookies.sid) sessions.delete(cookies.sid);
+      res.writeHead(204, {
+        "Set-Cookie": "sid=; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=0",
+      });
+      return res.end();
+    }
+
+    res.writeHead(404).end("Not found");
+  })
+  .listen(3000);
+```
+
+## 以 `(iss, sub)` 複合鍵識別帳號與帳號連結風險
+
+使用者完成 OIDC 登入後，應用程式最關鍵的資料表設計決策就是「如何把外部身分對應到本地使用者」。這個環節出錯，往往會直接導致跨帳號碰撞或帳號接管（Account Takeover）。
+
+### 為什麼必須使用 `(iss, sub)` 複合鍵
+
+[OpenID Connect Core 1.0 §2](https://openid.net/specs/openid-connect-core-1_0.html#IDToken) 與 [§5.7（Claim Stability and Uniqueness）](https://openid.net/specs/openid-connect-core-1_0.html#ClaimStability) 規定：
+
+- `sub` 在**同一個簽發者（`iss`）內部**<strong>必須（MUST）</strong>唯一且永不重複指派給其他使用者，但不同 OP 之間沒有協調機制，完全可能核發相同的 `sub` 字串（例如流水號 `"10042"`）。
+- 因此，唯一能跨簽發者且長期維持不變的使用者識別鍵，是 **`iss` 與 `sub` 的組合**。
+- 反過來說，`email`、`phone_number`、`preferred_username` 與 `name` 等聲明都不具備穩定性與唯一性保證——使用者可以更換信箱、企業或信箱供應商可能回收離職或閒置信箱並重新指派給新使用者，而且 `email` 本身未必經過驗證——因此規範明確規定這些聲明<strong>絕對不能（MUST NOT）</strong>用作使用者的唯一識別碼。
+
+實務上建議將「本地使用者」與「外部 OIDC 身分」拆成兩張表：
+
+```sql
+CREATE TABLE users (
+  id           UUID PRIMARY KEY,
+  display_name TEXT,
+  created_at   TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE user_identities (
+  issuer     TEXT NOT NULL,
+  subject    TEXT NOT NULL,
+  user_id    UUID NOT NULL REFERENCES users(id),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  PRIMARY KEY (issuer, subject)
+);
+```
+
+這種結構同時解決兩個問題：第一，即使系統支援多家 OP（如 Google、Microsoft 與多個企業租戶），主鍵 `(issuer, subject)` 絕不會碰撞；第二，同一位本地使用者未來可以安全地綁定多個登入方式，或從一個企業 OP 遷移到另一個 OP，而不需要更動內部 `users.id`。
+
+### 帳號連結（Account Linking）的安全風險與防範
+
+許多產品為了提升註冊轉換率，會在系統支援「帳號密碼登入 + 第三方 OIDC 登入」或「多家 OP 登入」時，用以下邏輯自動合併帳號：
+
+> 收到新 OIDC 登入 → 查無 `(iss, sub)` → 改拿 ID Token 裡的 `email` 去找 `users` 表 → **找到同信箱帳號就直接登入並把 `(iss, sub)` 綁上去**。
+
+<Aside type="caution" title="切勿僅憑 email 靜默自動合併既有帳號">
+  這種「以 email 自動帳號連結（Pre-Account Takeover）」是 OIDC
+  實作中最常見的高危漏洞之一。只要某個 OP 不強制驗證信箱（`email_verified` 為
+  `false` 或缺漏），或允許使用者自由更改信箱而未重新驗證，攻擊者就能先在該 OP
+  以受害者的 Email 註冊帳號，再回到你的網站按下「以該 OP
+  登入」，直接接管受害者的既有帳號。即便 `email_verified` 為 `true`，若該 OP
+  並非該 Email 網域的權威簽發者，不同 OP
+  之間的驗證強度與信箱回收政策仍可能存在落差。
+</Aside>
+
+較安全的帳號連結設計原則如下：
+
+1. **查詢僅認 `(iss, sub)`**：登入回呼一律以 `(iss, sub)` 查 `user_identities`；查無紀錄時，絕不直接把新外部身分靜默合併到既有帳號。
+2. **先登入原帳號、再主動綁定（最安全）**：若使用者想為既有帳號新增外部 OIDC 登入，請使用者先以原本的登入方式（例如既有密碼、Passkey 或已綁定的 OP）驗證進入帳號設定頁，再主動發起「連結新 OP」流程；驗證完成後，將新的 `(iss, sub)` 寫入該 `user_id` 下。
+3. **登入頁衝突時的明確驗證**：若使用者在新 OP 登入時其 `email` 已存在於既有帳號，可顯示提示引導使用者先完成原帳號的主動驗證（證明自己確實控制原帳號），確認無誤後才建立 `(iss, sub)` 關聯；在任何情境下若需參考 `email`，也務必檢查 `email_verified === true`，且僅對組織明確信任、對該網域具權威性的 OP 考慮自動化規則。
+
+## Session 建立、生命週期與登出的範圍
+
+導入 OIDC 後，系統裡其實同時存在**兩套彼此獨立的工作階段**，若混為一談，很容易寫出「明明按了登出卻又自動登入」或「ID Token 才 5 分鐘過期就把使用者踢出網站」的行為。
+
+### 本地 Session 與 OP 登入狀態的差別
+
+- **應用程式本地 Session**：由你的應用程式後端在驗證通過 ID Token 後自行建立與管理（通常是 `HttpOnly; Secure` Cookie 對應伺服器端 Session 紀錄）。你的網站何時把使用者視為「已登入」、閒置多久逾時、是否支援強制踢除裝置，全部取決於這份本地 Session。
+- **ID Token 的 `exp` 不等於本地 Session 壽命**：[OpenID Connect Core 1.0 §2](https://openid.net/specs/openid-connect-core-1_0.html#IDToken) 明確指出，ID Token 的 `exp` 聲明只控制依賴方在登入當下是否接受這張權杖，**與應用程式和 OP 之間的已驗證工作階段壽命無關**。依賴方不需要在 ID Token 過期時就迫使使用者重新登入，也不應把過期或未過期的 ID Token 直接當成每次請求的 Session Cookie 來傳遞。
+- **OP 的 SSO 工作階段**：存在於 OP 的網域下。使用者在你的應用本地 Session 過期後，若在 OP 端仍處於登入狀態，再次導向 OP 時可能無須重新輸入密碼就快速完成授權；反過來，使用者在 OP 端登出，預設也不會自動清除你應用裡的本地 Session。
+
+### 需要重新確認使用者身分：`prompt=login`、`max_age` 與 `auth_time`
+
+當應用程式遇到高敏感操作（例如修改收款帳號、匯出金鑰或變更權限），希望確認使用者**剛剛才在 OP 主動完成驗證**，而非沿用數天前的 SSO 狀態，可在驗證請求中搭配 [OIDC Core §3.1.2.1](https://openid.net/specs/openid-connect-core-1_0.html#AuthRequest) 的參數：
+
+- **`prompt=login`**：請求 OP <strong>應該（SHOULD）</strong>提示使用者重新進行身分驗證；若 OP 無法重新驗證，<strong>必須（MUST）</strong>回傳錯誤（通常為 `login_required`）。
+- **`max_age=<秒數>`**：指定允許距離上次主動驗證經過的最大秒數（`max_age=0` 等同 `prompt=login`）。若已超過上限，OP <strong>必須（MUST）</strong>嘗試主動重新驗證，且回傳的 ID Token <strong>必須（MUST）</strong>包含 `auth_time` 聲明；依賴方收到 ID Token 後<strong>應該（SHOULD）</strong>檢查 `auth_time`（[§3.1.3.7 第 13 步](https://openid.net/specs/openid-connect-core-1_0.html#IDTokenValidation)），確認驗證時間夠新才放行敏感操作。
+
+### 登出的範圍與延伸規格
+
+實作登出功能時，應先明確界定「只登出本應用」還是「連同 OP 與其他應用一起登出」：
+
+1. **本地登出（基本且必要）**：在應用的登出端點（建議使用 `POST` 搭配 CSRF 防護，避免被第三方網頁以 `<img>` 或連結誤觸登出）刪除伺服器端 Session、清除瀏覽器 Session Cookie，並視需要撤銷不再使用的[更新權杖](/tokens/refresh-tokens/)或存取權杖。完成本地登出後，使用者已離開你的應用，但他在 OP 上的 SSO 工作階段仍然存在——這通常是共用身分提供者（例如「使用 Google 登入」）的合理行為，因為使用者多半不希望登出一個外部網站時連帶把自己的 Gmail 全部登出。
+2. **單一登出（延伸規格，本文不展開）**：若是在企業內部 SSO 環境，希望使用者按下登出時一併登出 OP 或同步通知其他依賴方清除 Session，則屬於 OpenID Connect Core 之外的三份獨立登出規格：
+   - **[OpenID Connect RP-Initiated Logout 1.0](https://openid.net/specs/openid-connect-rpinitiated-1_0.html)**：依賴方清除本地 Session 後，將瀏覽器導向 OP 的 `end_session_endpoint`（常附帶 `id_token_hint` 與 `post_logout_redirect_uri`），由 OP 決定是否終止 OP 工作階段並導回應用。
+   - **[OpenID Connect Front-Channel Logout 1.0](https://openid.net/specs/openid-connect-frontchannel-1_0.html)**：OP 登出時在頁面中透過隱藏 `<iframe>` 觸發各依賴方的登出網址清除 Cookie（在現代瀏覽器封鎖第三方 Cookie 的環境下可靠性受限）。
+   - **[OpenID Connect Back-Channel Logout 1.0](https://openid.net/specs/openid-connect-backchannel-1_0.html)**：OP 直接從伺服器後端向各依賴方傳送經簽章的 Logout Token（JWT），不依賴瀏覽器 Cookie，但依賴方需在伺服器端維護可依 `sub`／`sid` 撤銷的 Session 索引。
+
+## 參考資料
+
+- [OpenID Connect Core 1.0 incorporating errata set 2（§2、§3.1、§5.7、§15.5.2）](https://openid.net/specs/openid-connect-core-1_0.html)
+- [OpenID Connect Discovery 1.0 incorporating errata set 2（§4）](https://openid.net/specs/openid-connect-discovery-1_0.html)
+- [RFC 6749: The OAuth 2.0 Authorization Framework](https://www.rfc-editor.org/rfc/rfc6749)
+- [RFC 7636: Proof Key for Code Exchange by OAuth Public Clients](https://www.rfc-editor.org/rfc/rfc7636)
+- [RFC 9207: OAuth 2.0 Authorization Server Issuer Identification](https://www.rfc-editor.org/rfc/rfc9207)
+- [RFC 9700: Best Current Practice for OAuth 2.0 Security](https://www.rfc-editor.org/rfc/rfc9700)
+- [The OAuth 2.1 Authorization Framework (`draft-ietf-oauth-v2-1-18`)](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-18)
+- [OpenID Connect RP-Initiated Logout 1.0](https://openid.net/specs/openid-connect-rpinitiated-1_0.html)
+- [OpenID Connect Front-Channel Logout 1.0](https://openid.net/specs/openid-connect-frontchannel-1_0.html)
+- [OpenID Connect Back-Channel Logout 1.0](https://openid.net/specs/openid-connect-backchannel-1_0.html)
+- [OAuth.net: End User Authentication with OAuth 2.0](https://oauth.net/articles/authentication/)
