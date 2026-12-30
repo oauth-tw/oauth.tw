@@ -1,0 +1,231 @@
+---
+title: Step-up 驗證挑戰（RFC 9470）
+description: 資源伺服器如何以 HTTP 401 與 insufficient_user_authentication 挑戰要求較高驗證強度或較新驗證事件：acr_values、max_age、完整流程與安全考量
+sidebar:
+  order: 5
+  label: Step-up 驗證挑戰
+---
+
+> 本文主要依據 RFC 9470，另引用 RFC 6749、RFC 6750、RFC 7519、RFC 7662、RFC 8414、RFC 9068、RFC 9110、RFC 9449、OpenID Connect Core 1.0、OpenID Connect Discovery 1.0 與 OpenID Connect Core Error Code `unmet_authentication_requirements` 1.0，內容查證於 2026 年 12 月。
+
+在單純的 API 授權情境中，授權伺服器（Authorization Server）通常在發起授權時就依 [`scope`](/getting-started/scope/)、目標資源（見 [Resource Indicators](/extensions/resource-indicators/)）與用戶端身分決定該採用哪種使用者驗證強度。但這套靜態判斷在許多真實業務中並不夠用：例如電商或銀行 API 可能依「本次交易金額是否超過動態門檻」或「即時風險評估結果」，在執行期才判定必須要求多因素驗證（MFA）或剛完成的近時驗證——這些業務邏輯存在於資源伺服器（Resource Server），授權伺服器事先無從得知（[RFC 9470 §1](https://www.rfc-editor.org/rfc/rfc9470#section-1)）。
+
+定義於 [RFC 9470](https://www.rfc-editor.org/rfc/rfc9470)（Standards Track）的 <strong>OAuth 2.0 Step-up 驗證挑戰協定（Step Up Authentication Challenge Protocol）</strong>，讓資源伺服器能透過標準 HTTP `401` 挑戰主動通知用戶端「目前存取權杖所對應的驗證強度或新鮮度不足，且需符合哪些條件」，再由用戶端透過授權請求請授權伺服器完成進階驗證並核發新權杖。
+
+## 為什麼不能只靠靜態 `scope`？
+
+以靜態 `scope` 區分驗證強度常面臨兩難：
+
+- **過早強制高強度驗證**：若把所有呼叫 `payments:write` 的操作一律要求硬體金鑰或近 5 分鐘內重新驗證，低金額日常操作會充滿摩擦。
+- **把風險策略複製到授權伺服器**：當門檻取決於商品風險、帳戶餘額或異常偵測分數等資源伺服器內部資料時，很難在發起 OAuth 授權前就預先決定需要哪個驗證等級。
+- **與增量授權（Step-Up Authorization）的差別**：傳統 [RFC 6750 §3.1](https://www.rfc-editor.org/rfc/rfc6750#section-3.1) 的 `insufficient_scope`（HTTP `403`）處理的是「權限範圍不夠」；RFC 9470 的 `insufficient_user_authentication`（HTTP `401`）處理的則是「權限範圍可能已足夠，但取得該權杖時的使用者驗證強度或驗證時間不夠」。
+
+[RFC 9470 §2](https://www.rfc-editor.org/rfc/rfc9470#section-2) 也提醒，「驗證等級（authentication level）」與「step up」只是隱喻，規範並未定義跨系統通用的絕對強度階層；實務上代表的是從目前不被資源伺服器接受的驗證方式，重新協商切換至可被接受的驗證方式。
+
+## `insufficient_user_authentication` 與 `WWW-Authenticate` 挑戰格式（RFC 9470 §3）
+
+[RFC 9470 §3](https://www.rfc-editor.org/rfc/rfc9470#section-3) 擴充了 [Bearer 權杖](/tokens/bearer-tokens/)（[RFC 6750 §3](https://www.rfc-editor.org/rfc/rfc6750#section-3)）以及其他共用 `error` 參數的 OAuth 認證方案（例如 DPoP，[RFC 9449](https://www.rfc-editor.org/rfc/rfc9449)）：
+
+- **錯誤碼 `insufficient_user_authentication`**：註冊於 IANA OAuth Extensions Error Registry（[§10.1](https://www.rfc-editor.org/rfc/rfc9470#section-10.1)），搭配 HTTP `401 Unauthorized` 使用，表示本次請求攜帶的存取權杖所對應的使用者驗證事件不符合受保護資源的要求。
+- **挑戰參數 `acr_values`**：以空白分隔、依偏好順序排列的<strong>驗證脈絡類別參考（Authentication Context Class Reference，ACR）</strong>字串清單（概念沿用 [OpenID Connect Core 1.0 §1.2](https://openid.net/specs/openid-connect-core-1_0.html#Terminology)），資源伺服器要求存取權杖對應的驗證事件滿足其中任一值（例如代表 MFA 或高保證等級的識別碼）。
+- **挑戰參數 `max_age`**：允許距離上次「主動使用者驗證事件」（使用者實際與授權伺服器互動完成驗證提示）經過的最大秒數。依 [RFC 9110 §11.2](https://www.rfc-editor.org/rfc/rfc9110#section-11.2) 的 HTTP auth-param 語法，值可用 token 或 quoted-string 表示（如 `max_age="300"` 或 `max_age=300`），且必須為非負整數。
+- **同時要求多項條件**：資源伺服器<strong>可以（MAY）</strong>在同一份挑戰中同時帶入 `acr_values` 與 `max_age`；若請求同時缺少必要權限，也<strong>可以（MAY）</strong>依 [RFC 6750 §3.1](https://www.rfc-editor.org/rfc/rfc6750#section-3.1) 一併附上 `scope` 屬性。
+
+### 挑戰回應範例
+
+要求指定驗證強度（例如需要 MFA，為閱讀方便分行顯示，實際傳輸可為單行標頭）：
+
+```http
+HTTP/1.1 401 Unauthorized
+WWW-Authenticate: Bearer error="insufficient_user_authentication",
+  error_description="A different authentication level is required",
+  acr_values="urn:example:loa:mfa"
+```
+
+同時要求指定驗證強度與近時驗證（例如 60 秒內完成 MFA）：
+
+```http
+HTTP/1.1 401 Unauthorized
+WWW-Authenticate: Bearer error="insufficient_user_authentication",
+  error_description="Recent MFA authentication is required",
+  acr_values="urn:example:loa:mfa",
+  max_age="60"
+```
+
+## 完整 Step-up 互動流程（RFC 9470 §2–§6）
+
+以下序列圖展示用戶端已持有一般存取權杖後，遭遇 Step-up 挑戰並取得新權杖重試請求的完整互動（對應 [RFC 9470 §2](https://www.rfc-editor.org/rfc/rfc9470#section-2) 並展開瀏覽器與權杖端點步驟）：
+
+```text
++----------+     +--------+     +--------+     +----------+
+|資源伺服器|     | 用戶端 |     | 瀏覽器 |     |授權伺服器|
+|   (RS)   |     |(Client)|     |  (UA)  |     |   (AS)   |
++----------+     +--------+     +--------+     +----------+
+     |               |              |               |
+     | (1) 帶舊 AT   |              |               |
+     |<--------------|              |               |
+     | (2) 401 挑戰  |              |               |
+     | acr / max_age |              |               |
+     |-------------->|              |               |
+     |               | (3) 302 導向 |               |
+     |               |------------->|               |
+     |               |              | (4) /authorize|
+     |               |              | 帶 acr/max_age|
+     |               |              |-------------->|
+     |               |              |  完成 MFA 等  |
+     |               |              |  驗證，回 code|
+     |               |              |<--------------|
+     |               | (5) 回呼 code|               |
+     |               |<-------------|               |
+     |               |              |(6) POST /token|
+     |               |--------------+-------------->|
+     |               |              | 新 AT 含 acr  |
+     |               |              | 與 auth_time  |
+     |               |<-------------+---------------|
+     | (7) 帶新 AT   |              |               |
+     |<--------------|              |               |
+     | (8) 200 OK    |              |               |
+     |-------------->|              |               |
+```
+
+1. **以既有權杖呼叫受保護資源**：用戶端攜帶先前取得的一般存取權杖呼叫資源伺服器（例如發起高金額轉帳 `POST /transfers`）。
+2. **資源伺服器檢查並回傳 `401` 挑戰**：資源伺服器檢查權杖中的驗證資訊（如 `acr` 與 `auth_time`），發現強度或新鮮度不符本次操作要求，於是回傳 `401 Unauthorized` 與 `WWW-Authenticate: Bearer error="insufficient_user_authentication"`，附上所需的 `acr_values` 與／或 `max_age`（[§3](https://www.rfc-editor.org/rfc/rfc9470#section-3)）。
+3. **用戶端解析挑戰並導向授權伺服器**：收到 `insufficient_user_authentication` 後，用戶端<strong>應該（SHOULD）</strong>從 `WWW-Authenticate` 解析 `acr_values` 與 `max_age`，組出新的授權請求並透過使用者代理導向授權端點（[§4](https://www.rfc-editor.org/rfc/rfc9470#section-4)）。
+4. **使用者完成進階驗證**：授權伺服器依授權請求中的 `acr_values` 與 `max_age` 提示使用者完成相應驗證（例如補做 MFA 或重新輸入憑證），完成後核發授權碼（[§4](https://www.rfc-editor.org/rfc/rfc9470#section-4)、[§5](https://www.rfc-editor.org/rfc/rfc9470#section-5)）。
+5. **瀏覽器回呼用戶端**：使用者代理將授權碼導回用戶端的 `redirect_uri`。
+6. **換取含最新驗證資訊的新存取權杖**：用戶端向權杖端點以授權碼（搭配 PKCE `code_verifier`）兌換新存取權杖；該權杖直接攜帶或透過內省關聯此次驗證事件的 `acr` 與 `auth_time`（[§6](https://www.rfc-editor.org/rfc/rfc9470#section-6)）。
+7. **以新存取權杖重試原請求**：用戶端使用新取得的高驗證強度存取權杖重新送出步驟 `(1)` 的請求。
+8. **驗證通過並回傳資源**：資源伺服器確認新權杖的 `acr` 與 `auth_time` 符合要求，執行操作並回傳 `200 OK`。
+
+### 步驟 3–4 的授權請求範例（RFC 9470 §4）
+
+用戶端依步驟 `(2)` 收到的挑戰，將 `acr_values` 與 `max_age` 直接放入授權端點查詢參數（這兩個參數皆沿用 [OpenID Connect Core 1.0 §3.1.2.1](https://openid.net/specs/openid-connect-core-1_0.html#AuthRequest) 的選用參數定義；範例依現代實務加入 PKCE 與 `state`）：
+
+```http
+GET /authorize?response_type=code
+  &client_id=example-app
+  &redirect_uri=https%3A%2F%2Fapp.example.com%2Fcallback
+  &state=tNwzQ87pC6llebpmac_IDeeq
+  &code_challenge=E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM
+  &code_challenge_method=S256
+  &scope=transfers.write
+  &acr_values=urn%3Aexample%3Aloa%3Amfa
+  &max_age=60 HTTP/1.1
+Host: as.example.com
+```
+
+## 授權伺服器處理與權杖傳遞驗證資訊（RFC 9470 §5–§7）
+
+### 授權回應與 `unmet_authentication_requirements`（RFC 9470 §5）
+
+在傳統 [OpenID Connect Core 1.0 §5.5.1.1](https://openid.net/specs/openid-connect-core-1_0.html#IndividualClaimsRequests) 中，`acr_values` 被視為自願性質（voluntary）：授權伺服器<strong>可以（MAY）</strong>嘗試滿足，若無法達到則<strong>應該（SHOULD）</strong>在 ID Token 的 `acr` 聲明填入目前工作階段的實際驗證等級並繼續核發；而依 [§3.1.2.1](https://openid.net/specs/openid-connect-core-1_0.html#AuthRequest)，只要請求包含 `max_age`，授權伺服器<strong>必須（MUST）</strong>在核發的 ID Token 帶入 `auth_time` 聲明。
+
+然而在 [RFC 9470 §5](https://www.rfc-editor.org/rfc/rfc9470#section-5) 的存取權杖場景下，若授權伺服器對無法滿足的 `acr_values` 仍然「勉為其難核發低等級存取權杖」，用戶端拿去呼叫資源伺服器後只會再次收到 `401` 挑戰，陷入無限迴圈。因此 RFC 9470 §5 明確建議：
+
+- 授權伺服器處理 `acr_values` 與 `max_age` 時，應在核發的**存取權杖**中反映 `acr` 與 `auth_time` 資訊。
+- 針對存取權杖，授權伺服器<strong>應該（SHOULD）</strong>將請求的 `acr_values` 視為成功滿足請求的**必要條件**：成功達到時於存取權杖中寫入該 `acr` 值；**無法達成時則讓授權請求失敗**，並回傳定義於 [OpenID Connect Core Error Code `unmet_authentication_requirements` 1.0](https://openid.net/specs/openid-connect-unmet-authentication-requirements-1_0.html) 的錯誤碼 `unmet_authentication_requirements`。
+
+```http
+HTTP/1.1 302 Found
+Location: https://app.example.com/callback?
+  error=unmet_authentication_requirements
+  &error_description=The+requested+ACR+value+could+not+be+satisfied
+  &state=tNwzQ87pC6llebpmac_IDeeq
+```
+
+### 與 OIDC `prompt=login` 的實務差異
+
+在 [OIDC 登入流程實作](/oidc/sign-in/)中，開發者也常使用 `prompt=login` 要求重新驗證，但它與 RFC 9470 所用的 `max_age`／`acr_values` 角色不同：
+
+| 機制           | 定義來源                                                                                | 控制目標                                              | 規範對 `auth_time`／`acr` 的保障                                                                                                                     |
+| -------------- | --------------------------------------------------------------------------------------- | ----------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `acr_values`   | [OIDC Core §3.1.2.1](https://openid.net/specs/openid-connect-core-1_0.html#AuthRequest) | 指定「驗證強度／方式類別」（如 MFA、硬體金鑰）        | [RFC 9470 §5](https://www.rfc-editor.org/rfc/rfc9470#section-5) 建議視為必要條件並於權杖寫入 `acr`，無法滿足時回 `unmet_authentication_requirements` |
+| `max_age`      | [OIDC Core §3.1.2.1](https://openid.net/specs/openid-connect-core-1_0.html#AuthRequest) | 指定「距上次主動驗證的最大秒數」（`0` 強制重驗）      | OIDC Core 要求 ID Token **MUST** 帶 `auth_time`；RFC 9470 讓存取權杖帶 `auth_time` 供資源伺服器查驗                                                  |
+| `prompt=login` | [OIDC Core §3.1.2.1](https://openid.net/specs/openid-connect-core-1_0.html#AuthRequest) | 提示 OP <strong>應該（SHOULD）</strong>重新驗證使用者 | 不表達驗證強度，且規範未強制回傳 `auth_time`；並非 RFC 9470 `WWW-Authenticate` 挑戰參數                                                              |
+
+### 資源伺服器如何讀取 `acr` 與 `auth_time`（RFC 9470 §6）
+
+資源伺服器必須能驗證權杖對應的驗證事件，[RFC 9470 §6](https://www.rfc-editor.org/rfc/rfc9470#section-6) 定義了兩種標準傳遞方式（授權伺服器與資源伺服器亦<strong>可以（MAY）</strong>約定其他方式）：
+
+#### 1. JWT 存取權杖（RFC 9470 §6.1）
+
+採用 [JWT 格式存取權杖（RFC 9068）](/tokens/jwt-access-tokens/)（[RFC 7519](https://www.rfc-editor.org/rfc/rfc7519)）時，直接使用 [RFC 9068 §2.2.1](https://www.rfc-editor.org/rfc/rfc9068#section-2.2.1) 既有的 `acr` 與 `auth_time` 聲明。
+
+[RFC 9470 §6.1](https://www.rfc-editor.org/rfc/rfc9470#section-6.1) 特別強調：**`auth_time` 與 `acr` 反映的是使用者實際完成驗證的時間與脈絡，在後續以更新權杖換發（renew）存取權杖時不會隨之更新**（否則單靠刷新權杖就能偽造「剛剛才驗證過」的假象）。
+
+```json
+{
+  "iss": "https://as.example.com",
+  "sub": "user-1234",
+  "aud": "https://api.example.com",
+  "exp": 1798621800,
+  "iat": 1798620000,
+  "jti": "e1j3V_bKic8-LAEB_lccD0G",
+  "client_id": "example-app",
+  "scope": "transfers.write",
+  "auth_time": 1798619995,
+  "acr": "urn:example:loa:mfa"
+}
+```
+
+#### 2. 權杖內省回應（RFC 9470 §6.2）
+
+若採用不透明權杖搭配[權杖內省（RFC 7662）](/tokens/token-introspection/)，[RFC 9470 §6.2](https://www.rfc-editor.org/rfc/rfc9470#section-6.2) 與 [§10.2](https://www.rfc-editor.org/rfc/rfc9470#section-10.2) 在 IANA OAuth Token Introspection Response 註冊表新增兩個頂層成員：
+
+- **`acr`**（JSON 字串）：本次驗證事件所滿足的驗證脈絡類別參考值。
+- **`auth_time`**（JSON 數字）：使用者驗證發生時間，自 `1970-01-01T00:00:00Z` 起的 UTC 秒數。
+
+```http
+HTTP/1.1 200 OK
+Content-Type: application/json
+
+{
+  "active": true,
+  "client_id": "example-app",
+  "scope": "transfers.write",
+  "sub": "user-1234",
+  "aud": "https://api.example.com",
+  "iss": "https://as.example.com",
+  "exp": 1798621800,
+  "iat": 1798620000,
+  "auth_time": 1798619995,
+  "acr": "urn:example:loa:mfa"
+}
+```
+
+### 授權伺服器 Metadata 宣告（RFC 9470 §7）
+
+授權伺服器可在 [RFC 8414](https://www.rfc-editor.org/rfc/rfc8414) 的[授權伺服器 Metadata](/discovery/authorization-server-metadata/) 中加入 `acr_values_supported`（原定義於 [OpenID Connect Discovery 1.0 §3](https://openid.net/specs/openid-connect-discovery-1_0.html#ProviderMetadata)）。該欄位存在即表示授權伺服器理解並會處理授權請求中的 `acr_values` 與 `max_age` 參數（[RFC 9470 §7](https://www.rfc-editor.org/rfc/rfc9470#section-7)）。
+
+## 安全、隱私與實作考量（RFC 9470 §2、§8–§9）
+
+部署 Step-up 驗證挑戰時，需留意下列規範要求與實務陷阱：
+
+- **切勿將 OAuth 當成身分驗證協定（[§9](https://www.rfc-editor.org/rfc/rfc9470#section-9)）**：RFC 9470 明確規定本規格<strong>絕對不能（MUST NOT）</strong>被用來將 OAuth 定位為驗證協定。它只負責讓資源伺服器取得「使用者如何向授權伺服器完成驗證」的資訊並請求升階，實際的使用者驗證與工作階段管理仍仰賴底層獨立的驗證層（例如 [OpenID Connect](/oidc/core/)）。
+- **避免資訊與隱私外洩（[§9](https://www.rfc-editor.org/rfc/rfc9470#section-9)）**：
+  - 資源伺服器在挑戰中回傳的 `acr_values` 可能無意間暴露敏感資訊——例如僅對高權限帳號要求高保證等級的 `acr`，可能讓攻擊者藉此鎖定高價值魚叉式釣魚目標。實作者應審慎評估何時、對誰揭露何種 `acr_values`。
+  - 資源伺服器<strong>可以（MAY）</strong>在執行常規權杖驗證（如驗簽或內省）之前或之後決定是否回傳挑戰；但若**尚未驗證請求帶有有效權杖就直接回傳 Step-up 挑戰**，將會向未認證的攻擊者洩漏受保護資源所需的驗證屬性。
+- **防範惡意資源伺服器濫用使用者互動（[§9](https://www.rfc-editor.org/rfc/rfc9470#section-9)）**：因本協定允許資源伺服器主動觸發瀏覽器重新導向與使用者驗證互動，用戶端與授權伺服器應考量惡意資源伺服器藉此反覆騷擾使用者（如 MFA 疲勞攻擊或釣魚誘導）的風險。
+- **防止無限挑戰迴圈（[§5](https://www.rfc-editor.org/rfc/rfc9470#section-5)、[§8](https://www.rfc-editor.org/rfc/rfc9470#section-8)）**：除授權伺服器應在無法滿足 `acr_values` 時回傳 `unmet_authentication_requirements` 外，用戶端本身也應對同一次操作設下有限的重試上限與終止錯誤處理，避免因 RS 與 AS 政策不一致（例如 RS 要求了 AS 不認識的 `acr` 或 `max_age` 過短、時鐘偏移）造成瀏覽器無限重導。
+- **用戶端不得解析存取權杖與權杖快取策略（[§2](https://www.rfc-editor.org/rfc/rfc9470#section-2)）**：依 [RFC 6749](https://www.rfc-editor.org/rfc/rfc6749) 與 [RFC 9068 §6](https://www.rfc-editor.org/rfc/rfc9068#section-6)，用戶端<strong>絕對不能（MUST NOT）</strong>嘗試拆解存取權杖內容來查看 `acr` 或 `auth_time`。此外，高驗證強度的權杖往往伴隨較短效期；若用戶端將它全面覆蓋掉一般操作用的權杖，可能導致日常請求頻繁跳出驗證提示，因此可視場景分別保存一般權杖與高驗證等級權杖，或僅為單次敏感呼叫使用新權杖（[§2](https://www.rfc-editor.org/rfc/rfc9470#section-2)）。
+
+<Aside type="tip" title="對齊 RS 與 AS 的 ACR 詞彙表與時鐘">
+
+RFC 9470 不定義標準化的 ACR 字串值清單，也不規範資源伺服器如何訂定或發布政策（[§3](https://www.rfc-editor.org/rfc/rfc9470#section-3)、[§8](https://www.rfc-editor.org/rfc/rfc9470#section-8)）。上線前務必確認資源伺服器在 `acr_values` 送出的每個值都列於授權伺服器的 `acr_values_supported` 且有對應的驗證流程，並同步兩端伺服器時鐘（NTP）與對 `max_age` 預留合理容忍誤差。
+
+</Aside>
+
+## 參考資料
+
+- [RFC 9470: OAuth 2.0 Step Up Authentication Challenge Protocol](https://www.rfc-editor.org/rfc/rfc9470)
+- [RFC 6749: The OAuth 2.0 Authorization Framework](https://www.rfc-editor.org/rfc/rfc6749)
+- [RFC 6750: The OAuth 2.0 Authorization Framework: Bearer Token Usage](https://www.rfc-editor.org/rfc/rfc6750)
+- [RFC 7519: JSON Web Token (JWT)](https://www.rfc-editor.org/rfc/rfc7519)
+- [RFC 7662: OAuth 2.0 Token Introspection](https://www.rfc-editor.org/rfc/rfc7662)
+- [RFC 8414: OAuth 2.0 Authorization Server Metadata](https://www.rfc-editor.org/rfc/rfc8414)
+- [RFC 9068: JSON Web Token (JWT) Profile for OAuth 2.0 Access Tokens](https://www.rfc-editor.org/rfc/rfc9068)
+- [RFC 9110: HTTP Semantics](https://www.rfc-editor.org/rfc/rfc9110)
+- [RFC 9449: OAuth 2.0 Demonstrating Proof of Possession (DPoP)](https://www.rfc-editor.org/rfc/rfc9449)
+- [OpenID Connect Core 1.0](https://openid.net/specs/openid-connect-core-1_0.html)
+- [OpenID Connect Discovery 1.0](https://openid.net/specs/openid-connect-discovery-1_0.html)
+- [OpenID Connect Core Error Code `unmet_authentication_requirements` 1.0](https://openid.net/specs/openid-connect-unmet-authentication-requirements-1_0.html)

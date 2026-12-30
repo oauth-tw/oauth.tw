@@ -386,6 +386,8 @@ CREATE TABLE user_identities (
 - **`prompt=login`**：請求 OP <strong>應該（SHOULD）</strong>提示使用者重新進行身分驗證；若 OP 無法重新驗證，<strong>必須（MUST）</strong>回傳錯誤（通常為 `login_required`）。需注意，僅傳送 `prompt=login` 時規範並未強制 OP 回傳 `auth_time`；若應用程式需要以聲明確認驗證時間夠新，建議搭配 `max_age` 並驗證 ID Token 中的 `auth_time`。
 - **`max_age=<秒數>`**：指定允許距離上次主動驗證經過的最大秒數（`max_age=0` 等同 `prompt=login`）。若已超過上限，OP <strong>必須（MUST）</strong>嘗試主動重新驗證，且回傳的 ID Token <strong>必須（MUST）</strong>包含 `auth_time` 聲明；依賴方收到 ID Token 後<strong>應該（SHOULD）</strong>檢查 `auth_time`（[§3.1.3.7 第 13 步](https://openid.net/specs/openid-connect-core-1_0.html#IDTokenValidation)），確認驗證時間夠新才放行敏感操作。
 
+若是由後端 API（資源伺服器）在執行期依操作風險主動發起 HTTP `401` 進階驗證挑戰，讓用戶端動態補做 MFA 或近時驗證，詳見 [Step-up 驗證挑戰（RFC 9470）](/extensions/step-up-authentication/)。
+
 ### 登出的範圍與延伸規格
 
 實作登出功能時，應先明確界定「只登出本應用」還是「連同 OP 與其他應用一起登出」：
