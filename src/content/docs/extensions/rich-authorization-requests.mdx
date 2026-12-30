@@ -30,13 +30,13 @@ sidebar:
 
 [RFC 9396 §2.2](https://www.rfc-editor.org/rfc/rfc9396#section-2.2) 定義了五個跨 API 通用欄位供設計者選用（非強制要求）；各 API 亦<strong>可以（MAY）</strong>依 `type` 自行擴充專屬欄位（例如轉帳金額 `instructedAmount` 或收款人 `creditorName`）：
 
-| 欄位名稱     | 型別     | 用途說明                                                                                                                                   |
-| ------------ | -------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| `locations`  | 字串陣列 | 資源或資源伺服器位置（通常為 URI），可用來明確指定目標資源伺服器以落實受眾限制（[§12](https://www.rfc-editor.org/rfc/rfc9396#section-12)） |
-| `actions`    | 字串陣列 | 要在資源上執行的操作類型（如 `read`、`write`、`initiate`）                                                                                 |
-| `datatypes`  | 字串陣列 | 請求存取的資料類型（如 `contacts`、`photos`）                                                                                              |
-| `identifier` | 字串     | 指向該 API 下某個特定資源的識別碼（如帳戶或病歷編號）                                                                                      |
-| `privileges` | 字串陣列 | 請求的權限類型或等級（如 `admin`）                                                                                                         |
+| 欄位名稱     | 型別     | 用途說明                                                                                                                                                         |
+| ------------ | -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `locations`  | 字串陣列 | 資源或資源伺服器位置（通常為 URI），可用來明確指定目標資源伺服器以落實受眾限制（Audience Restriction，[§12](https://www.rfc-editor.org/rfc/rfc9396#section-12)） |
+| `actions`    | 字串陣列 | 要在資源上執行的操作類型（如 `read`、`write`、`initiate`）                                                                                                       |
+| `datatypes`  | 字串陣列 | 請求存取的資料類型（如 `contacts`、`photos`）                                                                                                                    |
+| `identifier` | 字串     | 指向該 API 下某個特定資源的識別碼（如帳戶或病歷編號）                                                                                                            |
+| `privileges` | 字串陣列 | 請求的權限類型或等級（如 `admin`）                                                                                                                               |
 
 ### 組合語意：單一物件為乘積、多物件為聯集
 
@@ -139,7 +139,7 @@ Cache-Control: no-store
 在權杖請求中（包含 `authorization_code`、`refresh_token` 與 `client_credentials`），用戶端可附上 `authorization_details` 指定希望核發給本次存取權杖的權限（[§6](https://www.rfc-editor.org/rfc/rfc9396#section-6)）：
 
 - **換取縮減權限的存取權杖**：例如使用者在授權階段同時同意了 `account_information` 與 `payment_initiation`，用戶端可在以授權碼或更新權杖（Refresh Token）換取存取權杖時，只要求單一 `locations`（如 `https://api.example.com/accounts`）或較少的 `actions`（如僅 `list_accounts`），取得受眾限縮、權限更小的存取權杖；此操作**不會改變**資源擁有者先前核准的完整授權（[§6.1](https://www.rfc-editor.org/rfc/rfc9396#section-6.1)）。
-- **驗證底層授權或用戶端政策**：授權伺服器須確認底層授權許可（或 `client_credentials` 的用戶端政策）涵蓋所請求的 `authorization_details`，若超出範圍則以 `invalid_authorization_details` 拒絕（[§6](https://www.rfc-editor.org/rfc/rfc9396#section-6)）。
+- **驗證底層授權或用戶端政策**：授權伺服器須確認底層授權許可（Authorization Grant）或 `client_credentials` 的用戶端政策涵蓋所請求的 `authorization_details`，若超出範圍則以 `invalid_authorization_details` 拒絕（[§6](https://www.rfc-editor.org/rfc/rfc9396#section-6)）。
 - **沒有通用的物件比對演算法（[§6.1](https://www.rfc-editor.org/rfc/rfc9396#section-6.1)）**：由於各 `type` 的欄位語意取決於個別 API 設計（例如某 API 的 `write` 可能隱含 `read`，或 `privileges: ["admin"]` 涵蓋所有讀寫權限），授權伺服器不應僅靠單純的字面 JSON 比對，而應依各 `type` 定義的領域規則判定新請求是否屬於原授權的子集。
 
 ## 資源伺服器驗證、錯誤處理與 Metadata（RFC 9396 §5、§8–§10）
@@ -149,7 +149,7 @@ Cache-Control: no-store
 為讓資源伺服器強制執行使用者同意的細粒度權限，授權伺服器<strong>必須（MUST）</strong>將核准後的 `authorization_details` 提供給資源伺服器，並<strong>可以（MAY）</strong>採用以下兩種標準方式（[§9](https://www.rfc-editor.org/rfc/rfc9396#section-9)）：
 
 - **JWT 存取權杖（[§9.1](https://www.rfc-editor.org/rfc/rfc9396#section-9.1)、[§14.2](https://www.rfc-editor.org/rfc/rfc9396#section-14.2)）**：當存取權杖採用 [JWT（RFC 7519）](/tokens/jwt/)格式（如 [JWT 格式存取權杖（RFC 9068）](/tokens/jwt-access-tokens/)）時，授權伺服器<strong>建議（RECOMMENDED）</strong>將依目標受眾過濾後的 `authorization_details` 作為頂層聲明寫入權杖中，並視資源伺服器需要一併加入 `sub`、交易追蹤碼等聲明。
-- **權杖內省回應（[§9.2](https://www.rfc-editor.org/rfc/rfc9396#section-9.2)、[§14.3](https://www.rfc-editor.org/rfc/rfc9396#section-14.3)）**：若採用不透明權杖搭配[權杖內省（RFC 7662）](/tokens/token-introspection/)，當回應包含授權細節時，<strong>必須（MUST）</strong>以頂層成員 `authorization_details` 傳遞，且其結構<strong>必須（MUST）</strong>與 §2 定義相同（可依發起內省的資源伺服器過濾或擴充）。
+- **權杖內省回應（[§9.2](https://www.rfc-editor.org/rfc/rfc9396#section-9.2)、[§14.3](https://www.rfc-editor.org/rfc/rfc9396#section-14.3)）**：若採用不透明權杖搭配[權杖內省（Token Introspection，RFC 7662）](/tokens/token-introspection/)，當回應包含授權細節時，<strong>必須（MUST）</strong>以頂層成員 `authorization_details` 傳遞，且其結構<strong>必須（MUST）</strong>與 §2 定義相同（可依發起內省的資源伺服器過濾或擴充）。
 
 以下為內省回應攜帶 `authorization_details` 的範例（JWT 存取權杖酬載亦採用相同的頂層 `authorization_details` 聲明結構）：
 
