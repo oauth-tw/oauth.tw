@@ -1,0 +1,163 @@
+---
+title: 跨裝置流程的安全性（RFC 10027）
+description: 依據 RFC 10027（BCP 247）說明跨裝置授權與工作階段轉移流程的類型、Cross-Device Consent Phishing 與 Session Phishing 攻擊原理、緩解措施、風險評估與 FIDO2／CTAP hybrid 替代方案。
+sidebar:
+  order: 9
+  label: 跨裝置流程安全性
+---
+
+> 本文依據 [RFC 10027](https://www.rfc-editor.org/rfc/rfc10027)（_Best Current Practice for Security of Cross-Device Flows_，BCP 247，2026 年 8 月），並參考 [RFC 6749](https://www.rfc-editor.org/rfc/rfc6749)、[RFC 7636](https://www.rfc-editor.org/rfc/rfc7636)、[RFC 7662](https://www.rfc-editor.org/rfc/rfc7662)、[RFC 8252](https://www.rfc-editor.org/rfc/rfc8252)、[RFC 8628](https://www.rfc-editor.org/rfc/rfc8628)、[RFC 8705](https://www.rfc-editor.org/rfc/rfc8705)、[RFC 9635](https://www.rfc-editor.org/rfc/rfc9635)（GNAP）、[OpenID Connect Core 1.0](https://openid.net/specs/openid-connect-core-1_0.html)、[OpenID Connect CIBA Core 1.0](https://openid.net/specs/openid-client-initiated-backchannel-authentication-core-1_0.html)、[OpenID4VP 1.0](https://openid.net/specs/openid-4-verifiable-presentations-1_0.html)、[OpenID4VCI 1.0](https://openid.net/specs/openid-4-verifiable-credential-issuance-1_0.html)、[SIOPv2（draft 13，草案）](https://openid.net/specs/openid-connect-self-issued-v2-1_0.html)、[OpenID CAEP 1.0](https://openid.net/specs/openid-caep-1_0-final.html)、[OpenID SSF 1.0](https://openid.net/specs/openid-sharedsignals-framework-1_0-final.html)、[W3C WebAuthn Level 3](https://www.w3.org/TR/webauthn-3/)、[FIDO CTAP 2.2](https://fidoalliance.org/specs/fido-v2.2-ps-20250714/fido-client-to-authenticator-protocol-v2.2-ps-20250714.html) 與 [W3C Digital Credentials API（W3C Working Draft，2026-12-04，草案）](https://www.w3.org/TR/digital-credentials/)，內容查證於 2026 年 12 月。
+
+**[RFC 10027](https://www.rfc-editor.org/rfc/rfc10027)**（BCP 247，2026 年 8 月發布）是 IETF OAuth 工作小組針對<strong>跨裝置流程（Cross-Device Flow）</strong>制定的安全最佳實務。舉凡用手機掃描智慧電視上的 QR Code 登入串流平台、在手機瀏覽器輸入短代碼（`user_code`）替 CLI 工具授權，或批准推播至手機的登入／交易請求，皆屬於跨裝置流程的範疇。
+
+[裝置授權流程（Device Authorization Grant，RFC 8628）](/grant-types/device-code/)與[輸入受限裝置](/app-types/devices/)兩篇文章已分別介紹裝置授權流程的協定細節與基本 UX 考量；本文則聚焦於 RFC 10027 這份 BCP 本身，系統性整理跨裝置流程的分類、為何這類流程即使啟用多因素驗證（Multi-Factor Authentication，MFA）仍難防釣魚、實務緩解措施與限制，以及協定選型與替代方案。
+
+## 跨裝置流程的角色與類型
+
+RFC 10027 將跨裝置流程涉及的兩台終端裝置抽象為兩個角色（[RFC 10027 §1.1](https://www.rfc-editor.org/rfc/rfc10027#section-1.1)、[§1.2](https://www.rfc-editor.org/rfc/rfc10027#section-1.2)）：
+
+- **消費裝置（Consumption Device）**：最終取得授權或承接工作階段、用來存取受保護資源的裝置，例如智慧電視、數位白板、公用自助機台（Kiosk）、桌上型電腦或新開通的手機 App。
+- **授權裝置（Authorization Device）**：使用者個人信任、用來驗證身分並核准授權或發起工作階段轉移的第二台裝置，通常是使用者的智慧型手機或已登入的個人電腦。
+
+除了兩台裝置之外，[RFC 10027 §1.4](https://www.rfc-editor.org/rfc/rfc10027#section-1.4) 沿用 [RFC 6749](https://www.rfc-editor.org/rfc/rfc6749) 的術語定義，流程同樣涉及負責核發權杖或處理工作階段轉移的**授權伺服器（Authorization Server，AS）**、託管受保護資源的**資源伺服器（Resource Server，RS）**，以及在消費裝置上請求權限的**用戶端（Client）**。
+
+### 兩大使用情境與四種互動模式
+
+[RFC 10027 §3](https://www.rfc-editor.org/rfc/rfc10027#section-3) 將跨裝置流程分為兩大使用情境與四種協定模式：
+
+| 情境分類                                                           | 模式名稱                                                                                                                            | 運作方式                                                                                                                         | 代表協定與場景                                                                                                                     |
+| ------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| **跨裝置授權**<br/>（Cross-Device Authorization，§3.1）            | **使用者傳遞工作階段資料**<br/>（User-Transferred Session Data，[§3.1.1](https://www.rfc-editor.org/rfc/rfc10027#section-3.1.1)）   | 消費裝置向 AS 取得 QR Code 或短代碼；使用者在授權裝置掃描或輸入代碼後向 AS 驗證並核准，消費裝置輪詢取得存取權杖（Access Token）  | OAuth 2.0 裝置授權流程（[RFC 8628](https://www.rfc-editor.org/rfc/rfc8628)）、跨裝置 OpenID4VP／SIOPv2 掃碼                        |
+| 跨裝置授權（§3.1）                                                 | **後端通道傳遞工作階段**<br/>（Backchannel-Transferred Session，[§3.1.2](https://www.rfc-editor.org/rfc/rfc10027#section-3.1.2)）   | 消費裝置透過後端請求 AS；AS 主動以推播通知、簡訊或電子郵件聯繫授權裝置請求使用者核准，再將授權結果交給消費裝置                   | [OpenID Connect CIBA](https://openid.net/specs/openid-client-initiated-backchannel-authentication-core-1_0.html)、銀行交易推播核准 |
+| 跨裝置授權（§3.1）                                                 | **使用者傳遞授權資料**<br/>（User-Transferred Authorization Data，[§3.1.3](https://www.rfc-editor.org/rfc/rfc10027#section-3.1.3)） | 消費裝置透過後端請求授權；AS 將授權資料（如 6 位數驗證碼）送到授權裝置，使用者讀出後再輸入回消費裝置送交 AS 驗證                 | 簡訊／電子郵件／App 驗證碼回填至另一台裝置                                                                                         |
+| **跨裝置工作階段轉移**<br/>（Cross-Device Session Transfer，§3.2） | **跨裝置工作階段轉移模式**<br/>（Cross-Device Session Transfer，[§3.2.1](https://www.rfc-editor.org/rfc/rfc10027#section-3.2.1)）   | 使用者已在授權裝置完成登入並請求工作階段轉移碼（或 QR Code），改由消費裝置掃描或輸入該轉移碼，直接承接既有登入狀態而不需重新驗證 | 將裝置加入網路、已登入網頁引導開通行動 App、OpenID4VCI Pre-Authorized Code 流程                                                    |
+
+### 適用協定範圍與同裝置禁用原則
+
+根據 [RFC 10027 §2](https://www.rfc-editor.org/rfc/rfc10027#section-2) 與 [§5](https://www.rfc-editor.org/rfc/rfc10027#section-5)，這份最佳實務適用於所有「仰賴使用者來認證兩台裝置之間通道」的跨裝置協定，包含 OAuth 2.0 裝置授權流程（[RFC 8628](https://www.rfc-editor.org/rfc/rfc8628)）、OpenID CIBA、Self-Issued OpenID Provider v2（SIOPv2，draft 13）、OpenID for Verifiable Presentations（OpenID4VP 1.0）以及 OpenID for Verifiable Credential Issuance（OpenID4VCI 1.0）中的 Pre-Authorized Code 流程。
+
+此外，[RFC 10027 §5](https://www.rfc-editor.org/rfc/rfc10027#section-5) 明確規定：
+
+- 跨裝置協定<strong>不應該（SHOULD NOT）</strong>用於同裝置情境（消費裝置與授權裝置為同一台裝置）。[RFC 10027 §5](https://www.rfc-editor.org/rfc/rfc10027#section-5) 指出，在同裝置情境中改用 [OpenID Connect Core 1.0](/oidc/core/) 或 [OAuth 2.0 授權碼流程（Authorization Code Flow）](/grant-types/authorization-code/)（[RFC 6749](https://www.rfc-editor.org/rfc/rfc6749)）更為合適；依現行 OAuth 安全實務，也應搭配 [PKCE](/grant-types/pkce/)（[RFC 7636](https://www.rfc-editor.org/rfc/rfc7636)），原生應用程式則應遵循 [RFC 8252](https://www.rfc-editor.org/rfc/rfc8252)（見[行動與原生應用程式](/app-types/native-apps/)）。
+- 若單一協定同時支援同裝置與跨裝置模式（如 SIOPv2 或 OpenID4VP），在同裝置情境中<strong>不應該（SHOULD NOT）</strong>啟用跨裝置模式；若實作者仍執意在同裝置使用跨裝置模式，則<strong>應該（SHOULD）</strong>套用 RFC 10027 建議的緩解措施。
+
+## Cross-Device Consent Phishing（CDCP）與 CDSP 攻擊方式
+
+跨裝置流程最根本的安全弱點，在於**消費裝置與授權裝置之間沒有經過驗證的通訊通道（Unauthenticated Channel）**，兩台裝置未直接連線且彼此無法互相認證（[RFC 10027 §1.1](https://www.rfc-editor.org/rfc/rfc10027#section-1.1)、[§4](https://www.rfc-editor.org/rfc/rfc10027#section-4)）；在多數傳統跨裝置流程中，協定本身也沒有內建實體近距離驗證或工作階段綁定。
+
+當 QR Code、`user_code` 或推播請求出現在授權裝置面前時，協定把「判斷這筆請求是否真的出自自己眼前這台消費裝置」的責任完全轉嫁給終端使用者。攻擊者只需運用社交工程竄改請求脈絡，就能發動<strong>跨裝置同意釣魚（Cross-Device Consent Phishing，CDCP）</strong>攻擊（[RFC 10027 §4.1.1](https://www.rfc-editor.org/rfc/rfc10027#section-4.1.1)）：
+
+```mermaid
+sequenceDiagram
+    participant A as 攻擊者裝置<br/>(消費裝置)
+    participant AS as 授權伺服器<br/>(AS)
+    participant V as 受害者<br/>(Victim)
+    participant D as 受害者手機<br/>(授權裝置)
+
+    A->>AS: (1) 發起跨裝置授權請求
+    AS-->>A: (2) 回傳 QR Code／<br/>user_code（並開始輪詢）
+    A->>V: (3) 透過釣魚信、簡訊或<br/>偽造網頁轉發代碼並偽造情境
+    V->>D: (4) 在個人信任手機掃碼<br/>或輸入 user_code
+    D->>AS: (5) 提交代碼並開啟同意頁
+    AS-->>D: (6) 要求登入（含 MFA／<br/>passkey）與核准同意
+    V->>D: (7) 通過身分驗證並<br/>按下同意（Consent）
+    D->>AS: (8) 送出核准結果
+    AS-->>A: (9) 輪詢成功，核發<br/>存取權杖與更新權杖
+```
+
+如上圖所示，攻擊者先在自己的消費裝置向授權伺服器發起跨裝置授權請求並取得代碼（步驟 (1)–(2)），接著透過釣魚信、簡訊或偽造網頁將代碼連同捏造的情境轉交給受害者（步驟 (3)）。受害者在個人信任手機掃碼或輸入代碼後，授權裝置連線至真實的授權伺服器並完成身分驗證與同意（步驟 (4)–(8)）；授權伺服器隨即在輪詢回應中，將存取權杖與更新權杖（Refresh Token）直接核發給攻擊者的消費裝置（步驟 (9)）。
+
+### 為什麼抗釣魚 MFA（含 WebAuthn／passkeys）擋不住 CDCP？
+
+傳統釣魚攻擊的目標是**竊取帳密或一次性驗證碼（One-Time Password，OTP）**；然而 [RFC 10027 §1.1](https://www.rfc-editor.org/rfc/rfc10027#section-1.1) 指出，CDCP 跳過了收集憑證的步驟，轉而誘騙使用者直接在授權裝置上核准授權，因此**即使已部署多因素驗證依然有效**。這也說明了為何連綁定來源（Origin-Bound）的 [WebAuthn](/related/webauthn/) 或 [passkeys](/related/passkeys/) 都無法單獨攔截 CDCP：
+
+1. **全程互動對象皆為真實網域**：受害者在授權裝置上操作的是貨真價實的授權伺服器與受信任的使用者介面（[RFC 10027 §4.3.2](https://www.rfc-editor.org/rfc/rfc10027#section-4.3.2)），因此以網域來源比對為核心的 WebAuthn／passkeys 來源綁定機制不會觸發攔截。
+2. **攻擊者無須接觸驗證憑證**：攻擊者根本不需要碰觸受害者的密碼、OTP 或私密金鑰，只要說服受害者在授權裝置上按下<strong>同意（Consent）</strong>即可（[§1.1](https://www.rfc-editor.org/rfc/rfc10027#section-1.1)）。
+3. **核准後權杖直接送往攻擊者裝置**：一旦授權完成，存取權杖與更新權杖會直接送進攻擊者控制的那台消費裝置，攻擊者隨即可橫向存取受保護資源，甚至將權杖外洩轉售（[§1.1](https://www.rfc-editor.org/rfc/rfc10027#section-1.1)）。
+
+在<strong>後端通道傳遞模式（如 CIBA）</strong>下，攻擊者甚至不需要誘騙受害者掃碼——只要知道或猜出受害者的帳號識別碼，就能反覆向授權裝置發送推播請求，搭配「同意請求疲勞轟炸（Consent Request Overload）」誘使受害者誤按核准（[RFC 10027 §4.1.2](https://www.rfc-editor.org/rfc/rfc10027#section-4.1.2)、[§4.3.9](https://www.rfc-editor.org/rfc/rfc10027#section-4.3.9)）。
+
+而在**跨裝置工作階段轉移流程**中，同樣的無驗證通道缺陷會演變為<strong>跨裝置工作階段釣魚（Cross-Device Session Phishing，CDSP）</strong>（[RFC 10027 §4.2](https://www.rfc-editor.org/rfc/rfc10027#section-4.2)）：攻擊者誘騙已在授權裝置登入的受害者主動產出工作階段轉移碼（例如以客服協助排查為藉口要求分享螢幕上的 QR Code），再由攻擊者的消費裝置掃描或輸入，直接接管受害者的已驗證工作階段。
+
+## RFC 10027 的五大最佳實務與風險評估
+
+面對無驗證通道的本質限制，[RFC 10027 §2](https://www.rfc-editor.org/rfc/rfc10027#section-2) 提出五項核心最佳實務，將「事前風險評估」提升為強制門檻：
+
+1. **導入前必須執行風險評估**：實作者<strong>必須（MUST）</strong>在實作跨裝置流程之前完成風險評估，權衡 CDCP 與 CDSP 攻擊帶來的風險以及對使用者的便利效益。
+2. **風險無法充分緩解時應避免使用**：若評估後的風險無法透過控制措施降至可接受水準，實作者<strong>應該（SHOULD）</strong>避免採用跨裝置流程。
+3. **遵循協定選型指引**：實作者<strong>應該（SHOULD）</strong>依照 [RFC 10027 §6.2](https://www.rfc-editor.org/rfc/rfc10027#section-6.2) 的建議挑選抗攻擊能力較高的協定（詳見下方協定選型比較，而非一律直接套用裝置授權流程）。
+4. **必須挑選對應的實務緩解措施**：實作者<strong>必須（MUST）</strong>針對風險評估中辨識出的威脅，從 [RFC 10027 §6.1](https://www.rfc-editor.org/rfc/rfc10027#section-6.1) 選用合適的緩解控制措施。
+5. **儘可能納入近距離驗證**：只要條件允許，實作者<strong>應該（SHOULD）</strong>將[近距離驗證（Proximity，§6.1.1）](https://www.rfc-editor.org/rfc/rfc10027#section-6.1.1)納入緩解措施之一。
+
+在執行風險評估時，可從數個實務面向綜合權衡：受保護資源是否屬於敏感、高價值或關鍵業務資源（[RFC 10027 §6.2.1.5](https://www.rfc-editor.org/rfc/rfc10027#section-6.2.1.5) 特別指出應避免在此類資源上使用裝置授權流程，實務上例如高價值金融操作或企業管理權限）、消費裝置是否具備同裝置驗證或藍牙低功耗（Bluetooth Low Energy，BLE）能力、裝置與網路是否處於受信任的管理邊界內，以及權杖一旦遭竊後的橫向移動影響範圍。
+
+## 實務緩解措施與限制（RFC 10027 §6.1）
+
+[RFC 10027 §6](https://www.rfc-editor.org/rfc/rfc10027#section-6) 指出，一般終端使用者並非資訊安全專家，緩解策略不能只靠使用者警覺，而應圍繞三個目標設計：**降低對使用者判斷的依賴**、**提供更清楚的決策脈絡**，以及**在誤授權發生後縮減損害並迅速補救**。
+
+[RFC 10027 §6.1](https://www.rfc-editor.org/rfc/rfc10027#section-6.1) 列舉了 17 項實務緩解措施，並於 [§6.1.18（Table 1）](https://www.rfc-editor.org/rfc/rfc10027#section-6.1.18)依「**預防（Prevent）**」、「**中斷（Disrupt）**」與「**復原／縮減影響（Recover）**」分類；實務上需組合多項控制，因為單一措施多有其限制：
+
+| 緩解類別                   | 代表措施與 RFC 10027 章節                                                                                                                                                                                                                                                                                                                                                               | 作用階段                     | 實務作法與主要限制                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **建立實體近距離**         | 建立近距離驗證（[§6.1.1](https://www.rfc-editor.org/rfc/rfc10027#section-6.1.1)）                                                                                                                                                                                                                                                                                                       | 預防、中斷                   | 透過實體連線、無線近距離技術（NFC、BLE、UWB，其中以 BLE 為基礎的 FIDO／WebAuthn 跨裝置流程為 **RECOMMENDED** 作法）、共享網路或相對地理位置驗證兩台裝置是否鄰近。<br/>**限制**：AS 無法獨自量測實體距離，須依賴裝置或協定回報；消費裝置連 Wi-Fi 而手機走行動網路時，共享網路比對會失準；IP 定位在跨區邊界亦可能誤判。                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| **限制發起邊界**           | 受信任裝置（[§6.1.7](https://www.rfc-editor.org/rfc/rfc10027#section-6.1.7)）、受信任網路（[§6.1.8](https://www.rfc-editor.org/rfc/rfc10027#section-6.1.8)）、先驗證再發起（[§6.1.15](https://www.rfc-editor.org/rfc/rfc10027#section-6.1.15)）、速率限制（[§6.1.11](https://www.rfc-editor.org/rfc/rfc10027#section-6.1.11)）                                                          | 預防（速率限制亦具中斷效果） | 限制僅由受信任裝置發起跨裝置流程（[§6.1.7](https://www.rfc-editor.org/rfc/rfc10027#section-6.1.7) 可限定智慧電視或數位白板等特定裝置類型、預先註冊裝置，或受管裝置並搭配硬體根信任如 TPM）、限定受信任網路或企業安全邊界（[§6.1.8](https://www.rfc-editor.org/rfc/rfc10027#section-6.1.8)）、要求先在消費裝置完成抗釣魚登入再發起（[§6.1.15](https://www.rfc-editor.org/rfc/rfc10027#section-6.1.15)），並搭配速率限制減緩大規模申請代碼或推播轟炸（[§6.1.11](https://www.rfc-editor.org/rfc/rfc10027#section-6.1.11)）。<br/>**限制**：未經密碼學驗證或證明的裝置類型與身分仍可能遭偽造，且攻擊者仍可能接觸受信任裝置並重複發起請求（§6.1.7）；在網路不受服務提供者控制的消費場景中，網路層限制往往不可行，即使部署也<strong>應該（SHOULD）</strong>與其他控制併用達成縱深防禦（§6.1.8）；先驗證再發起則要求消費裝置本身具備足夠的輸入與抗釣魚能力（§6.1.15）。 |
+| **代碼生命週期與攔截**     | 短效代碼（[§6.1.2](https://www.rfc-editor.org/rfc/rfc10027#section-6.1.2)）、單次或限次使用（[§6.1.3](https://www.rfc-editor.org/rfc/rfc10027#section-6.1.3)）、唯一代碼（[§6.1.4](https://www.rfc-editor.org/rfc/rfc10027#section-6.1.4)）、內容過濾（[§6.1.5](https://www.rfc-editor.org/rfc/rfc10027#section-6.1.5)）                                                                | 中斷                         | 縮短代碼效期、強制單次使用並透過拒絕清單偵測重複提交的唯一代碼，搭配郵件／訊息防垃圾過濾攔截夾帶釣魚代碼的訊息。<br/>**限制**：代碼效期受限於人類操作時間，無法阻擋攻擊者即時產生新代碼發動互動式釣魚。                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| **強化互動脈絡與帶外綁定** | 使用者體驗設計（[§6.1.14](https://www.rfc-editor.org/rfc/rfc10027#section-6.1.14)）、使用者教育（[§6.1.13](https://www.rfc-editor.org/rfc/rfc10027#section-6.1.13)）、發起確認（[§6.1.16](https://www.rfc-editor.org/rfc/rfc10027#section-6.1.16)）、帶外資料綁定（[§6.1.17](https://www.rfc-editor.org/rfc/rfc10027#section-6.1.17)）                                                  | 預防、中斷                   | 同意畫面<strong>應該（SHOULD）</strong>保留並清楚呈現發起脈絡（誰發起、為何發起與完成後的後果，並<strong>得（MAY）</strong>以圖形或簡明訊息輔助標示如裝置地點），強調非本人發起或未預期即拒絕，且拒絕選項<strong>應該（SHOULD）</strong>為預設或與核准同等顯眼；也可透過發起確認或帶外 OTP／序號雙向綁定請求。<br/>**限制**：UX 改善與使用者教育單獨使用並不足夠，<strong>應該（SHOULD）</strong>與其他技術控制併用；互動式攻擊仍可能騙取使用者輸入帶外驗證碼。                                                                                                                                                                                                                                                                                                                                                                                                  |
+| **縮減衝擊與偵測補救**     | 限縮 [scope](/getting-started/scope/)（[§6.1.9](https://www.rfc-editor.org/rfc/rfc10027#section-6.1.9)）、短效權杖（[§6.1.10](https://www.rfc-editor.org/rfc/rfc10027#section-6.1.10)）、綁定發送者的權杖（Sender-Constrained Token，[§6.1.12](https://www.rfc-editor.org/rfc/rfc10027#section-6.1.12)）、偵測與補救（[§6.1.6](https://www.rfc-editor.org/rfc/rfc10027#section-6.1.6)） | 復原／縮減影響               | 降低跨裝置核發權杖的權限與效期；以[綁定發送者的權杖（如 mTLS，RFC 8705）](/security/mtls/)防止攻擊者將竊得的權杖移轉或轉售至他機；一旦偵測代碼遭濫用，AS <strong>得（MAY）</strong>撤銷所有關聯權杖並透過[權杖內省（Token Introspection）](/tokens/token-introspection/)端點（[RFC 7662](https://www.rfc-editor.org/rfc/rfc7662)）提供查詢，亦可透過 [OpenID CAEP 1.0](https://openid.net/specs/openid-caep-1_0-final.html) 搭配 [OpenID SSF 1.0](https://openid.net/specs/openid-sharedsignals-framework-1_0-final.html) 等安全事件機制主動通知 RS 停用權杖或終止工作階段。<br/>**限制**：這些措施屬事後控損，無法阻止攻擊者在原本那台消費裝置上即時利用剛到手的權杖，且偵測與補救仰賴 RS 整合權杖內省或安全事件通知系統。                                                                                                                                      |
+
+## 協定選型與替代方案（RFC 10027 §6.2）
+
+當應用確實需要跨裝置互動時，[RFC 10027 §6.2](https://www.rfc-editor.org/rfc/rfc10027#section-6.2) 比較了三種主要協定，明確給出優先順序（另見 [§6.2.4 協定選型總結](https://www.rfc-editor.org/rfc/rfc10027#section-6.2.4)）：
+
+| 優先順序     | 協定方案                                                                                                                                                                                                     | 抗 CDCP 能力                                                                                           | 裝置能力前提                                                                                                        | RFC 10027 適用指引                                                                                                                                                                                                                                                                                                                                             |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **首選**     | **FIDO2／WebAuthn + CTAP 2.2 `hybrid` 傳輸（FIDO CDA）**，搭配[授權碼流程](/grant-types/authorization-code/)與 [PKCE](/grant-types/pkce/)（[§6.2.3](https://www.rfc-editor.org/rfc/rfc10027#section-6.2.3)） | **最高**：掃描 QR Code 後由手機發送加密 BLE 廣播驗證實體近距離，大幅降低遠端釣魚風險                   | 兩台裝置皆需支援 BLE 與網路連線；消費裝置需支援 WebAuthn API 與 CTAP 2.2 `hybrid`，驗證器裝置亦須支援 CTAP 2.2 以上 | 只要裝置具備能力且消費裝置沒有可用的本機 FIDO 憑證，<strong>應該（SHOULD）</strong>優先採用此方案完成跨裝置驗證，並可搭配授權碼流程與 PKCE 實現跨裝置授權                                                                                                                                                                                                      |
+| **次選**     | **OpenID Connect CIBA**（[§6.2.2](https://www.rfc-editor.org/rfc/rfc10027#section-6.2.2)、[§6.2.4](https://www.rfc-editor.org/rfc/rfc10027#section-6.2.4)）                                                  | **中**：無須透過無驗證通道傳遞 QR Code，但若攻擊者掌握或猜出使用者識別碼，仍可能發動推播釣魚或疲勞轟炸 | 消費裝置不需特殊硬體，但須能取得使用者識別碼；授權裝置須已綁定該使用者且可由 AS 主動觸發通知                        | 當無法使用 FIDO2／WebAuthn、但消費裝置可取得使用者識別碼且 AS 能主動聯繫授權裝置時，優於裝置授權流程；<strong>應該（SHOULD）</strong>考慮搭配近距離驗證、受信任裝置或受信任網路等緩解措施（[§6.2.2.4](https://www.rfc-editor.org/rfc/rfc10027#section-6.2.2.4)、[§6.2.4](https://www.rfc-editor.org/rfc/rfc10027#section-6.2.4)）                              |
+| **最後選項** | **OAuth 2.0 裝置授權流程（RFC 8628）**（[§6.2.1](https://www.rfc-editor.org/rfc/rfc10027#section-6.2.1)）                                                                                                    | **最低**：最容易遭受大規模遠端 CDCP 釣魚                                                               | 門檻最低，不對裝置硬體作額外假設                                                                                    | 僅在裝置或系統受限導致其他方案皆不可行時使用；**避免**用於敏感、高價值或關鍵業務資源；[§6.2.1.5](https://www.rfc-editor.org/rfc/rfc10027#section-6.2.1.5) 明確指出**務必部署額外緩解措施**（如近距離驗證或僅限預先註冊裝置），[§6.2.4](https://www.rfc-editor.org/rfc/rfc10027#section-6.2.4) 亦將搭配額外緩解措施列為<strong>建議（RECOMMENDED）</strong>條件 |
+
+### 為什麼 FIDO2／CTAP `hybrid` 是首選替代方案？
+
+在 [W3C WebAuthn Level 3](https://www.w3.org/TR/webauthn-3/) 與 [FIDO CTAP 2.2](https://fidoalliance.org/specs/fido-v2.2-ps-20250714/fido-client-to-authenticator-protocol-v2.2-ps-20250714.html)（以及現行更新版）定義的 `hybrid` 跨裝置驗證（FIDO Cross-Device Authentication，CDA）中（詳見 [WebAuthn](/related/webauthn/) 與 [passkeys](/related/passkeys/)）：
+
+1. 消費裝置（例如瀏覽器或支援平台 WebAuthn 抽象層的智慧電視／白板）顯示一次性 QR Code。
+2. 使用者的手機（漫遊驗證器，Authenticator）掃描 QR Code 後，會發送帶有金鑰材料與通道識別碼的加密 **BLE 廣播**，由消費裝置親自接收，從協定底層證明兩台裝置確實處於**實體近距離**（[RFC 10027 §6.2.3.1](https://www.rfc-editor.org/rfc/rfc10027#section-6.2.3.1)、[§6.2.3.2](https://www.rfc-editor.org/rfc/rfc10027#section-6.2.3.2)）。
+3. 確認鄰近後，雙方透過加密通道完成綁定來源的公開金鑰驗證；若結合 [RFC 6749](https://www.rfc-editor.org/rfc/rfc6749) 授權碼流程與 [RFC 7636](https://www.rfc-editor.org/rfc/rfc7636) PKCE，即可在消費裝置上取得授權，同時徹底避開裝置授權流程的遠端釣魚弱點（[RFC 10027 §6.2.3.5](https://www.rfc-editor.org/rfc/rfc10027#section-6.2.3.5)）。
+
+<Aside type="tip" title="同裝置與跨裝置數位憑證替代方案">
+  若使用者其實可以在同一台裝置上操作（例如智慧型手機或桌面電腦），[RFC 10027
+  §5](https://www.rfc-editor.org/rfc/rfc10027#section-5) 建議改用 [OpenID
+  Connect Core](/oidc/core/) 或 [OAuth 2.0
+  授權碼流程](/grant-types/authorization-code/)，完全不要引入跨裝置風險；依現行
+  OAuth 安全實務，也應搭配 [PKCE](/grant-types/pkce/)，原生 App 則遵循 [RFC
+  8252](/app-types/native-apps/)。在跨裝置出示可驗證憑證的場景中，[RFC 10027
+  §5](https://www.rfc-editor.org/rfc/rfc10027#section-5) 與
+  [§6.1.1](https://www.rfc-editor.org/rfc/rfc10027#section-6.1.1)
+  亦指出可運用具備 BLE 近距離檢查能力的 [W3C Digital Credentials
+  API](https://www.w3.org/TR/digital-credentials/)（草案）。
+</Aside>
+
+### 形式化安全分析的佐證（RFC 10027 §6.3）
+
+[RFC 10027 §6.3](https://www.rfc-editor.org/rfc/rfc10027#section-6.3) 另彙整了四項針對跨裝置流程的形式化安全分析（Formal Security Analysis）研究：在 Web Infrastructure Model（WIM）下，研究分別於跨裝置 SIOPv2 與 [GNAP](/related/gnap/)（[RFC 9635](https://www.rfc-editor.org/rfc/rfc9635) 草案）中確認請求重放攻擊的存在；其中 SIOPv2 的分析以事前連結兩台裝置的 Cross-Device Stub（對應 [§6.1.7](https://www.rfc-editor.org/rfc/rfc10027#section-6.1.7) 受信任裝置關聯）在模型中驗證了緩解效果，而 GNAP 的分析則採用「謹慎使用者（careful user）」模型（對應 [§6.1.13](https://www.rfc-editor.org/rfc/rfc10027#section-6.1.13) 使用者教育）說明攻擊在理論上可由使用者防範。另兩項採用自動化模型檢驗的研究分別分析推播通知（[§3.1.2](https://www.rfc-editor.org/rfc/rfc10027#section-3.1.2)）與 QR Code 掃碼（[§3.1.1](https://www.rfc-editor.org/rfc/rfc10027#section-3.1.1)）帶外驗證，前者定義了與 CDCP 對應的「隱性攻擊（Implicit Attacks）」，後者則據此提出多項實務緩解建議（涵蓋 [§6.1.13](https://www.rfc-editor.org/rfc/rfc10027#section-6.1.13)、[§6.1.16](https://www.rfc-editor.org/rfc/rfc10027#section-6.1.16) 與 [§6.1.17](https://www.rfc-editor.org/rfc/rfc10027#section-6.1.17)）。
+
+## 參考資料
+
+- [RFC 10027: Best Current Practice for Security of Cross-Device Flows (BCP 247)](https://www.rfc-editor.org/rfc/rfc10027)
+- [RFC 8628: OAuth 2.0 Device Authorization Grant](https://www.rfc-editor.org/rfc/rfc8628)
+- [RFC 6749: The OAuth 2.0 Authorization Framework](https://www.rfc-editor.org/rfc/rfc6749)
+- [RFC 7636: Proof Key for Code Exchange by OAuth Public Clients](https://www.rfc-editor.org/rfc/rfc7636)
+- [RFC 7662: OAuth 2.0 Token Introspection](https://www.rfc-editor.org/rfc/rfc7662)
+- [RFC 8252: OAuth 2.0 for Native Apps](https://www.rfc-editor.org/rfc/rfc8252)
+- [RFC 8705: OAuth 2.0 Mutual-TLS Client Authentication and Certificate-Bound Access Tokens](https://www.rfc-editor.org/rfc/rfc8705)
+- [RFC 9635: Grant Negotiation and Authorization Protocol (GNAP)](https://www.rfc-editor.org/rfc/rfc9635)
+- [OpenID Connect Core 1.0 incorporating errata set 2](https://openid.net/specs/openid-connect-core-1_0.html)
+- [OpenID Connect Client-Initiated Backchannel Authentication (CIBA) Flow - Core 1.0](https://openid.net/specs/openid-client-initiated-backchannel-authentication-core-1_0.html)
+- [OpenID for Verifiable Presentations 1.0 (OpenID4VP)](https://openid.net/specs/openid-4-verifiable-presentations-1_0.html)
+- [OpenID for Verifiable Credential Issuance 1.0 (OpenID4VCI)](https://openid.net/specs/openid-4-verifiable-credential-issuance-1_0.html)
+- [Self-Issued OpenID Provider v2 - draft 13 (SIOPv2，草案)](https://openid.net/specs/openid-connect-self-issued-v2-1_0.html)
+- [OpenID Continuous Access Evaluation Profile 1.0 (CAEP)](https://openid.net/specs/openid-caep-1_0-final.html)
+- [OpenID Shared Signals Framework Specification 1.0 (SSF)](https://openid.net/specs/openid-sharedsignals-framework-1_0-final.html)
+- [W3C Web Authentication: An API for accessing Public Key Credentials Level 3](https://www.w3.org/TR/webauthn-3/)
+- [FIDO Client to Authenticator Protocol (CTAP) v2.2](https://fidoalliance.org/specs/fido-v2.2-ps-20250714/fido-client-to-authenticator-protocol-v2.2-ps-20250714.html)
+- [W3C Digital Credentials API (W3C Working Draft, 2026-12-04，草案)](https://www.w3.org/TR/digital-credentials/)
+- [OAuth.net: Security of Cross-Device Flows](https://oauth.net/2/cross-device-security/)

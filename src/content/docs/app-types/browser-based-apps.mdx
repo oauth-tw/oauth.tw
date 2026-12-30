@@ -96,7 +96,7 @@ sequenceDiagram
 
 在過往的隱私機制下，SPA 常利用第三方 Cookie 在隱藏 `iframe` 中靜默更新權杖；隨著主流瀏覽器封鎖第三方 Cookie，核發[更新權杖](/grant-types/refresh-token/)給瀏覽器應用變得普遍，但風險極高。因此 [RFC 10017 §6.3.2.3](https://www.rfc-editor.org/rfc/rfc10017#section-6.3.2.3) 與 [`draft-ietf-oauth-v2-1-18` §9.3.2](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-18#section-9.3.2) 對核發給瀏覽器公開用戶端的更新權杖設下嚴格限制：
 
-- **強制輪替或綁定發送者**：授權伺服器<strong>必須（MUST）</strong>在每次使用時輪替更新權杖（Refresh Token Rotation），**或者**使用綁定發送者的更新權杖（如 DPoP，見 [RFC 9700 §4.14.2](https://www.rfc-editor.org/rfc/rfc9700#section-4.14.2) 與 [`draft-ietf-oauth-v2-1-18` §4.3.1](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-18#section-4.3.1)）。
+- **強制輪替或綁定發送者**：授權伺服器<strong>必須（MUST）</strong>在每次使用時輪替更新權杖（Refresh Token Rotation），**或者**使用綁定發送者的更新權杖（如 [DPoP](/security/dpop/)，見 [RFC 9700 §4.14.2](https://www.rfc-editor.org/rfc/rfc9700#section-4.14.2) 與 [`draft-ietf-oauth-v2-1-18` §4.3.1](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-18#section-4.3.1)）。
 - **強制設定壽命上限或閒置逾時**：授權伺服器<strong>必須（MUST）</strong>為更新權杖設定最長有效期限，或者在一段時間未使用後使其過期。
 - **輪替不得無限延長壽命**：若更新權杖設有預先決定的過期時間，授權伺服器在核發輪替後的新更新權杖時，<strong>絕對不能（MUST NOT）</strong>將新權杖的壽命延長超過初始更新權杖的到期時間（例如初始更新權杖壽命為 8 小時，每 10 分鐘換發一次，8 小時後仍必須強制到期並重新走授權碼流程）。
 - **綁定使用者登入狀態**：授權伺服器<strong>應該（SHOULD）</strong>將更新權杖的壽命連結至使用者在授權伺服器上的認證工作階段（使用者登出時一併失效）。
