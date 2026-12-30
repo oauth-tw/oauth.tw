@@ -158,12 +158,12 @@ Pragma: no-cache
 
 失敗時，[`draft-06` §4.3.4.3](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-identity-assertion-authz-grant-06#section-4.3.4.3) 與 [§9.3](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-identity-assertion-authz-grant-06#section-9.3) 區分了四種關鍵錯誤碼，讓用戶端知道該如何處置：
 
-| 錯誤碼                             | 意義                                                                                          | 用戶端處置建議                                    |
-| ---------------------------------- | --------------------------------------------------------------------------------------------- | ------------------------------------------------- |
-| `invalid_request`                  | `subject_token` 驗證失敗（過期、格式錯誤、受眾不符或更新權杖已撤銷）                          | 重新取得身分斷言或更新權杖後重試                  |
-| `access_denied`                    | `subject_token` 有效，但管理員政策未授權該用戶端或使用者存取目標（刻意不用 `invalid_target`） | 重發斷言無效，需透過存取申請或 IGA 流程開通權限   |
-| `invalid_target`                   | `audience` 無信任關係，或 `resource` 不受該資源授權伺服器管轄                                 | 修正目標參數，重發斷言無效                        |
-| `insufficient_user_authentication` | 使用者當前的驗證強度不足（類似 [RFC 9470](https://www.rfc-editor.org/rfc/rfc9470) 進階驗證）  | 將使用者導回 IdP 完成進階驗證（如 MFA）後重新交換 |
+| 錯誤碼                             | 意義                                                                                                                                           | 用戶端處置建議                                    |
+| ---------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------- |
+| `invalid_request`                  | `subject_token` 驗證失敗（過期、格式錯誤、受眾不符或更新權杖已撤銷）                                                                           | 重新取得身分斷言或更新權杖後重試                  |
+| `access_denied`                    | `subject_token` 有效，但管理員政策未授權該用戶端或使用者存取目標（刻意不用 `invalid_target`）                                                  | 重發斷言無效，需透過存取申請或 IGA 流程開通權限   |
+| `invalid_target`                   | `audience` 無信任關係，或 `resource` 不受該資源授權伺服器管轄                                                                                  | 修正目標參數，重發斷言無效                        |
+| `insufficient_user_authentication` | 使用者當前的驗證強度不足（類似 [Step-up 驗證挑戰](/extensions/step-up-authentication/)〔[RFC 9470](https://www.rfc-editor.org/rfc/rfc9470)〕） | 將使用者導回 IdP 完成進階驗證（如 MFA）後重新交換 |
 
 ### 第二步：向資源授權伺服器兌換存取權杖（RFC 7523）
 
