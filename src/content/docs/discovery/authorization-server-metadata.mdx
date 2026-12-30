@@ -23,14 +23,14 @@ sidebar:
 - 搭配 `jwks_uri` 簡化加密金鑰輪替，維持演算法敏捷性（Cryptographic Agility）。
 
 <Aside type="note" title="不在 RFC 8414 範疇內的事">
-  RFC 8414 假設用戶端已經取得目標授權伺服器的
-  <strong>簽發者識別碼（Issuer Identifier）</strong>
-  ，至於如何取得這個識別碼——例如手動設定、透過 WebFinger（[RFC
-  7033](https://www.rfc-editor.org/rfc/rfc7033)）探索，或由資源伺服器透過
+  RFC 8414 假設用戶端已經取得目標授權伺服器的簽發者識別碼（Issuer
+  Identifier）。如何選擇或取得簽發者識別碼（例如手動設定，或依 OpenID Connect
+  Discovery 1.0 §2 透過 WebFinger（[RFC
+  7033](https://www.rfc-editor.org/rfc/rfc7033)）動態探索）屬於 [RFC 8414
+  §1](https://www.rfc-editor.org/rfc/rfc8414#section-1)
+  明確劃在範疇外的項目；若要由資源伺服器主動告知對應的授權伺服器，則是後續
   Protected Resource Metadata（[RFC
-  9728](https://www.rfc-editor.org/rfc/rfc9728)）告知——都屬於其他規格的範疇（[RFC
-  8414
-  §1](https://www.rfc-editor.org/rfc/rfc8414#section-1)、[§6.4](https://www.rfc-editor.org/rfc/rfc8414#section-6.4)）。
+  9728](https://www.rfc-editor.org/rfc/rfc9728)）處理的問題。
 </Aside>
 
 ## 運作流程
@@ -61,7 +61,7 @@ sidebar:
 
 根據 [RFC 8414 §3](https://www.rfc-editor.org/rfc/rfc8414#section-3) 與 [§3.1](https://www.rfc-editor.org/rfc/rfc8414#section-3.1)，支援 metadata 的授權伺服器<strong>必須（MUST）</strong>以下列規則提供 JSON 文件：
 
-1. **預設路徑**：預設的 well-known 字串為 `/.well-known/oauth-authorization-server`（後綴 `oauth-authorization-server` 註冊於 IANA Well-Known URIs 註冊表，well-known 語法原定義於 [RFC 5785](https://www.rfc-editor.org/rfc/rfc5785)，後由 [RFC 8615](https://www.rfc-editor.org/rfc/rfc8615) 更新）。
+1. **預設路徑**：預設的 well-known 字串為 `/.well-known/oauth-authorization-server`（後綴 `oauth-authorization-server` 註冊於 IANA Well-Known URIs 註冊表，well-known 語法原定義於 [RFC 5785](https://www.rfc-editor.org/rfc/rfc5785)，後由 [RFC 8615](https://www.rfc-editor.org/rfc/rfc8615) 取代）。
 2. **插入位置**：將 well-known 字串**插入在簽發者識別碼的 host 元件與 path 元件之間**（若沒有 path 元件，則直接接在 host 之後）。
 3. **移除尾端斜線**：若簽發者識別碼含有 path 元件，在插入 `/.well-known/<suffix>` 之前，<strong>必須（MUST）</strong>先移除結尾的 `/`（terminating `/`）。
 4. **協定與方法**：產生的 URL <strong>必須（MUST）</strong>使用 `https` scheme，用戶端<strong>必須（MUST）</strong>以 HTTP `GET` 查詢。
@@ -160,19 +160,19 @@ Cache-Control: public, max-age=3600
 
 ### 支援的流程、認證與安全能力欄位
 
-| 欄位名稱                                                   | 需求程度        | 省略時的預設行為與規範要求                                                                                                                                                                                                                        |
-| ---------------------------------------------------------- | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `response_types_supported`                                 | **REQUIRED**    | 支援的 `response_type` 值陣列（例如 `["code"]`）                                                                                                                                                                                                  |
-| `response_modes_supported`                                 | OPTIONAL        | 支援的 `response_mode` 值陣列（如 `query`、`fragment`、`form_post`）；省略時預設為 `["query", "fragment"]`                                                                                                                                        |
-| `grant_types_supported`                                    | OPTIONAL        | 支援的[授權類型](/grant-types/)陣列；省略時預設為 `["authorization_code", "implicit"]`                                                                                                                                                            |
-| `scopes_supported`                                         | **RECOMMENDED** | 支援的 [`scope`](/getting-started/scope/) 陣列；即使提供此欄，伺服器仍<strong>可以（MAY）</strong>選擇隱藏部分內部或敏感的 scope                                                                                                                  |
-| `code_challenge_methods_supported`                         | OPTIONAL        | 支援的 [PKCE](/grant-types/pkce/) `code_challenge_method` 陣列（現代實作應公布 `["S256"]`）。<strong>省略代表授權伺服器不支援 PKCE</strong>                                                                                                       |
-| `token_endpoint_auth_methods_supported`                    | OPTIONAL        | 權杖端點支援的[用戶端認證](/getting-started/client-authentication/)方式陣列；省略時預設為 `client_secret_basic`                                                                                                                                   |
-| `token_endpoint_auth_signing_alg_values_supported`         | OPTIONAL        | 用於 `private_key_jwt` 與 `client_secret_jwt` 的 JWS 簽章演算法陣列。若前者包含這兩種方法，此欄<strong>必須（MUST）</strong>存在；無預設值；伺服器<strong>應該（SHOULD）</strong>支援 `RS256`，且<strong>絕對不能（MUST NOT）</strong>包含 `none` |
-| `revocation_endpoint_auth_methods_supported`               | OPTIONAL        | 撤銷端點支援的用戶端認證方式陣列；省略時預設為 `client_secret_basic`                                                                                                                                                                              |
-| `revocation_endpoint_auth_signing_alg_values_supported`    | OPTIONAL        | 撤銷端點的 JWT 認證簽章演算法陣列；若含 `private_key_jwt` 或 `client_secret_jwt` 則<strong>必須（MUST）</strong>存在，無預設值，<strong>絕對不能（MUST NOT）</strong>包含 `none`                                                                  |
-| `introspection_endpoint_auth_methods_supported`            | OPTIONAL        | 內省端點支援的認證方式，可採用 IANA 權杖端點認證方法或存取權杖類型（如 `Bearer`）；省略時**沒有預設值**，<strong>必須（MUST）</strong>透過其他方式得知                                                                                            |
-| `introspection_endpoint_auth_signing_alg_values_supported` | OPTIONAL        | 內省端點的 JWT 認證簽章演算法陣列；若含 `private_key_jwt` 或 `client_secret_jwt` 則<strong>必須（MUST）</strong>存在，無預設值，<strong>絕對不能（MUST NOT）</strong>包含 `none`                                                                  |
+| 欄位名稱                                                   | 需求程度        | 省略時的預設行為與規範要求                                                                                                                                                                                                                                                                                                   |
+| ---------------------------------------------------------- | --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `response_types_supported`                                 | **REQUIRED**    | 支援的 `response_type` 值陣列（例如 `["code"]`）                                                                                                                                                                                                                                                                             |
+| `response_modes_supported`                                 | OPTIONAL        | 支援的 `response_mode` 值陣列（如 `query`、`fragment`、`form_post`）；省略時預設為 `["query", "fragment"]`                                                                                                                                                                                                                   |
+| `grant_types_supported`                                    | OPTIONAL        | 支援的[授權類型](/grant-types/)陣列；省略時預設為 `["authorization_code", "implicit"]`                                                                                                                                                                                                                                       |
+| `scopes_supported`                                         | **RECOMMENDED** | 支援的 [`scope`](/getting-started/scope/) 陣列；即使提供此欄，伺服器仍<strong>可以（MAY）</strong>選擇隱藏部分內部或敏感的 scope                                                                                                                                                                                             |
+| `code_challenge_methods_supported`                         | OPTIONAL        | 支援的 [PKCE](/grant-types/pkce/) `code_challenge_method` 陣列（現代實作應公布 `["S256"]`）。<strong>省略代表授權伺服器不支援 PKCE</strong>                                                                                                                                                                                  |
+| `token_endpoint_auth_methods_supported`                    | OPTIONAL        | 權杖端點支援的[用戶端認證](/getting-started/client-authentication/)方式陣列；省略時預設為 `client_secret_basic`                                                                                                                                                                                                              |
+| `token_endpoint_auth_signing_alg_values_supported`         | OPTIONAL        | 用於 `private_key_jwt` 與 `client_secret_jwt` 的 JWS 簽章演算法陣列。若 `token_endpoint_auth_methods_supported` 包含 `private_key_jwt` 或 `client_secret_jwt` 任一種，此欄<strong>必須（MUST）</strong>存在；無預設值；伺服器<strong>應該（SHOULD）</strong>支援 `RS256`，且<strong>絕對不能（MUST NOT）</strong>包含 `none` |
+| `revocation_endpoint_auth_methods_supported`               | OPTIONAL        | 撤銷端點支援的用戶端認證方式陣列；省略時預設為 `client_secret_basic`                                                                                                                                                                                                                                                         |
+| `revocation_endpoint_auth_signing_alg_values_supported`    | OPTIONAL        | 撤銷端點的 JWT 認證簽章演算法陣列；若 `revocation_endpoint_auth_methods_supported` 包含 `private_key_jwt` 或 `client_secret_jwt` 任一種，此欄<strong>必須（MUST）</strong>存在；無預設值；<strong>絕對不能（MUST NOT）</strong>包含 `none`                                                                                   |
+| `introspection_endpoint_auth_methods_supported`            | OPTIONAL        | 內省端點支援的認證方式，可採用 IANA 權杖端點認證方法或存取權杖類型（如 `Bearer`）；省略時**沒有預設值**，<strong>必須（MUST）</strong>透過其他方式得知                                                                                                                                                                       |
+| `introspection_endpoint_auth_signing_alg_values_supported` | OPTIONAL        | 內省端點的 JWT 認證簽章演算法陣列；若 `introspection_endpoint_auth_methods_supported` 包含 `private_key_jwt` 或 `client_secret_jwt` 任一種，此欄<strong>必須（MUST）</strong>存在；無預設值；<strong>絕對不能（MUST NOT）</strong>包含 `none`                                                                                |
 
 <Aside type="caution" title="留意省略欄位時的預設值">
   如果授權伺服器不支援 Implicit 流程，但省略了
@@ -217,7 +217,7 @@ metadata 文件直接決定用戶端要把使用者導去哪裡登入、要把�
    正規化（Unicode Normalization）。
 3. 兩者<strong>必須（MUST）</strong>以逐一碼位（code-point-to-code-point）方式進行精確相等比對。
 
-這項檢查能防範<strong>冒用攻擊（Impersonation Attack）</strong>（[§6.2](https://www.rfc-editor.org/rfc/rfc8414#section-6.2)）與<strong>混淆攻擊（Mix-Up Attack）</strong>（[§2](https://www.rfc-editor.org/rfc/rfc8414#section-2)）：若攻擊者在自己控制的主機發布一份 metadata，將裡面的 `issuer` 填成合法授權伺服器的識別碼，卻把 `token_endpoint` 與 `jwks_uri` 指向攻擊者的伺服器，嚴格比對請求所用的簽發者識別碼與回應中的 `issuer` 就能立即識破並拒用。
+這項檢查能防範<strong>冒用攻擊（Impersonation Attack）</strong>（[RFC 8414 §6.2](https://www.rfc-editor.org/rfc/rfc8414#section-6.2)）：若攻擊者在自己控制的主機發布一份 metadata，將裡面的 `issuer` 填成合法授權伺服器的識別碼，卻把 `token_endpoint` 與 `jwks_uri` 指向攻擊者的伺服器，嚴格比對請求所用的簽發者識別碼與回應中的 `issuer` 就能立即識破並拒用。此外，`issuer` 識別碼也是防範<strong>混淆攻擊（Mix-Up Attack）</strong>的基礎（[§2](https://www.rfc-editor.org/rfc/rfc8414#section-2)），但單靠比對 metadata 中的 `issuer` 並不足以防禦 Mix-Up，仍需搭配授權回應的 `iss` 參數驗證（[RFC 9207](https://www.rfc-editor.org/rfc/rfc9207)、[RFC 9700 §4.4](https://www.rfc-editor.org/rfc/rfc9700#section-4.4)）。
 
 ### 2. TLS 與伺服器憑證驗證
 
@@ -226,14 +226,14 @@ metadata 文件直接決定用戶端要把使用者導去哪裡登入、要把�
 - 授權伺服器<strong>必須（MUST）</strong>支援 TLS（§6.1 要求至少 TLS 1.2，並參考 BCP 195 採取安全的 TLS 組態），且<strong>必須（MUST）</strong>使用同時提供機密性與完整性的加密套件，防止 metadata 在傳輸過程遭竊聽或竄改。
 - 用戶端發起 metadata 請求時，<strong>必須（MUST）</strong>依 [RFC 6125](https://www.rfc-editor.org/rfc/rfc6125) 執行 TLS 伺服器憑證驗證，確認憑證對簽發者識別碼的主機有效，防止中間人（MitM）與 DNS 劫持攻擊。
 
-此外，[RFC 8414 §6.3](https://www.rfc-editor.org/rfc/rfc8414#section-6.3) 提醒，以標準格式公開伺服器能力同樣讓攻擊者更容易探知端點位置與參數；不論是否發布 metadata，原有的端點安全防禦（如嚴格比對 `redirect_uri`、強制 PKCE、速率限制）都不可省略。
+此外，[RFC 8414 §6.3](https://www.rfc-editor.org/rfc/rfc8414#section-6.3) 提醒，以標準格式公開伺服器資訊會同時降低合法用戶端與攻擊者的存取門檻，不論是否採用標準格式發布 metadata，都應套用相同的安全防禦。實務上，既有的端點防護（例如嚴格比對 `redirect_uri`、強制 PKCE 與速率限制）都不可因此省略。
 
 ### 3. 快取與更新策略
 
 RFC 8414 沒有規定固定的快取秒數，但 metadata 透過標準 HTTP `GET` 取得，可直接使用 HTTP 快取機制。以下為實務上的運作建議：
 
-- **不要每次請求都重抓**：用戶端應快取驗證通過後的 metadata，遵循伺服器回傳的 `Cache-Control`（如 `max-age`）或搭配 `ETag`／`Last-Modified` 進行條件式請求，沒有標頭時則套用合理的本機 TTL（例如數小時至一天），避免增加授權流程延遲或打爆授權伺服器。
-- **妥善處理 `jwks_uri` 的金鑰輪替**：授權伺服器輪替簽章金鑰時，用戶端若遇到快取中找不到對應 `kid` 的 JWT，應允許觸發一次<strong>有速率限制（rate-limited）</strong>的 JWKS 重新抓取，既能平滑切換金鑰，也能避免攻擊者送入隨機 `kid` 造成快取擊穿（cache busting）。
+- **不要每次請求都重抓**：用戶端應快取驗證通過後的 metadata，遵循伺服器回傳的 `Cache-Control`（如 `max-age`）或搭配 `ETag`／`Last-Modified` 進行條件式請求，沒有標頭時則套用合理的本機 TTL（例如數小時至一天），避免增加授權流程延遲或壓垮授權伺服器。
+- **妥善處理 `jwks_uri` 的金鑰輪替**：授權伺服器輪替簽章金鑰時，用戶端若遇到快取中找不到對應 `kid` 的 JWT，應允許觸發一次<strong>有速率限制（rate-limited）</strong>的 JWKS 重新抓取，既能平滑切換金鑰，也能避免攻擊者送入隨機 `kid` 造成大量重複抓取（cache busting）。
 - **重抓時必須重新驗證**：每次快取到期重新取得 metadata 時，都<strong>必須（MUST）</strong>重新執行 TLS 憑證檢查與 `issuer` 精確比對；若新回應驗證失敗或連線異常，不可寫入快取。
 
 ## 與 OpenID Connect Discovery 的差異
@@ -266,7 +266,7 @@ OIDC Discovery 1.0 §4.1（附加在整個 issuer 之後）：
 [RFC 8414 §5](https://www.rfc-editor.org/rfc/rfc8414#section-5) 說明了既有環境的過渡建議：
 
 - 新的 OAuth 授權伺服器應採用 RFC 8414 的插入規則。
-- 若部署環境原本已沿用 OIDC Discovery 1.0 的附加規則，授權伺服器可在過渡期間於兩個位置同時發布內容一致的 metadata（另見 [JWT 格式的存取權杖](/tokens/jwt-access-tokens/)：同時支援兩種探索端點時，兩邊的值必須一致）。
+- 若部署環境原本已沿用 OIDC Discovery 1.0 的附加規則，授權伺服器可在過渡期間於兩個位置同時發布內容一致的 metadata（例如 [RFC 9068 §4](https://www.rfc-editor.org/rfc/rfc9068#section-4) 要求同時支援兩者時，兩邊的值必須一致，詳見 [JWT 格式的存取權杖](/tokens/jwt-access-tokens/)）。
 - 當應用程式指定的後綴為 `openid-configuration` 時，用戶端在過渡期間應**先嘗試 RFC 8414 的組法**，只有在該位置取得失敗時，才退回嘗試 OIDC Discovery 1.0 的附加位置；RFC 8414 §5 指出這項向下相容的退回行為只應在使用 `openid-configuration` 後綴時套用。
 
 ## 參考資料
