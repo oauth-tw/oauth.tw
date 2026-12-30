@@ -61,6 +61,7 @@ sidebar:
 | Token Passthrough                                   | 權杖透傳                    | 反模式：資源伺服器未驗證受眾便將收到的存取權杖直接轉傳給上游 API                |
 | Step-Up Authorization                               | 增量授權                    | 執行期權限不足時，透過擴大 scope 重新請求授權的流程                             |
 | Confused Deputy                                     | 混淆代理人                  | 伺服器或代理誤用自身權限替未獲同意的請求執行操作                                |
+| Exact String Matching                               | 精確字串比對                | 逐字元、區分大小寫且不做正規化的 URI 比對，RFC 3986 §6.2.1                      |
 | Identity Provider (IdP)                             | 身分提供者                  | 驗證終端使用者並核發身分斷言（如 ID Token 或 SAML 斷言）的授權伺服器            |
 | Identity Assertion                                  | 身分斷言                    | IdP 核發並攜帶終端使用者身分聲明的安全權杖，如 ID Token 或 SAML 2.0 斷言        |
 | Trust Domain                                        | 信任網域                    | 共享信任關係、識別碼與政策邊界的安全與管理範圍                                  |
