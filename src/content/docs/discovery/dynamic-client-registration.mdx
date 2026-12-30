@@ -161,7 +161,7 @@ Pragma: no-cache
 
 ## 用戶端 Metadata 欄位（RFC 7591 §2）
 
-[RFC 7591 §2](https://www.rfc-editor.org/rfc/rfc7591#section-2) 定義了標準的用戶端 metadata 欄位，並於 [§4.1](https://www.rfc-editor.org/rfc/rfc7591#section-4.1) 建立 IANA [OAuth Dynamic Client Registration Metadata](https://www.iana.org/assignments/oauth-parameters/oauth-parameters.xhtml#client-metadata) 註冊表供其他規格擴充。除非特別說明，所有欄位皆為選用（OPTIONAL）；授權伺服器<strong>必須（MUST）</strong>忽略它不認識的 metadata 欄位，且對於用戶端提交的值，伺服器<strong>可以（MAY）</strong>拒絕或以預設值覆蓋（並於 `201` 回應中回傳實際生效的值）。
+[RFC 7591 §2](https://www.rfc-editor.org/rfc/rfc7591#section-2) 定義了標準的用戶端 metadata 欄位，並於 [§4.1](https://www.rfc-editor.org/rfc/rfc7591#section-4.1) 建立 IANA [OAuth Dynamic Client Registration Metadata](https://www.iana.org/assignments/oauth-parameters/oauth-parameters.xhtml#client-metadata) 註冊表供其他規格擴充（詳見 [OAuth 參數註冊表](/extensions/extension-parameters/)）。除非特別說明，所有欄位皆為選用（OPTIONAL）；授權伺服器<strong>必須（MUST）</strong>忽略它不認識的 metadata 欄位，且對於用戶端提交的值，伺服器<strong>可以（MAY）</strong>拒絕或以預設值覆蓋（並於 `201` 回應中回傳實際生效的值）。
 
 ### 核心欄位對照表
 
