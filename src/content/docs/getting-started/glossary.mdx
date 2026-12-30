@@ -116,3 +116,6 @@ sidebar:
 | Security Token Service (STS)                        | 安全權杖服務（STS）                 | 核發、轉換與驗證安全權杖（斷言）的第三方信任元件，RFC 7521 §3／RFC 8693 §1                                                  |
 | Bearer Assertion                                    | Bearer 斷言                         | 任何持有者不須另行證明持有加密金鑰即可出示使用的斷言，RFC 7521 §3                                                           |
 | Holder-of-Key Assertion                             | 持有金鑰斷言                        | 出示時須額外證明持有綁定加密金鑰才能使用的斷言，RFC 7521 §3                                                                 |
+| Grant Negotiation and Authorization Protocol (GNAP) | GNAP                                | 次世代委託授權協定，採 JSON 協商、預設金鑰綁定與結構化權限模型，RFC 9635                                                    |
+| Client Instance                                     | 用戶端實例                          | GNAP 中以同一組金鑰識別的單一用戶端運作個體（共享同組金鑰的叢集視為同一實例），RFC 9635 §1.2                                |
+| Continuation Access Token                           | 延續存取權杖                        | GNAP 授權伺服器核發、綁定用戶端金鑰並用於呼叫延續端點的專用存取權杖，RFC 9635 §3.1、§5                                      |
