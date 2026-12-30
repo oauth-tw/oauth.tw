@@ -8,7 +8,7 @@ sidebar:
 
 > 本文依據 [RFC 9635](https://www.rfc-editor.org/rfc/rfc9635)（GNAP 核心規格，2024 年 10 月）與 [RFC 9767](https://www.rfc-editor.org/rfc/rfc9767)（GNAP 資源伺服器連線，2025 年 4 月），並參考 [RFC 6749](https://www.rfc-editor.org/rfc/rfc6749)、[RFC 6750](https://www.rfc-editor.org/rfc/rfc6750)、[RFC 9396](https://www.rfc-editor.org/rfc/rfc9396)、[RFC 9421](https://www.rfc-editor.org/rfc/rfc9421) 與 [`draft-ietf-oauth-v2-1-18`](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-18) 作對照說明，內容查證於 2026 年 12 月。
 
-**GNAP**（Grant Negotiation and Authorization Protocol）是由 IETF GNAP 工作小組制定的次世代委託授權協定，核心規格已於 2024 年 10 月正式發布為 [RFC 9635](https://www.rfc-editor.org/rfc/rfc9635)，並搭配 2025 年 4 月發布的資源伺服器連線規格 [RFC 9767](https://www.rfc-editor.org/rfc/rfc9767)。
+**GNAP**（Grant Negotiation and Authorization Protocol）是由 IETF GNAP 工作小組制定的次世代委託授權協定，核心規格已於 2024 年 10 月正式發布為 [RFC 9635](https://www.rfc-editor.org/rfc/rfc9635)，並搭配 2025 年 4 月發布的資源伺服器（Resource Server，RS）連線規格 [RFC 9767](https://www.rfc-editor.org/rfc/rfc9767)。
 
 GNAP 的設計目標，是把過去十多年在 OAuth 2.0 與 OpenID Connect 生態中以零散擴充規格補上的能力——例如結構化權限描述、預設金鑰綁定、後端優先的授權協商、彈性互動模式與身分資訊請求——重新整合成一套一致、可擴充的 JSON 協商協定。
 
@@ -17,15 +17,14 @@ GNAP 的設計目標，是把過去十多年在 OAuth 2.0 與 OpenID Connect 生
 在 IETF 正式成立 GNAP 工作小組之前，這套設計曾以 **XYZ**、<strong>TxAuth（Transactional Authorization）</strong>等早期提案名稱在社群討論。許多開發者會把 GNAP 稱為「OAuth 3.0」，但 [RFC 9635 §1](https://www.rfc-editor.org/rfc/rfc9635#section-1) 明確指出：
 
 - GNAP **不是** OAuth 2.0（[RFC 6749](https://www.rfc-editor.org/rfc/rfc6749)）的延伸規格，也不追求與 OAuth 2.0 直接向下相容。
-- GNAP 是從頭設計的獨立委託授權協定，專門針對許多 OAuth 2.0 受限於既有架構（例如強制從瀏覽器前端開始、預設 Bearer 權杖、扁平 `scope`）而難以優雅處理的使用情境。
+- GNAP 希望提供 OAuth 2.0 難以輕易或乾淨處理的功能與使用情境。
 
-另一方面，OAuth 2.0 擁有龐大的既有部署，IETF OAuth 工作小組仍持續透過 [OAuth 2.1](/getting-started/oauth-2-1/)（`draft-ietf-oauth-v2-1-18`）與擴充規格演進既有生態。兩套協定處理高度重疊的委託授權需求：[RFC 9635 Appendix A](https://www.rfc-editor.org/rfc/rfc9635#appendix-A) 系統性地比較了 GNAP 與 OAuth 2.0 的核心設計差異，而 [RFC 9635 Appendix B.5](https://www.rfc-editor.org/rfc/rfc9635#appendix-B.5) 則示範如何將既有 OAuth 2.0 的 `client_id` 與 `scope` 概念對應到 GNAP 請求中，方便系統評估並存或遷移。
+實務上，GNAP 是從頭設計的獨立協定，不受 OAuth 2.0 既有架構的歷史限制（例如多數互動式流程從瀏覽器前端開始、預設 Bearer 權杖與扁平 `scope`）；[RFC 9635 Appendix A](https://www.rfc-editor.org/rfc/rfc9635#appendix-A) 系統性地比較了兩套協定的設計差異。另一方面，OAuth 2.0 擁有龐大的既有部署，IETF OAuth 工作小組仍持續透過 [OAuth 2.1](/getting-started/oauth-2-1/)（`draft-ietf-oauth-v2-1-18`）與擴充規格演進既有生態；若需評估系統並存或遷移，[RFC 9635 Appendix B.5](https://www.rfc-editor.org/rfc/rfc9635#appendix-B.5) 也示範了如何將既有的 `client_id` 與 `scope` 概念對應到 GNAP 請求中。
 
 <Aside type="note" title="配套規格：RFC 9767">
   RFC 9635 只定義用戶端實例（Client Instance）與授權伺服器（Authorization
   Server，AS）之間如何協商授權，以及用戶端實例如何持存取權杖（Access
-  Token）呼叫資源伺服器（Resource
-  Server，RS）。若授權伺服器與資源伺服器採鬆耦合架構部署，兩者之間的權杖內省（Token
+  Token）呼叫資源伺服器（RS）。若授權伺服器與資源伺服器採鬆耦合架構部署，兩者之間的權杖內省（Token
   Introspection）、資源註冊與下游權杖衍生介面則由 [RFC 9767
   §1](https://www.rfc-editor.org/rfc/rfc9767#section-1)（GNAP Resource Server
   Connections）另行規範。
@@ -105,7 +104,7 @@ OAuth 2.0 把每一種互動方式做成獨立的授權類型（例如瀏覽器�
 - **互動完成方法（`finish` 物件，[RFC 9635 §2.5.2](https://www.rfc-editor.org/rfc/rfc9635#section-2.5.2)）**：
   - `"redirect"`：互動結束後，由瀏覽器前端重新導向回用戶端的回呼 URI（Callback URI），並附上 `hash` 與一次性 `interact_ref`。
   - `"push"`：由 AS 直接透過後端 `POST` 將 `hash` 與 `interact_ref` 推送到用戶端提供的 URI。
-  - **省略 `finish`**：若用戶端無法接收回呼（例如純 CLI 或輸入受限裝置），可不帶 `finish`，改由用戶端輪詢延續端點；每次收到 `continue` 回應後，用戶端<strong>必須（MUST）</strong>至少等待 `continue.wait` 指定的秒數（若省略則<strong>必須（MUST）</strong>視為 5 秒），過早呼叫時 AS <strong>必須（MUST）</strong>回應 `too_fast` 錯誤（[RFC 9635 §3.1](https://www.rfc-editor.org/rfc/rfc9635#section-3.1)、[§3.6](https://www.rfc-editor.org/rfc/rfc9635#section-3.6)、[§5.2](https://www.rfc-editor.org/rfc/rfc9635#section-5.2)）。
+  - **省略 `finish`**：若用戶端無法接收回呼（例如純 CLI 或輸入受限裝置），可不帶 `finish`，改由用戶端輪詢延續端點；每次收到 `continue` 回應後，用戶端<strong>必須（MUST）</strong>至少等待 `continue.wait` 指定的秒數（若省略則<strong>必須（MUST）</strong>視為 5 秒），過早呼叫時 AS <strong>必須（MUST）</strong>回應 `too_fast` 錯誤（[RFC 9635 §3.1](https://www.rfc-editor.org/rfc/rfc9635#section-3.1)、[§3.6](https://www.rfc-editor.org/rfc/rfc9635#section-3.6)、[§5](https://www.rfc-editor.org/rfc/rfc9635#section-5)、[§5.2](https://www.rfc-editor.org/rfc/rfc9635#section-5.2)）。
 
 ### 5. 延續 API 與權杖管理取代獨立端點與更新權杖
 
@@ -113,7 +112,7 @@ OAuth 2.0 把每一種互動方式做成獨立的授權類型（例如瀏覽器�
 
 - **延續 API（Continuation API，[RFC 9635 §5](https://www.rfc-editor.org/rfc/rfc9635#section-5)）**：透過 AS 回傳的 `continue.uri` 與延續存取權杖操作：
   - `POST` 帶 `interact_ref`：提交互動完成結果以換取權杖（§5.1）。
-  - `POST` 空主體：在輪詢模式檢查請求進度，用戶端<strong>必須（MUST）</strong>至少等待 `continue.wait` 秒數才能再次呼叫（`wait` <strong>建議不得（SHOULD NOT）</strong>小於 5 秒，省略時用戶端<strong>必須（MUST）</strong>視為 5 秒，提早呼叫會收到 `too_fast` 錯誤，[§3.1](https://www.rfc-editor.org/rfc/rfc9635#section-3.1)、[§5.2](https://www.rfc-editor.org/rfc/rfc9635#section-5.2)）。
+  - `POST` 空主體：在輪詢模式檢查請求進度，用戶端<strong>必須（MUST）</strong>至少等待 `continue.wait` 秒數才能再次呼叫（`wait` <strong>建議不得（SHOULD NOT）</strong>小於 5 秒，省略時用戶端<strong>必須（MUST）</strong>視為 5 秒，提早呼叫時 AS <strong>必須（MUST）</strong>回應 `too_fast` 錯誤，[§3.1](https://www.rfc-editor.org/rfc/rfc9635#section-3.1)、[§5](https://www.rfc-editor.org/rfc/rfc9635#section-5)、[§5.2](https://www.rfc-editor.org/rfc/rfc9635#section-5.2)）。
   - `PATCH`：修改進行中或已核准的授權請求，例如擴大或縮小存取權限，AS 會重新評估並於需要時再次觸發互動（§5.3）。
   - `DELETE`：撤銷整個授權請求並進入 `finalized` 狀態，AS 回應 `204 No Content`（§5.4）。
 - **權杖管理 API（Token Management API，[RFC 9635 §6](https://www.rfc-editor.org/rfc/rfc9635#section-6)）**：AS 可在核發存取權杖時一併回傳 `manage.uri` 與專用的權杖管理存取權杖：
