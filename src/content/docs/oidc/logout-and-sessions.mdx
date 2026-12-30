@@ -37,7 +37,7 @@ sidebar:
 
 ### 探索與請求參數
 
-當 OP 支援 RP-Initiated Logout 與 [OpenID Connect Discovery](/oidc/discovery/) 時，OP Metadata <strong>必須（MUST）</strong>包含 `end_session_endpoint`（[§2.1](https://openid.net/specs/openid-connect-rpinitiated-1_0.html#OPMetadata)），且該 URL <strong>必須（MUST）</strong>使用 `https` scheme。OP <strong>必須（MUST）</strong>在登出端點同時支援 HTTP `GET`（查詢字串序列化）與 `POST`（表單序列化），RP <strong>可以（MAY）</strong>任選其一（[§2](https://openid.net/specs/openid-connect-rpinitiated-1_0.html#RPLogout)）。實務上若要避免長 `id_token_hint` 出現在伺服器存取日誌或瀏覽器歷史紀錄，常改以表單 `POST` 提交。
+當 OP 支援 RP-Initiated Logout 與 [OpenID Connect Discovery](/oidc/discovery/) 時，OP Metadata <strong>必須（MUST）</strong>包含 `end_session_endpoint`（[§2.1](https://openid.net/specs/openid-connect-rpinitiated-1_0.html#OPMetadata)），且該 URL <strong>必須（MUST）</strong>使用 `https` scheme。OP <strong>必須（MUST）</strong>在登出端點同時支援 HTTP `GET`（查詢字串序列化）與 `POST`（表單序列化），RP <strong>可以（MAY）</strong>任選其一（[§2](https://openid.net/specs/openid-connect-rpinitiated-1_0.html#RPLogout)）。實務上若要避免長 `id_token_hint` 出現在伺服器存取日誌或瀏覽器歷史紀錄，常改以表單 `POST` 提交；不過須留意跨站表單 `POST` 不會附帶 `SameSite=Lax` Cookie，若 OP 的工作階段 Cookie 採用 `SameSite=Lax`，OP 可能因此無法辨識目前登入的 OP Session。
 
 [§2](https://openid.net/specs/openid-connect-rpinitiated-1_0.html#RPLogout) 定義的六個請求參數如下：
 
@@ -54,7 +54,7 @@ sidebar:
 
 ```http
 GET /logout?id_token_hint=eyJhbGciOiJSUzI1NiIsImtpZCI6IjFlOWdkazcifQ...
-  &post_logout_redirect_uri=https%3A%2F%2Fapp.example.com%2Fsigned-out
+  &post_logout_redirect_uri=https%3A%2F%2Fapp.example.org%2Fsigned-out
   &state=0d9c8e12-4a7b-4f1a-9b3e-8f5e2c1a9d0b
   &ui_locales=zh-TW%20en HTTP/1.1
 Host: op.example.com
@@ -64,7 +64,7 @@ Host: op.example.com
 
 RP-Initiated Logout 的核心安全邊界集中在三個規範要求：
 
-1. **驗證 `id_token_hint` 並容許過期 ID Token（[§2](https://openid.net/specs/openid-connect-rpinitiated-1_0.html#RPLogout)）**：只要請求帶有 `id_token_hint`，OP <strong>必須（MUST）</strong>驗證自己確實是該 ID Token 的簽發者。由於 ID Token 的 `exp` 通常很短，規格明定即使 `exp` 已過期，只要 ID Token 中 `aud` 與／或 `sid` 對應的 RP 仍有現行或近期工作階段，OP <strong>應該（SHOULD）</strong>接受該 `id_token_hint`；反之，若 `sid` 不符現行或近期工作階段，OP <strong>應該（SHOULD）</strong>將該請求視為可疑並<strong>可以（MAY）</strong>拒絕處理。另外，`client_id` 最常見的兩個用途是「未帶 `id_token_hint` 但指定 `post_logout_redirect_uri`」以及「`id_token_hint` 經對稱加密，需藉 `client_id` 查找對應解密金鑰」。
+1. **驗證 `id_token_hint` 並容許過期 ID Token（[§2](https://openid.net/specs/openid-connect-rpinitiated-1_0.html#RPLogout)）**：只要請求帶有 `id_token_hint`，OP <strong>必須（MUST）</strong>驗證自己確實是該 ID Token 的簽發者。由於 ID Token 的 `exp` 通常很短，規格明定即使 `exp` 已過期，只要 ID Token 中 `aud` 與／或 `sid` 對應的 RP 仍有現行或近期工作階段，OP <strong>應該（SHOULD）</strong>接受該 `id_token_hint`；反之，若 `sid` 不符現行或近期工作階段，OP <strong>應該（SHOULD）</strong>將該請求視為可疑並<strong>可以（MAY）</strong>拒絕處理。另外，`client_id` 最常見的用途是「使用 `post_logout_redirect_uri` 卻未帶 `id_token_hint` 時指定用戶端識別碼」；另一種用途則是當 `id_token_hint` 採對稱加密時，藉 `client_id` 讓 OP 查找對應的解密金鑰。
 2. **登出確認畫面與防止 CSRF 強制登出（[§2](https://openid.net/specs/openid-connect-rpinitiated-1_0.html#RPLogout)、[§6](https://openid.net/specs/openid-connect-rpinitiated-1_0.html#Security)）**：任何外部網頁都能用 `<img src="https://op.example.com/logout">` 或隱藏表單誘導受害者瀏覽器呼叫 `end_session_endpoint`。依 [§6](https://openid.net/specs/openid-connect-rpinitiated-1_0.html#Security)，缺乏有效 `id_token_hint` 的登出請求屬於潛在的拒絕服務（CSRF 強制登出）攻擊向量；因此 [§2](https://openid.net/specs/openid-connect-rpinitiated-1_0.html#RPLogout) 規定，OP <strong>應該（SHOULD）</strong>詢問終端使用者是否要一併登出 OP，而且只要未提供 `id_token_hint`，或提供的 ID Token 不屬於目前 OP 工作階段／目前登入的終端使用者，OP <strong>必須（MUST）</strong>向使用者確認。唯有使用者點選同意後，OP 才<strong>必須（MUST）</strong>執行登出。
 3. **登出後重新導向與防開放重新導向（[§3](https://openid.net/specs/openid-connect-rpinitiated-1_0.html#RedirectionAfterLogout)、[§3.1](https://openid.net/specs/openid-connect-rpinitiated-1_0.html#ClientMetadata)、[§4](https://openid.net/specs/openid-connect-rpinitiated-1_0.html#ValidationAndErrorHandling)）**：
    - 登出後重新導向**僅限**由 RP 發起的登出。OP <strong>絕對不能（MUST NOT）</strong>導向未與已註冊 `post_logout_redirect_uris` **精確比對**相符的 URI；若未附帶 `id_token_hint` 且 OP 沒有其他方式確認目標合法性，也<strong>絕對不能（MUST NOT）</strong>執行重新導向。
@@ -87,18 +87,18 @@ RP-Initiated Logout 的核心安全邊界集中在三個規範要求：
 
 ### 運作方式與註冊 Metadata
 
-OP 必須記錄目前工作階段曾經登入過哪些 RP（部分 OP 會以「visited sites」Cookie 或伺服器端紀錄追蹤，見 [§3](https://openid.net/specs/openid-connect-frontchannel-1_0.html#OPLogout)）。當 OP 執行登出時，會在 OP 頁面動態產生多個隱藏的 `<iframe>`，平行向每個已登入 RP 的 `frontchannel_logout_uri` 送出 `GET` 請求：
+OP 必須記錄目前工作階段曾經登入過哪些 RP（部分 OP 會以「visited sites」Cookie 或伺服器端紀錄追蹤，見 [§3](https://openid.net/specs/openid-connect-frontchannel-1_0.html#OPLogout)）。當 OP 執行登出時，會在 OP 頁面動態產生多個隱藏的 `<iframe>`，平行向每個已登入 RP 的 `frontchannel_logout_uri` 送出 `GET` 請求（以下範例為利閱讀將 `src` 內的查詢參數斷行，實際 HTML 中必須寫為單一無換行的 URL）：
 
 ```html
 <iframe
-  src="https://rp1.example.com/frontchannel_logout
+  src="https://rp1.example.org/frontchannel_logout
   ?iss=https%3A%2F%2Fop.example.com
   &sid=08a5019c-17e1-4977-8f42-65a12843ea02"
   style="display:none"
 ></iframe>
 ```
 
-RP 的登出端點在 `<iframe>` 中被載入時，便清除該工作階段在瀏覽器與伺服器端的登入狀態（包含 Cookie 與 `localStorage`／`sessionStorage`），且回應<strong>應該（SHOULD）</strong>包含 `Cache-Control: no-store`，避免瀏覽器快取干擾日後的登出請求（[§2](https://openid.net/specs/openid-connect-frontchannel-1_0.html#RPLogout)）。若使用者早已登出，該次請求仍視為成功。如果 RP 本身同時扮演下游應用的 OP，也可以在這個 iframe 回應中嵌入巢狀 `<iframe>` 進行級聯登出（[§2](https://openid.net/specs/openid-connect-frontchannel-1_0.html#RPLogout)）。
+RP 的登出端點在 `<iframe>` 中被載入時，便清除該工作階段在瀏覽器與伺服器端的登入狀態（包含 Cookie 與 HTML5 `localStorage`），且回應<strong>應該（SHOULD）</strong>包含 `Cache-Control: no-store`，避免瀏覽器快取干擾日後的登出請求（[§2](https://openid.net/specs/openid-connect-frontchannel-1_0.html#RPLogout)）。若使用者早已登出，該次請求仍視為成功。如果 RP 本身同時扮演下游應用的 OP，也可以在這個 iframe 回應中嵌入巢狀 `<iframe>` 進行級聯登出（[§2](https://openid.net/specs/openid-connect-frontchannel-1_0.html#RPLogout)）。
 
 相關的 Discovery 與動態用戶端註冊 Metadata 如下（[§2](https://openid.net/specs/openid-connect-frontchannel-1_0.html#RPLogout)、[§3](https://openid.net/specs/openid-connect-frontchannel-1_0.html#OPLogout)）：
 
@@ -117,7 +117,7 @@ OP <strong>可以（MAY）</strong>在呼叫 `frontchannel_logout_uri` 時附上
 
 即使在還未全面封鎖第三方 Cookie 的環境，Front-Channel Logout 仍有三個實際工程障礙：
 
-1. **SameSite 與第三方 Cookie／儲存限制**：若 OP 與 RP 分屬不同站點（Cross-Site），OP 頁面裡的 `<iframe src="https://rp.example.com/...">` 屬於跨站子框架。現代瀏覽器預設將 Cookie 視為 `SameSite=Lax`，在跨站 `<iframe>` 請求時根本不會附帶 RP 的 Session Cookie；即使 RP 冒著風險將 Session Cookie 改為 `SameSite=None; Secure`，瀏覽器的第三方 Cookie 封鎖與儲存分割仍會讓 iframe 讀不到頂層分頁的登入狀態（詳見後文「[Session Management 1.0 與現代瀏覽器衝擊](#session-management-10-與現代瀏覽器衝擊)」與 [§4.1](https://openid.net/specs/openid-connect-frontchannel-1_0.html#ThirdPartyContent)）。
+1. **SameSite 與第三方 Cookie／儲存限制**：若 OP（如 `https://op.example.com`）與 RP（如 `https://rp1.example.org`）分屬不同站點（Cross-Site），OP 頁面裡的 `<iframe src="https://rp1.example.org/...">` 屬於跨站子框架。Chromium 核心瀏覽器（Chrome／Edge）預設將未標示 `SameSite` 的 Cookie 視為 `SameSite=Lax`（Firefox 則須另行啟用 `network.cookie.sameSite.laxByDefault`，Safari 不採預設 Lax），在這些環境下跨站 `<iframe>` 請求不會附帶 RP 的 Session Cookie；即使 RP 冒著風險改為 `SameSite=None; Secure`，雖然 Chrome 一般預設模式仍可能送出未分割的第三方 Cookie（Google 於 2025 年 4 月宣布維持現行第三方 Cookie 行為，不預設全面封鎖），但 Safari、Firefox、Chrome 無痕模式或手動封鎖第三方 Cookie 的使用者仍會阻擋該 Cookie，且主流瀏覽器已普遍實作儲存分割（Storage Partitioning）隔離 `localStorage`，導致跨站 iframe 實務上**不可依賴**（詳見後文「[Session Management 1.0 與現代瀏覽器衝擊](#session-management-10-與現代瀏覽器衝擊)」與 [§4.1](https://openid.net/specs/openid-connect-frontchannel-1_0.html#ThirdPartyContent)）。
 2. **CSP `frame-ancestors` 與 `X-Frame-Options` 設定衝突**：網站通常會全站套用 `X-Frame-Options: DENY`（或 `SAMEORIGIN`）及 `Content-Security-Policy: frame-ancestors 'none'`（或 `'self'`）以防範點擊劫持（Clickjacking）。這些標頭會讓瀏覽器直接阻擋 OP 載入 RP 的隱藏 `<iframe>`。若部署 Front-Channel Logout，RP 必須**僅針對 `frontchannel_logout_uri` 路徑**移除衝突的 `X-Frame-Options`，並將 CSP 調整為明確放行 OP 來源（例如 `Content-Security-Policy: frame-ancestors https://op.example.com`），切勿全站放寬。
 3. **依賴使用者瀏覽器存活**：若使用者在 OP 頁面尚未載入完所有隱藏 `<iframe>` 前就關閉分頁，或裝置斷線，尚未觸達的 RP 就會漏接登出通知，OP 也缺乏可靠管道得知哪些 RP 實際失敗。
 
@@ -213,15 +213,16 @@ Back-Channel Logout 使用的 **Logout Token** 是一張結構近似 ID Token �
 1. **解密 JWE（若已加密）**：以用戶端註冊時協商給 OP 加密 ID Token 的金鑰與演算法解密；若當初曾協商加密但收到的 Logout Token 未加密，RP <strong>應該（SHOULD）</strong>拒絕。
 2. **驗證數位簽章**：比照 [ID Token 簽章驗證](/oidc/id-token/)流程，以 OP 發佈於 `jwks_uri` 的金鑰驗證 JWS 簽章。
 3. **驗證 `alg` 標頭並拒絕 `none`**：遵循 `id_token_signing_alg_values_supported`／`id_token_signed_response_alg`（預設<strong>應該（SHOULD）</strong>為 `RS256`），且 `alg` <strong>絕對不能（MUST NOT）</strong>為 `none`。
-4. **檢查顯式型別 `typ`（安全最佳實務，[§2.4](https://openid.net/specs/openid-connect-backchannel-1_0.html#LogoutToken)、[§4.1](https://openid.net/specs/openid-connect-backchannel-1_0.html#CrossJWT)）**：新系統與明確支援顯式型別的部署環境應驗證 `typ` 為 `logout+jwt`（至少應拒絕其他用途的明確型別如 `at+jwt`）；規格同時提醒，既有部署中仍有部分 OP 核發未標示 `typ` 的 Logout Token，對接舊 OP 時須留意相容性。
-5. **驗證 `iss`、`aud`、`iat` 與 `exp`**：比照 ID Token 驗證規則，確認 `iss` 與預期 OP 精確相符、`aud` 包含自身 `client_id`（且不含未信任的其他受眾）、`iat` 合理，以及目前時間早於 `exp`。
-6. **確認 `sub` 或 `sid` 至少存在其一**：若兩者皆缺漏，視為無效。
-7. **驗證 `events` 聲明**：確認存在 `events` 聲明，其值為 JSON 物件，且包含 `http://schemas.openid.net/event/backchannel-logout` 成員（值為 JSON 物件）。
-8. **確認不含 `nonce` 聲明**：若出現 `nonce`，<strong>必須（MUST）</strong>拒絕，避免接受被誤送或偽造的 ID Token。
-9. **（選用）驗證 `jti` 防重放**：檢查同一 `jti` 是否於近期已收過，拒絕重複提交的 Logout Token。
-10. **（選用）比對工作階段歷史聲明**：核對 Logout Token 的 `iss`、`sub` 與 `sid` 是否符合此 RP 與該 OP 現行或近期工作階段之 ID Token 聲明。
+4. **驗證 `iss`、`aud`、`iat` 與 `exp`**：比照 ID Token 驗證規則，確認 `iss` 與預期 OP 精確相符、`aud` 包含自身 `client_id`（且不含未信任的其他受眾）、`iat` 合理，以及目前時間早於 `exp`。
+5. **確認 `sub` 或 `sid` 至少存在其一**：若兩者皆缺漏，視為無效。
+6. **驗證 `events` 聲明**：確認存在 `events` 聲明，其值為 JSON 物件，且包含 `http://schemas.openid.net/event/backchannel-logout` 成員（值為 JSON 物件）。
+7. **確認不含 `nonce` 聲明**：若出現 `nonce`，<strong>必須（MUST）</strong>拒絕，避免接受被誤送或偽造的 ID Token。
+8. **（選用）驗證 `jti` 防重放**：檢查同一 `jti` 是否於近期已收過，拒絕重複提交的 Logout Token。
+9. **（選用）比對工作階段歷史聲明**：核對 Logout Token 的 `iss`、`sub` 與 `sid` 是否符合此 RP 與該 OP 現行或近期工作階段之 ID Token 聲明。
 
 以上任何一項驗證失敗時，RP <strong>必須（MUST）</strong>拒絕該 Logout Token 並回傳 HTTP `400 Bad Request`（[§2.6](https://openid.net/specs/openid-connect-backchannel-1_0.html#Validation)）。
+
+至於 JOSE 標頭的顯式型別 `typ`，並未列在 [§2.6](https://openid.net/specs/openid-connect-backchannel-1_0.html#Validation) 的必填驗證步驟中：[§2.4](https://openid.net/specs/openid-connect-backchannel-1_0.html#LogoutToken) 僅<strong>建議（RECOMMENDED）</strong>OP 核發時設定 `typ: logout+jwt`；而 [§4.1](https://openid.net/specs/openid-connect-backchannel-1_0.html#CrossJWT) 也明確警告，強制要求顯式型別會破壞多數既有部署的相容性（"requiring explicitly typed Logout Tokens will break most existing deployments"）。在與明確支援顯式型別的新 OP 對接時可檢查 `typ` 為 `logout+jwt`（或至少拒絕其他用途的明確型別如 `at+jwt`）；若須相容既有 OP，則應允許未設定 `typ` 的 Logout Token，並以 `events` 與禁止 `nonce` 作為跨 JWT 混淆防護。
 
 ### 登出動作、回應語意與實作要求
 
@@ -233,7 +234,7 @@ Back-Channel Logout 使用的 **Logout Token** 是一張結構近似 ID Token �
   - **登出成功**：RP <strong>必須（MUST）</strong>回傳 HTTP **`200 OK`**。規格特別註明部分 Web 框架在空回應主體時會改回 `204 No Content`，因此 OP 端應一併將 `204 No Content` 視為成功。
   - **請求無效或登出失敗**：RP <strong>必須（MUST）</strong>回傳 HTTP **`400 Bad Request`**，<strong>可以（MAY）</strong>附上 `application/json` 回應主體包含 `error`（有回應主體時為 REQUIRED，例如 `invalid_request`）與選用的 `error_description`（僅供除錯，不應用於執行期條件判斷）。
   - **快取標頭**：RP 的回應<strong>應該（SHOULD）</strong>包含 `Cache-Control: no-store`，防止中介快取干擾後續登出請求。
-- **OP 重送原則（[§2.5](https://openid.net/specs/openid-connect-backchannel-1_0.html#BCRequest)）**：OP 僅在懷疑遭遇可恢復錯誤（例如網路中斷或服務短暫不可用）時才<strong>應該（SHOULD）</strong>適度延遲後重送；其餘情況（如收到 `400 Bad Request`）<strong>不應該（SHOULD NOT）</strong>重送。
+- **OP 重送原則（[§2.5](https://openid.net/specs/openid-connect-backchannel-1_0.html#BCRequest)）**：若 OP 懷疑遭遇可恢復的暫時性錯誤（例如網路中斷或服務短暫不可用）並決定重試，在重送請求前<strong>應該（SHOULD）</strong>先延遲一段時間；若並非可恢復錯誤（例如收到 `400 Bad Request`），則<strong>不應該（SHOULD NOT）</strong>重送。
 
 ## Session Management 1.0 與現代瀏覽器衝擊
 
@@ -255,25 +256,25 @@ Back-Channel Logout 使用的 **Logout Token** 是一張結構近似 ID Token �
 
 ### 為什麼現代瀏覽器會讓 Front-Channel Logout 與 Session Management 失效
 
-Front-Channel Logout 與 Session Management 兩者都建立在一個 2010 年代的假設上：**當網域 A 的頁面透過 `<iframe>` 嵌入網域 B 時，該 iframe 可以共享網域 B 在頂層視窗寫入的 Cookie 與 `localStorage`**。在現代瀏覽器全面推進反跨站追蹤與隱私保護後（包括 Safari ITP、Firefox Total Cookie Protection、預設 `SameSite=Lax` 以及各瀏覽器實作的儲存分割 Storage Partitioning），這個假設在跨站情境下已不再成立：
+Front-Channel Logout 與 Session Management 兩者都建立在一個 2010 年代的假設上：**當網域 A 的頁面透過 `<iframe>` 嵌入網域 B 時，該 iframe 可以共享網域 B 在頂層視窗寫入的 Cookie 與 `localStorage`**。在現代瀏覽器推進反跨站追蹤與隱私保護後——包括 Safari ITP、Firefox Total Cookie Protection、Chrome 無痕模式、Chromium 預設 `SameSite=Lax`（Firefox 須另啟設定、Safari 不採用），以及主流瀏覽器全面實作的儲存分割（Storage Partitioning，會隔離跨站 `localStorage` 等瀏覽器儲存空間）——這個假設在跨站情境下已**不可依賴**。雖然 Chrome 於 2025 年 4 月宣布維持現行預設模式下的第三方 Cookie 行為，未分割的 `SameSite=None; Secure` Cookie 在 Chrome 一般模式仍可能送出，但只要使用者位於 Safari、Firefox、Chrome 無痕模式或自行封鎖第三方 Cookie 的環境，這兩套機制便會受阻：
 
-- **Front-Channel Logout 靜默失敗（[§4.1](https://openid.net/specs/openid-connect-frontchannel-1_0.html#ThirdPartyContent)）**：OP 頁面載入跨站 `<iframe src="https://rp.example.com/frontchannel_logout">` 時，RP 的 `frontchannel_logout_uri` 處於第三方上下文，無法讀取或清除 RP 在頂層視窗建立的 Cookie 與 Web Storage。結果 OP 頁面看似完成登出，實際上使用者回到 RP 分頁仍然維持已登入狀態。
-- **Session Management 陷入無窮重驗迴圈（[§5.1](https://openid.net/specs/openid-connect-session-1_0.html#ThirdPartyContent)）**：RP 頁面嵌入跨站 OP 的 `check_session_iframe` 時，OP iframe 在第三方上下文讀不到 OP 在頂層登入頁寫入的 Cookie 或 `localStorage`。規格 [§5.1](https://openid.net/specs/openid-connect-session-1_0.html#ThirdPartyContent) 明確警告：依賴 Cookie 的實作此時會對**每一次輪詢都回傳 `changed`**，迫使 RP 不斷發起 `prompt=none` 重新驗證；而隱藏 iframe 中的 `prompt=none` 同樣因無法附帶 OP 的第三方 Cookie 而回傳 `login_required`，導致使用者剛登入就被立刻登出，甚至形成無窮迴圈。
+- **Front-Channel Logout 可能靜默失敗（[§4.1](https://openid.net/specs/openid-connect-frontchannel-1_0.html#ThirdPartyContent)）**：當 OP（`https://op.example.com`）頁面載入跨站 `<iframe src="https://rp1.example.org/frontchannel_logout">` 時，RP 的 `frontchannel_logout_uri` 處於第三方上下文；在受儲存分割或第三方 Cookie 封鎖／`SameSite` 限制影響的瀏覽器環境中，該 iframe 無法讀取或清除 RP 在頂層視窗建立的 Cookie 與 `localStorage`。結果 OP 頁面看似完成登出，實際上使用者回到 RP 分頁仍維持已登入狀態。
+- **Session Management 可能陷入無窮重驗迴圈（[§5.1](https://openid.net/specs/openid-connect-session-1_0.html#ThirdPartyContent)）**：當 RP（`https://rp1.example.org`）頁面嵌入跨站 OP（`https://op.example.com`）的 `check_session_iframe` 時，若瀏覽器因儲存分割或封鎖第三方 Cookie 而讓 OP iframe 讀不到 OP 在頂層登入頁寫入的狀態，規格 [§5.1](https://openid.net/specs/openid-connect-session-1_0.html#ThirdPartyContent) 明確警告：依賴 Cookie 的實作此時**可能會對每一次輪詢都回傳 `changed`**，迫使 RP 不斷發起 `prompt=none` 重新驗證；而在封鎖第三方 Cookie 的環境下，隱藏 iframe 中的 `prompt=none` 也可能因無法附帶 OP Cookie 而回傳 `login_required`，導致使用者剛登入就被立刻登出，甚至形成無窮迴圈。
 
-值得注意的是，這兩份 Final 規格都在各自的「User Agents Blocking Access to Third-Party Content」章節（Front-Channel [§4.1](https://openid.net/specs/openid-connect-frontchannel-1_0.html#ThirdPartyContent)、Session Management [§5.1](https://openid.net/specs/openid-connect-session-1_0.html#ThirdPartyContent)）中直接點明：**OpenID Connect Back-Channel Logout 1.0 不受這些瀏覽器限制影響**。
+值得注意的是，這兩份 Final 規格都在各自的「User Agents Blocking Access to Third-Party Content」章節（Front-Channel [§4.1](https://openid.net/specs/openid-connect-frontchannel-1_0.html#ThirdPartyContent)、Session Management [§5.1](https://openid.net/specs/openid-connect-session-1_0.html#ThirdPartyContent)）中直接點明：**OpenID Connect Back-Channel Logout 1.0 目前未知會受這些瀏覽器變動影響**。
 
 ## 四種機制比較與實務選型建議
 
 ### 機制總覽比較
 
-| 比較項目                   | RP-Initiated Logout 1.0                               | Front-Channel Logout 1.0                                   | Back-Channel Logout 1.0                                            | Session Management 1.0                    |
-| -------------------------- | ----------------------------------------------------- | ---------------------------------------------------------- | ------------------------------------------------------------------ | ----------------------------------------- |
-| **觸發方向**               | RP → OP（發起登出請求）                               | OP → 各 RP（推播登出）                                     | OP → 各 RP（推播登出）                                             | RP → OP（定期輪詢狀態）                   |
-| **通訊管道**               | 瀏覽器頂層導向（`GET`／`POST`）                       | 瀏覽器隱藏 `<iframe>`（`GET`）                             | 伺服器對伺服器直接 HTTP `POST`                                     | 瀏覽器雙隱藏 `<iframe>` + `postMessage`   |
-| **關鍵 Discovery／註冊欄** | `end_session_endpoint`、`post_logout_redirect_uris`   | `frontchannel_logout_supported`、`frontchannel_logout_uri` | `backchannel_logout_supported`、`backchannel_logout_uri`           | `check_session_iframe`、`session_state`   |
-| **跨站第三方 Cookie 影響** | **不受影響**（頂層導航屬第一方上下文）                | **嚴重受影響**（跨站 iframe 無法存取 RP Cookie／Storage）  | **不受影響**（不經瀏覽器）                                         | **嚴重受影響**（跨站 iframe 導致誤判）    |
-| **RP 網路與架構需求**      | 僅需可瀏覽器導回之公開或本地回呼 URI                  | 需放寬特定路徑的 CSP `frame-ancestors`；無法防分頁關閉     | `backchannel_logout_uri` 須可由 OP 連通；RP 須維護伺服器端 Session | 需前端常駐雙 iframe 與 `prompt=none` 流程 |
-| **現行建議**               | **建議採用**（企業 SSO 與共用裝置發起登出的標準方式） | **不建議用於跨站環境**（僅限同站受控環境或舊系統相容）     | **首選**（現代跨站單一登出的核心機制）                             | **不建議新系統採用**（跨站環境極易失效）  |
+| 比較項目                   | RP-Initiated Logout 1.0                                                             | Front-Channel Logout 1.0                                         | Back-Channel Logout 1.0                                            | Session Management 1.0                                               |
+| -------------------------- | ----------------------------------------------------------------------------------- | ---------------------------------------------------------------- | ------------------------------------------------------------------ | -------------------------------------------------------------------- |
+| **觸發方向**               | RP → OP（發起登出請求）                                                             | OP → 各 RP（推播登出）                                           | OP → 各 RP（推播登出）                                             | RP → OP（定期輪詢狀態）                                              |
+| **通訊管道**               | 瀏覽器頂層導向（`GET`／`POST`）                                                     | 瀏覽器隱藏 `<iframe>`（`GET`）                                   | 伺服器對伺服器直接 HTTP `POST`                                     | 瀏覽器雙隱藏 `<iframe>` + `postMessage`                              |
+| **關鍵 Metadata／參數**    | `end_session_endpoint`、`post_logout_redirect_uris`                                 | `frontchannel_logout_supported`、`frontchannel_logout_uri`       | `backchannel_logout_supported`、`backchannel_logout_uri`           | `check_session_iframe`（Discovery）；`session_state`（驗證回應參數） |
+| **跨站瀏覽器隱私限制影響** | **不受第三方封鎖影響**（頂層導航屬第一方上下文；跨站 `POST` 須留意 `SameSite=Lax`） | **不可依賴**（受跨站儲存分割與多數瀏覽器第三方 Cookie 封鎖影響） | **目前未知受影響**（不經瀏覽器）                                   | **不可依賴**（跨站儲存分割與第三方 Cookie 封鎖可能導致誤判）         |
+| **RP 網路與架構需求**      | 僅需可瀏覽器導回之公開或本地回呼 URI                                                | 需放寬特定路徑的 CSP `frame-ancestors`；無法防分頁關閉           | `backchannel_logout_uri` 須可由 OP 連通；RP 須維護伺服器端 Session | 需前端常駐雙 iframe 與 `prompt=none` 流程                            |
+| **現行建議**               | **建議採用**（企業 SSO 與共用裝置發起登出的標準方式）                               | **不建議用於跨站環境**（僅限同站受控環境或舊系統相容）           | **首選**（現代跨站單一登出的核心機制）                             | **不建議新系統採用**（跨站環境極易失效）                             |
 
 ### 實務選型建議
 
