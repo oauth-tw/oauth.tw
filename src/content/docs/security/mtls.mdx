@@ -1,0 +1,287 @@
+---
+title: Mutual TLS（RFC 8705）
+description: RFC 8705 定義的雙向 TLS 用戶端認證（PKI 與自簽憑證模式）、憑證綁定存取權杖（cnf.x5t#S256）、mtls_endpoint_aliases，以及反向代理憑證轉遞（RFC 9440）與 DPoP 比較
+sidebar:
+  order: 7
+  label: Mutual TLS（mTLS）
+---
+
+> 本文依據 RFC 8705，並參考 RFC 4514、RFC 4517、RFC 4648、RFC 5246、RFC 5280、RFC 5952、RFC 6066、RFC 6749、RFC 6750、RFC 7517、RFC 7518、RFC 7591、RFC 7662、RFC 7800、RFC 8414、RFC 8446、RFC 9440、RFC 9449、RFC 9700 與 BCP 195，內容查證於 2026 年 12 月。
+
+**[RFC 8705](https://www.rfc-editor.org/rfc/rfc8705)**（_OAuth 2.0 Mutual-TLS Client Authentication and Certificate-Bound Access Tokens_）將雙向 TLS（Mutual TLS，簡稱 mTLS）引入 OAuth 2.0，提供兩項互補但**各自獨立**的安全機制（[RFC 8705 §1](https://www.rfc-editor.org/rfc/rfc8705#section-1)、[§4](https://www.rfc-editor.org/rfc/rfc8705#section-4)）：
+
+1. **雙向 TLS 用戶端認證（Mutual-TLS Client Authentication，[§2](https://www.rfc-editor.org/rfc/rfc8705#section-2)）**：以非對稱密碼學取代對稱共享的 `client_secret`，在 TLS 交握階段直接由用戶端出示 X.509 憑證完成[用戶端認證](/getting-started/client-authentication/)。
+2. **憑證綁定存取權杖（Certificate-Bound Access Tokens，[§3](https://www.rfc-editor.org/rfc/rfc8705#section-3)）**：將核發的[存取權杖](/tokens/access-tokens/)綁定至該次請求所使用的用戶端憑證，讓資源伺服器（Resource Server）能驗證呼叫方的持有證明（Proof of Possession），使權杖即使外洩也無法被他人重放。
+
+<Aside type="note" title="兩項機制不必綁在一起啟用">
+
+依 [RFC 8705 §1](https://www.rfc-editor.org/rfc/rfc8705#section-1) 與 [§4](https://www.rfc-editor.org/rfc/rfc8705#section-4)，用戶端認證與憑證綁定權杖可以分開採用。例如：[公開用戶端](/getting-started/client-types/)可以在不做 OAuth 層用戶端認證的前提下，各自產生自簽憑證取得憑證綁定權杖；機密用戶端也可以改用其他認證方式（如 [`private_key_jwt`](/security/private-key-jwt/)），同時透過 mTLS 取得憑證綁定存取權杖。
+
+</Aside>
+
+[OAuth 安全最佳實務（RFC 9700）](/security/oauth-best-practice/)明確建議採用非對稱用戶端認證（[§2.5](https://www.rfc-editor.org/rfc/rfc9700#section-2.5)）與綁定發送者的權杖（[§2.2.1](https://www.rfc-editor.org/rfc/rfc9700#section-2.2.1)）。在開放銀行（FAPI）、企業內網與服務對服務（Service-to-Service）等高安全性場景中，RFC 8705 是最成熟的傳輸層解決方案之一。
+
+## 兩種用戶端認證方式：PKI 與自簽憑證
+
+使用雙向 TLS 進行用戶端認證時，用戶端與授權伺服器（Authorization Server）之間<strong>必須（MUST）</strong>建立以 X.509 憑證完成雙向驗證的 TLS 連線——用戶端於 TLS 交握中傳送 `Certificate` 與 `CertificateVerify` 訊息以證明自己持有對應私鑰（[RFC 8705 §1.2](https://www.rfc-editor.org/rfc/rfc8705#section-1.2)、[§2](https://www.rfc-editor.org/rfc/rfc8705#section-2)）。
+
+此外，無論採用哪一種憑證驗證模式，用戶端在所有需要雙向 TLS 用戶端認證的請求中（例如權杖端點、[撤銷端點](/tokens/token-revocation/)、[內省端點](/tokens/token-introspection/)或 [PAR 端點](/security/pushed-authorization-requests/)），都<strong>必須（MUST）</strong>在請求參數中明確包含 `client_id`（[RFC 8705 §2](https://www.rfc-editor.org/rfc/rfc8705#section-2)）。這讓授權伺服器不必從憑證內容反推用戶端身分，而是直接依 `client_id` 查出設定並強制驗證憑證與該用戶端的綁定關係；若缺少用戶端憑證或憑證與註冊資訊不符，授權伺服器應依 [RFC 6749 §5.2](https://www.rfc-editor.org/rfc/rfc6749#section-5.2) 回傳 `invalid_client` 錯誤。
+
+```http
+POST /token HTTP/1.1
+Host: mtls.as.example.com
+Content-Type: application/x-www-form-urlencoded
+
+grant_type=client_credentials
+&client_id=example-mtls-client
+&scope=payments.read
+```
+
+注意上述請求未攜帶 `client_secret` 或 `Authorization` 標頭——用戶端的身分憑據已透過 TLS 連線交握的 X.509 憑證完成驗證。
+
+RFC 8705 定義了兩種互相獨立的憑證驗證方法，授權伺服器可擇一或同時支援（[RFC 8705 §2](https://www.rfc-editor.org/rfc/rfc8705#section-2)）：
+
+### PKI 模式（`tls_client_auth`，RFC 8705 §2.1）
+
+PKI（Public Key Infrastructure）模式透過傳統的 X.509 憑證鏈信任模型驗證用戶端憑證（[RFC 8705 §2.1](https://www.rfc-editor.org/rfc/rfc8705#section-2.1)）。授權伺服器須先依 [RFC 5280](https://www.rfc-editor.org/rfc/rfc5280) 驗證憑證鏈與有效期間，確認憑證由受信任的憑證機構（CA）簽發，再比對憑證中**單一**預期的主體識別資訊；至於是否及如何檢查憑證撤銷狀態，[RFC 8705 §2.1](https://www.rfc-editor.org/rfc/rfc8705#section-2.1) 明確指出這屬於部署決策，由授權伺服器依自身政策決定。
+
+若以[動態用戶端註冊（RFC 7591）](/discovery/dynamic-client-registration/)或後台設定指定 `token_endpoint_auth_method` 為 `tls_client_auth`，用戶端在註冊中繼資料中<strong>必須（MUST）</strong>從以下五個主體屬性中**恰選一個**（[RFC 8705 §2.1.2](https://www.rfc-editor.org/rfc/rfc8705#section-2.1.2)）：
+
+| 註冊中繼資料欄位             | 對應憑證欄位                               | 格式與比對要求                                                                                                                                                                                        |
+| ---------------------------- | ------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `tls_client_auth_subject_dn` | Subject Distinguished Name（主體識別名稱） | 依 [RFC 4514](https://www.rfc-editor.org/rfc/rfc4514) 字串表示；實作上須以可預期的 DN 規則比對（如 [RFC 4517](https://www.rfc-editor.org/rfc/rfc4517) 的 `distinguishedNameMatch`），而非單純字串比對 |
+| `tls_client_auth_san_dns`    | SAN `dNSName`                              | 憑證 Subject Alternative Name 中的 DNS 主機名稱，例如 `client.example.com`                                                                                                                            |
+| `tls_client_auth_san_uri`    | SAN `uniformResourceIdentifier`            | 憑證 SAN 中的 URI，例如 `https://client.example.com/` 或 SPIFFE ID                                                                                                                                    |
+| `tls_client_auth_san_ip`     | SAN `iPAddress`                            | IPv4 點分十進位或 IPv6（[RFC 5952](https://www.rfc-editor.org/rfc/rfc5952)）；授權伺服器須轉成**二進位格式**比對（[RFC 5952 §8](https://www.rfc-editor.org/rfc/rfc5952#section-8)）                   |
+| `tls_client_auth_san_email`  | SAN `rfc822Name`                           | 憑證 SAN 中的電子郵件地址，例如 `service@client.example.com`                                                                                                                                          |
+
+以下是採用 `tls_client_auth` 與 SAN DNS 識別的動態用戶端註冊請求範例：
+
+```json
+{
+  "client_name": "Example Payment Client",
+  "grant_types": ["client_credentials"],
+  "token_endpoint_auth_method": "tls_client_auth",
+  "tls_client_auth_san_dns": "payments.client.example.com",
+  "tls_client_certificate_bound_access_tokens": true
+}
+```
+
+PKI 模式的一大優勢是**金鑰輪替不需要更新授權伺服器設定**：只要用戶端向受信任的 CA 申請一張主體屬性相同的新憑證，即可平滑完成憑證更換（[RFC 8705 §2.1](https://www.rfc-editor.org/rfc/rfc8705#section-2.1)）。
+
+<Aside type="caution" title="CA 信任範圍與憑證偽造風險（RFC 8705 §7.4、§7.5）">
+
+由於 `tls_client_auth` 只驗證「受信任 CA 簽發」加上「主體屬性相符」，如果授權伺服器信任過多公共 CA，攻擊者可能向另一家受信任但審查較寬鬆的 CA 取得相同主體（如相同 Subject DN）的憑證來冒充合法用戶端。依 [RFC 8705 §7.4](https://www.rfc-editor.org/rfc/rfc8705#section-7.4)，授權伺服器<strong>應該（SHOULD）</strong>僅信任簽發政策符合自身安全需求的少數 CA（最好為組織自有或聯盟專用 CA）；此外依 [RFC 8705 §7.5](https://www.rfc-editor.org/rfc/rfc8705#section-7.5)，實作人員<strong>應該（SHOULD）</strong>使用成熟的 TLS／X.509 程式庫，<strong>不應該（SHOULD NOT）</strong>自行撰寫憑證鏈驗證邏輯。
+
+</Aside>
+
+### 自簽憑證模式（`self_signed_tls_client_auth`，RFC 8705 §2.2）
+
+在沒有企業 PKI 或不想維運 CA 的環境中，RFC 8705 定義了 `self_signed_tls_client_auth` 模式（[RFC 8705 §2.2](https://www.rfc-editor.org/rfc/rfc8705#section-2.2)）。用戶端可自行產生 X.509 憑證，並透過註冊中繼資料中的 `jwks` 或 `jwks_uri`（[RFC 7591](https://www.rfc-editor.org/rfc/rfc7591)），在 JWK 的 `x5c` 欄位（[RFC 7517 §4.7](https://www.rfc-editor.org/rfc/rfc7517#section-4.7)）發布其憑證。
+
+連線時，授權伺服器**不需要**向任何 CA 驗證憑證鏈，只需確認 TLS 層收到的用戶端憑證與該 `client_id` 在 JWK Set 中註冊的其中一張憑證完全相符即可（[RFC 8705 §2.2](https://www.rfc-editor.org/rfc/rfc8705#section-2.2)）。若用戶端採用 `jwks_uri`，輪替憑證時只要在自己的 JWKS 端點提前加入新憑證並於過渡後移除舊憑證，同樣不必更動授權伺服器設定。
+
+以下為自簽憑證模式下註冊的 JWK Set 結構範例（實際部署中 `n` 與 `x5c` 為完整編碼字串）：
+
+```json
+{
+  "keys": [
+    {
+      "kty": "RSA",
+      "kid": "mtls-key-2026-01",
+      "use": "sig",
+      "n": "0vx7agoebGcQSuuPiLJXZptN9nndrQmbXEps2aiAFbWhM78LhWx4cbbfAAtVT86zwu1RK7aPFFxuhDR1L6tSoc_BJECPebWKRXjBZCiFV4n3oknjhMstn64tZ_2W-5JsGY4Hc5n9yBXArwl93lqt7_RN5w6Cf0h4QyQ5v-65YGjQR0_FDW2QvzqY368QQMicAtaSqzs8KJZgnYb9c7d0zgdAZHzu6qMQvRL5hajrn1n91CbOpbISD08qNLyrdkt-bFTWhAI4vMQFh6WeZu0fM4lFd2NcRwr3XPksINHaQ-G_xBniIqbw0Ls1jF44-csFCur-kEgU8awapJzKnqDKgw",
+      "e": "AQAB",
+      "x5c": ["MIIDBTCCAe2gAwIBAgIQb...Base64EncodedDERCert..."]
+    }
+  ]
+}
+```
+
+需要留意的是，依 [RFC 7518](https://www.rfc-editor.org/rfc/rfc7518) 與 [RFC 7517 §4.7](https://www.rfc-editor.org/rfc/rfc7517#section-4.7)，即使授權伺服器在此情境下主要比對 `x5c` 中的憑證，JWK 本身仍<strong>必須（MUST）</strong>包含該金鑰類型必要的公開金鑰參數（例如 RSA 的 `n`、`e` 或 EC 的 `x`、`y`），且其公開金鑰必須與 `x5c` 陣列第一張憑證中的公開金鑰一致（[RFC 8705 §2.2.2](https://www.rfc-editor.org/rfc/rfc8705#section-2.2.2)）。
+
+### 兩種認證模式比較
+
+| 比較項目             | `tls_client_auth`（PKI 模式）                      | `self_signed_tls_client_auth`（自簽憑證模式）         |
+| -------------------- | -------------------------------------------------- | ----------------------------------------------------- |
+| 信任基礎             | 受信任的 CA 與 X.509 憑證鏈（RFC 5280）            | 預先註冊於 `jwks`／`jwks_uri` 的特定憑證（`x5c`）     |
+| 必要註冊欄位         | 五種主體屬性擇一（DN 或 SAN）                      | `jwks` 或 `jwks_uri`                                  |
+| 授權伺服器憑證鏈驗證 | 需要驗證憑證鏈與效期（是否檢查撤銷狀態由部署決定） | 不需驗證 CA 憑證鏈，直接比對憑證內容                  |
+| 憑證輪替方式         | 由受信任 CA 換發同主體新憑證，免改 AS              | 透過 `jwks_uri` 發布新舊憑證並逐步切換                |
+| 適用場景             | 開放銀行、聯盟體系、已有企業內部 PKI 團隊          | 輕量微服務、無內部 CA、希望與 JWKS 機制統一管理的環境 |
+
+## 憑證綁定存取權杖（Certificate-Bound Access Tokens）
+
+傳統的 [Bearer 權杖](/tokens/bearer-tokens/)只要持有字串就能呼叫資源伺服器，一旦權杖在日誌、代理伺服器或遭入侵的服務外洩，攻擊者便可任意重放。RFC 8705 §3 透過**憑證綁定存取權杖**解決此問題：授權伺服器在核發權杖時，將用戶端於權杖端點 TLS 交握出示的 X.509 憑證指紋（Certificate Thumbprint）綁定到該權杖上；之後用戶端呼叫受保護資源時，<strong>必須（MUST）</strong>使用**同一張用戶端憑證**與資源伺服器建立 mTLS 連線（[RFC 8705 §3](https://www.rfc-editor.org/rfc/rfc8705#section-3)）。
+
+```mermaid
+sequenceDiagram
+  participant C as 用戶端
+  participant AS as 授權伺服器<br/>(AS)
+  participant RS as 資源伺服器<br/>(RS)
+  C->>AS: (1) mTLS POST /token<br/>（出示憑證 C、驗證私鑰）
+  Note over AS: 計算 C 的 SHA-256 指紋<br/>寫入權杖 cnf.x5t#35;S256
+  AS-->>C: (2) 回傳憑證綁定存取權杖
+  C->>RS: (3) mTLS GET /api<br/>（附權杖與同一張憑證 C）
+  Note over RS: TLS 層取得憑證 C<br/>比對指紋與 cnf.x5t#35;S256
+  RS-->>C: (4) 相符回 200 OK；<br/>不符回 401 invalid_token
+```
+
+資源伺服器收到請求時，<strong>必須（MUST）</strong>從自身的 TLS 實作層取得該連線使用的用戶端憑證，並驗證它與存取權杖綁定的憑證一致；若兩者不符，資源伺服器<strong>必須（MUST）</strong>依 [RFC 6750](https://www.rfc-editor.org/rfc/rfc6750) 以 HTTP `401 Unauthorized` 與 `invalid_token` 錯誤拒絕請求（[RFC 8705 §3](https://www.rfc-editor.org/rfc/rfc8705#section-3)）；實務上若連線未提供任何用戶端憑證，亦會比照辦理拒絕存取。
+
+在設計資源伺服器時有兩項重要的實作特性：
+
+- **資源伺服器不需驗證憑證的 CA 信任鏈（[RFC 8705 §6.2](https://www.rfc-editor.org/rfc/rfc8705#section-6.2)）**：在受保護資源存取階段，mTLS 純粹扮演持有證明（Proof of Possession）的角色。資源伺服器只要確認 TLS 交握已驗證用戶端持有私鑰，並比對該憑證的雜湊指紋與存取權杖中的 `x5t#S256` 相符即可，不必額外維護 CA 信任清單或檢查憑證鏈。
+- **必須事先知道該資源需要 mTLS（[RFC 8705 §3](https://www.rfc-editor.org/rfc/rfc8705#section-3)）**：存取權杖屬於 TLS 交握完成後才傳送的應用層資料，而伺服器的 `CertificateRequest` 發生在交握階段，因此資源伺服器無法先看權杖再決定是否要求用戶端憑證（RFC 8705 亦未規範使用 TLS 1.2 重新協商或 TLS 1.3 交握後認證）。實務上資源伺服器通常對整台服務全面要求 mTLS，或將 mTLS 端點與一般端點拆分於不同的主機名稱或連接埠。
+
+### `cnf` 與 `x5t#S256` 確認聲明（RFC 8705 §3.1、§3.2）
+
+為了讓資源伺服器取得存取權杖綁定的憑證資訊，RFC 8705 沿用 [RFC 7800 §3.1](https://www.rfc-editor.org/rfc/rfc7800#section-3.1) 的確認聲明（Confirmation Claim，`cnf`），新增了 `x5t#S256` 成員代表憑證的 SHA-256 指紋：
+
+- **計算方式（[RFC 8705 §3.1](https://www.rfc-editor.org/rfc/rfc8705#section-3.1)）**：先對 X.509 憑證的 **DER 編碼**計算 SHA-256 雜湊值，再以 Base64url（[RFC 4648](https://www.rfc-editor.org/rfc/rfc4648)）編碼。編碼結果<strong>必須（MUST）</strong>省略結尾所有的 `=` 填充字元，且<strong>絕對不能（MUST NOT）</strong>包含換行符號、空白或其他額外字元。
+
+當存取權杖採用 [JWT 格式](/tokens/jwt-access-tokens/)時，憑證雜湊資訊<strong>應該（SHOULD）</strong>以 `cnf` 確認聲明中的 `x5t#S256` 成員表示（[RFC 8705 §3.1](https://www.rfc-editor.org/rfc/rfc8705#section-3.1)）：
+
+```json
+{
+  "iss": "https://as.example.com",
+  "sub": "user-248289761001",
+  "aud": "https://api.example.com",
+  "exp": 1767150000,
+  "iat": 1767146400,
+  "scope": "payments.read",
+  "cnf": {
+    "x5t#S256": "bwcK0esc3ACC3DB2Y5_lESsXE8o9ltc05O89jdN-dg2"
+  }
+}
+```
+
+若系統使用不透明的參考型權杖搭配[權杖內省（RFC 7662）](/tokens/token-introspection/)，授權伺服器則在內省回應 JSON 的頂層使用完全相同的 `cnf`／`x5t#S256` 結構傳遞憑證指紋（[RFC 8705 §3.2](https://www.rfc-editor.org/rfc/rfc8705#section-3.2)）：
+
+```json
+{
+  "active": true,
+  "iss": "https://as.example.com",
+  "sub": "user-248289761001",
+  "aud": "https://api.example.com",
+  "exp": 1767150000,
+  "scope": "payments.read",
+  "cnf": {
+    "x5t#S256": "bwcK0esc3ACC3DB2Y5_lESsXE8o9ltc05O89jdN-dg2"
+  }
+}
+```
+
+### 公開用戶端、更新權杖綁定與不支援的流程
+
+- **公開用戶端與憑證綁定更新權杖（[RFC 8705 §4](https://www.rfc-editor.org/rfc/rfc8705#section-4)）**：沒有預先註冊認證憑據的[公開用戶端](/getting-started/client-types/)（例如原生行動 App 的個別安裝實例），可以各自產生一把金鑰與自簽憑證，於連線授權伺服器與資源伺服器時建立 mTLS。授權伺服器不驗證 CA 憑證鏈，也不將該憑證用於 OAuth 用戶端認證，但仍將核發的存取權杖綁定到這張自簽憑證；若同時核發[更新權杖（Refresh Token）](/tokens/refresh-tokens/)，授權伺服器<strong>應該（SHOULD）</strong>一併將更新權杖綁定至同一張憑證，並在後續換發存取權杖時檢查綁定關係。對採用 mTLS 認證的機密用戶端而言，更新權杖則已透過用戶端認證間接綁定於該用戶端憑證（[RFC 8705 §7.1](https://www.rfc-editor.org/rfc/rfc8705#section-7.1)）。
+- **不支援 Implicit 流程（[RFC 8705 §6.4](https://www.rfc-editor.org/rfc/rfc8705#section-6.4)）**：[Implicit 流程](/grant-types/implicit/)直接由瀏覽器經由授權端點取得存取權杖，缺乏權杖端點互動且瀏覽器管理用戶端憑證的體驗與維運成本高昂，因此 RFC 8705 明確排除 Implicit 流程（[RFC 9700](/security/oauth-best-practice/) 亦已不建議使用）。請改用[授權碼流程](/grant-types/authorization-code/)等透過權杖端點換取權杖的授權類型。
+
+## 授權伺服器中繼資料：`mtls_endpoint_aliases` 與支援宣告
+
+TLS 雙向認證是由**伺服器**主動向用戶端發送 `CertificateRequest` 啟動的。即使伺服器把用戶端憑證設為選用（Optional），一般網頁瀏覽器收到 `CertificateRequest` 時仍經常跳出干擾使用者的憑證選擇視窗，影響未使用 mTLS 的傳統用戶端（[RFC 8705 §5](https://www.rfc-editor.org/rfc/rfc8705#section-5)）。
+
+為了解決這項實務問題，授權伺服器<strong>可以（MAY）</strong>將 mTLS 端點隔離在獨立的主機名稱或連接埠（搭配 TLS SNI，[RFC 6066](https://www.rfc-editor.org/rfc/rfc6066)），並在[授權伺服器中繼資料（RFC 8414）](/discovery/authorization-server-metadata/)中透過 `mtls_endpoint_aliases` 公布替代端點 URL（[RFC 8705 §5](https://www.rfc-editor.org/rfc/rfc8705#section-5)）：
+
+- **`mtls_endpoint_aliases`（[§5](https://www.rfc-editor.org/rfc/rfc8705#section-5)）**：選用（OPTIONAL）的 JSON 物件，內含與頂層中繼資料同名的端點欄位（如 `token_endpoint`、`revocation_endpoint`、`introspection_endpoint`，若支援 PAR 亦可包含 `pushed_authorization_request_endpoint`）。凡是打算使用 mTLS（無論用於用戶端認證或取得憑證綁定權杖）的用戶端，在直接呼叫授權伺服器時，只要該端點存在於 `mtls_endpoint_aliases` 中，就<strong>必須（MUST）</strong>優先使用別名 URL 而非頂層 URL；不存在的端點才回退使用頂層 URL。別名物件中若出現非直接請求端點的中繼資料欄位，用戶端<strong>應該（SHOULD）</strong>忽略。
+- **`tls_client_certificate_bound_access_tokens`（[§3.3](https://www.rfc-editor.org/rfc/rfc8705#section-3.3)、[§3.4](https://www.rfc-editor.org/rfc/rfc8705#section-3.4)）**：選用（OPTIONAL）的布林值，預設為 `false`。出現在授權伺服器中繼資料時，表示伺服器支援核發憑證綁定存取權杖；出現在用戶端註冊中繼資料時，表示用戶端意圖使用憑證綁定存取權杖（若該用戶端改以非 mTLS 連線呼叫權杖端點，授權伺服器可自行決定拒絕請求或核發未綁定的權杖）。
+
+以下為同時支援傳統用戶端與 mTLS 用戶端的授權伺服器中繼資料範例（依 [RFC 8414 §2](https://www.rfc-editor.org/rfc/rfc8414#section-2) 包含必填的 `response_types_supported`，並在列出 `private_key_jwt` 時一併提供 `token_endpoint_auth_signing_alg_values_supported`）：
+
+```json
+{
+  "issuer": "https://as.example.com",
+  "authorization_endpoint": "https://as.example.com/authorize",
+  "token_endpoint": "https://as.example.com/token",
+  "revocation_endpoint": "https://as.example.com/revoke",
+  "introspection_endpoint": "https://as.example.com/introspect",
+  "pushed_authorization_request_endpoint": "https://as.example.com/par",
+  "jwks_uri": "https://as.example.com/jwks.json",
+  "response_types_supported": ["code"],
+  "token_endpoint_auth_methods_supported": [
+    "private_key_jwt",
+    "tls_client_auth",
+    "self_signed_tls_client_auth"
+  ],
+  "token_endpoint_auth_signing_alg_values_supported": ["ES256", "PS256"],
+  "tls_client_certificate_bound_access_tokens": true,
+  "mtls_endpoint_aliases": {
+    "token_endpoint": "https://mtls.as.example.com/token",
+    "revocation_endpoint": "https://mtls.as.example.com/revoke",
+    "introspection_endpoint": "https://mtls.as.example.com/introspect",
+    "pushed_authorization_request_endpoint": "https://mtls.as.example.com/par"
+  }
+}
+```
+
+注意 `authorization_endpoint`（由瀏覽器存取）並未列入 `mtls_endpoint_aliases`，確保瀏覽器重新導向不會觸發用戶端憑證要求；而直接由用戶端呼叫的後端端點則導向 `mtls.as.example.com`。
+
+## 部署注意事項與實務比較
+
+### 反向代理 TLS 終止與 RFC 9440（`Client-Cert`）
+
+在雲端與微服務架構中，授權伺服器與資源伺服器前端通常部署了負責終止 TLS 的反向代理（TLS-Terminating Reverse Proxy，簡稱 TTRP）、負載平衡器或 API Gateway。[RFC 8705 §6.5](https://www.rfc-editor.org/rfc/rfc8705#section-6.5) 允許在反向代理終止 mTLS，但將「代理如何把已驗證的用戶端憑證轉傳給後端應用」留待外部機制處理。
+
+後來發布的 **[RFC 9440](https://www.rfc-editor.org/rfc/rfc9440)**（_Client-Cert HTTP Header Field_，Informational）標準化了這段內部轉遞格式，定義了 `Client-Cert`（以 Structured Fields Byte Sequence 封裝的 DER 編碼終端憑證）與 `Client-Cert-Chain` 兩個 HTTP 標頭。
+
+<Aside type="caution" title="防範外部偽造憑證標頭（RFC 9440 §4、RFC 9700 §4.13）">
+
+若反向代理未先清除外部請求夾帶的憑證標頭，或後端應用未限制標頭來源，攻擊者只需自行在 HTTP 請求塞入偽造的 `Client-Cert` 標頭即可冒充任何用戶端憑證。實作與維運時務必遵守 [RFC 9440 §4](https://www.rfc-editor.org/rfc/rfc9440#section-4) 與 [RFC 9700 §4.13](https://www.rfc-editor.org/rfc/rfc9700#section-4.13) 的要求：
+
+- 反向代理在將請求轉發給後端前，<strong>必須（MUST）</strong>以移除或覆寫的方式淨化所有由外部傳入的 `Client-Cert` 與 `Client-Cert-Chain`（及任何自訂憑證轉遞）標頭。
+- 後端授權伺服器與資源伺服器<strong>必須（MUST）</strong>僅接受來自受信任反向代理的 `Client-Cert` 與 `Client-Cert-Chain` 標頭，且代理與後端之間的內部連線<strong>必須（MUST）</strong>防範竊聽、篡改、注入與重放（例如透過專線或內部 mTLS）。
+- 反向代理產生與後端消費 `Client-Cert` 及 `Client-Cert-Chain` 標頭的功能，<strong>應該（SHOULD）</strong>提供為可設定選項，且預設不啟用（opt-in）。
+
+</Aside>
+
+### 憑證過期與輪替對已核發權杖的影響
+
+依 [RFC 8705 §6.3](https://www.rfc-editor.org/rfc/rfc8705#section-6.3)，憑證綁定存取權杖綁定的是**特定一張憑證的 SHA-256 DER 指紋**，而不是只綁定公開金鑰或主體名稱。因此，當用戶端更換或續約憑證（哪怕主體 DN 與 CA 都沒變），舊憑證對應的存取權杖在新憑證的 mTLS 連線上就會因指紋不符而遭到資源伺服器以 `401 invalid_token` 拒絕。
+
+用戶端應將這類錯誤視同存取權杖過期處理：改用新憑證透過[更新權杖](/tokens/refresh-tokens/)（或重新執行授權流程）向授權伺服器換發綁定於新憑證的存取權杖，再重試 API 請求。同時，存取權杖的生命週期也不應遠長於用戶端憑證的剩餘效期。
+
+### TLS 1.3 的隱私保護優勢
+
+[RFC 8705 §8](https://www.rfc-editor.org/rfc/rfc8705#section-8) 提醒：在 TLS 1.3 之前的版本（如 TLS 1.2，[RFC 5246](https://www.rfc-editor.org/rfc/rfc5246)）中，用戶端憑證於初始交握階段是以明文傳送的，網路竊聽者可藉此跨連線追蹤特定用戶端或單一使用者裝置（如行動 App）；而在 **TLS 1.3**（[RFC 8446](https://www.rfc-editor.org/rfc/rfc8446)）中，用戶端憑證訊息已被加密。依 [RFC 8705 §7.3](https://www.rfc-editor.org/rfc/rfc8705#section-7.3) 與 [§8](https://www.rfc-editor.org/rfc/rfc8705#section-8) 的建議，部署時應遵循 [BCP 195](https://www.rfc-editor.org/info/bcp195) 優先啟用 TLS 1.3，並留意憑證內容避免包含不必要的可識別資訊。
+
+### 瀏覽器限制與 DPoP（RFC 9449）的取捨
+
+雖然 mTLS 在伺服器對伺服器通訊、行動 App（自簽憑證）與高安全性金融 API 中表現穩健，但在<strong>瀏覽器單頁應用（SPA）</strong>裡並不好用：瀏覽器端 JavaScript 無法以程式動態生成或指定 TLS 用戶端憑證，且憑證管理受限於作業系統憑證庫與瀏覽器憑證選擇介面。此外，mTLS 需要整個請求路徑（包含 CDN、負載平衡器與 API Gateway）配合處理 TLS 憑證或安全轉遞標頭。
+
+若需要為瀏覽器 SPA 或無法改動 TLS 終止層的環境提供綁定發送者的權杖，可改用應用層的 **DPoP（Demonstrating Proof-of-Possession，[RFC 9449](https://www.rfc-editor.org/rfc/rfc9449)）**：
+
+| 比較面向                 | Mutual TLS（RFC 8705）                                 | DPoP（RFC 9449）                                    |
+| ------------------------ | ------------------------------------------------------ | --------------------------------------------------- |
+| 綁定層級                 | 傳輸層（TLS 交握的 X.509 憑證）                        | 應用層（每次 HTTP 請求附加簽章的 `DPoP` JWT 標頭）  |
+| 憑證／金鑰基礎設施       | 需管理 X.509 憑證（PKI CA 或 JWKS 自簽憑證）           | 用戶端自行產生非對稱金鑰對（JWK），無須 CA 或 X.509 |
+| 瀏覽器 SPA 適用性        | 不適用（瀏覽器缺乏程式化控制與體驗限制）               | 適用（搭配 Web Crypto API 不可匯出金鑰）            |
+| 反向代理／CDN 穿透       | 須處理 TLS 穿透或依 RFC 9440 安全轉遞 `Client-Cert`    | 純 HTTP 標頭，無須改動既有 TLS 終止與負載平衡層     |
+| 權杖確認聲明（`cnf`）    | `cnf.x5t#S256`（憑證 DER SHA-256 指紋）                | `cnf.jkt`（JWK SHA-256 指紋）                       |
+| 同時提供機密用戶端認證？ | 是（`tls_client_auth`／`self_signed_tls_client_auth`） | 否（DPoP 僅綁定權杖，機密用戶端仍須另做用戶端認證） |
+
+實務上兩者並非互斥：在企業後端與開放銀行等具備憑證基礎設施的環境中，mTLS 提供傳輸層強度高、每筆請求不需重複簽驗 JWT 的方案；而在瀏覽器前端或跨多層 CDN／代理的雲端環境中，DPoP 則大幅降低了基礎設施的部署門檻。
+
+## 參考資料
+
+- [RFC 8705: OAuth 2.0 Mutual-TLS Client Authentication and Certificate-Bound Access Tokens](https://www.rfc-editor.org/rfc/rfc8705)
+- [RFC 4514: Lightweight Directory Access Protocol (LDAP): String Representation of Distinguished Names](https://www.rfc-editor.org/rfc/rfc4514)
+- [RFC 4517: Lightweight Directory Access Protocol (LDAP): Syntaxes and Matching Rules](https://www.rfc-editor.org/rfc/rfc4517)
+- [RFC 4648: The Base16, Base32, and Base64 Data Encodings](https://www.rfc-editor.org/rfc/rfc4648)
+- [RFC 5246: The Transport Layer Security (TLS) Protocol Version 1.2](https://www.rfc-editor.org/rfc/rfc5246)
+- [RFC 5280: Internet X.509 Public Key Infrastructure Certificate and Certificate Revocation List (CRL) Profile](https://www.rfc-editor.org/rfc/rfc5280)
+- [RFC 5952: A Recommendation for IPv6 Address Text Representation](https://www.rfc-editor.org/rfc/rfc5952)
+- [RFC 6066: Transport Layer Security (TLS) Extensions: Extension Definitions](https://www.rfc-editor.org/rfc/rfc6066)
+- [RFC 6749: The OAuth 2.0 Authorization Framework](https://www.rfc-editor.org/rfc/rfc6749)
+- [RFC 6750: The OAuth 2.0 Authorization Framework: Bearer Token Usage](https://www.rfc-editor.org/rfc/rfc6750)
+- [RFC 7517: JSON Web Key (JWK)](https://www.rfc-editor.org/rfc/rfc7517)
+- [RFC 7518: JSON Web Algorithms (JWA)](https://www.rfc-editor.org/rfc/rfc7518)
+- [RFC 7591: OAuth 2.0 Dynamic Client Registration Protocol](https://www.rfc-editor.org/rfc/rfc7591)
+- [RFC 7662: OAuth 2.0 Token Introspection](https://www.rfc-editor.org/rfc/rfc7662)
+- [RFC 7800: Proof-of-Possession Key Semantics for JSON Web Tokens (JWTs)](https://www.rfc-editor.org/rfc/rfc7800)
+- [RFC 8414: OAuth 2.0 Authorization Server Metadata](https://www.rfc-editor.org/rfc/rfc8414)
+- [RFC 8446: The Transport Layer Security (TLS) Protocol Version 1.3](https://www.rfc-editor.org/rfc/rfc8446)
+- [RFC 9440: Client-Cert HTTP Header Field](https://www.rfc-editor.org/rfc/rfc9440)
+- [RFC 9449: OAuth 2.0 Demonstrating Proof of Possession (DPoP)](https://www.rfc-editor.org/rfc/rfc9449)
+- [RFC 9700: Best Current Practice for OAuth 2.0 Security (BCP 240)](https://www.rfc-editor.org/rfc/rfc9700)
+- [BCP 195: Recommendations for Secure Use of Transport Layer Security (TLS) and Datagram Transport Layer Security (DTLS)](https://www.rfc-editor.org/info/bcp195)
+- [OAuth.net: OAuth 2.0 Mutual TLS](https://oauth.net/2/mtls/)
