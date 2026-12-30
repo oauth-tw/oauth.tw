@@ -127,3 +127,5 @@ sidebar:
 | Authorization Device                                | 授權裝置                            | 跨裝置流程中由使用者個人信任、負責驗證身分並核准授權或發起工作階段轉移的裝置（如手機），RFC 10027 §1.1–§1.2                 |
 | Cross-Device Consent Phishing (CDCP)                | 跨裝置同意釣魚（CDCP）              | 利用消費裝置與授權裝置間缺乏驗證通道，透過社交工程誘騙受害者在授權裝置按下同意的攻擊，RFC 10027 §1.1、§4.1                  |
 | Cross-Device Session Phishing (CDSP)                | 跨裝置工作階段釣魚（CDSP）          | 透過社交工程誘騙已登入使用者在授權裝置產出並分享工作階段轉移碼，藉此接管工作階段的攻擊，RFC 10027 §1.2、§4.2                |
+| HTTP Message Signatures                             | HTTP Message Signatures             | 針對選定 HTTP 標頭與衍生元件計算簽章並透過 `Signature-Input` 與 `Signature` 標頭傳遞的應用層防竄改機制，RFC 9421            |
+| Signature Base                                      | 簽章基底                            | 依 RFC 9421 §2.5 將涵蓋元件與 `@signature-params` 正規化後組成的純 ASCII 字串，作為數位簽章或 MAC 的輸入                    |
