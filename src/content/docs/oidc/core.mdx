@@ -25,7 +25,7 @@ OpenID Connect Core 1.0 沒有另起爐灶，而是在 OAuth 2.0 的端點與流
 
 1. **ID Token（[§2](https://openid.net/specs/openid-connect-core-1_0.html#IDToken)）**：一張經過數位簽章（並可選擇性加密）的 [JWT](/tokens/jwt/)，用來向依賴方證明某位終端使用者已於特定時間完成身分驗證，並攜帶簽發者（`iss`）、主體識別碼（`sub`）、受眾（`aud`）與驗證相關聲明。ID Token 與存取權杖的職責差異見 [ID Token 與存取權杖的差別](/tokens/id-tokens-vs-access-tokens/)。
 2. **驗證請求參數與標準 `scope`（[§3.1.2.1](https://openid.net/specs/openid-connect-core-1_0.html#AuthRequest)、[§5.4](https://openid.net/specs/openid-connect-core-1_0.html#ScopeClaims)）**：以必填的 `openid` scope 標記這是一筆 OIDC 驗證請求，並新增 `nonce`、`prompt`、`max_age`、`id_token_hint`、`login_hint`、`acr_values` 等參數控制驗證體驗與安全綁定，同時定義 `profile`、`email`、`address`、`phone` 與 `offline_access` 等標準 `scope`。
-3. **UserInfo 端點（[§5.3](https://openid.net/specs/openid-connect-core-1_0.html#UserInfo)）**：標準化的 OAuth 2.0 受保護資源，讓依賴方以取得的[存取權杖](/tokens/access-tokens/)透過 [Bearer 權杖](/tokens/bearer-tokens/)方式查詢更多終端使用者聲明。OP <strong>必須（MUST）</strong>使用 TLS 保護此端點，並同時支援 HTTP `GET` 與 `POST`（規範<strong>建議（RECOMMENDED）</strong>用戶端使用 `GET` 搭配 `Authorization` 標頭，見 [§5.3.1](https://openid.net/specs/openid-connect-core-1_0.html#UserInfoRequest)）；用戶端收到回應後<strong>必須（MUST）</strong>驗證其中的 `sub` 與 ID Token 的 `sub` 完全相符，否則<strong>絕對不能（MUST NOT）</strong>使用該份資料（[§5.3.2](https://openid.net/specs/openid-connect-core-1_0.html#UserInfoResponse)）。
+3. **[UserInfo 端點](/oidc/userinfo/)（[§5.3](https://openid.net/specs/openid-connect-core-1_0.html#UserInfo)）**：標準化的 OAuth 2.0 受保護資源，讓依賴方以取得的[存取權杖](/tokens/access-tokens/)透過 [Bearer 權杖](/tokens/bearer-tokens/)方式查詢更多終端使用者聲明。OP <strong>必須（MUST）</strong>使用 TLS 保護此端點，並同時支援 HTTP `GET` 與 `POST`（規範<strong>建議（RECOMMENDED）</strong>用戶端使用 `GET` 搭配 `Authorization` 標頭，見 [§5.3.1](https://openid.net/specs/openid-connect-core-1_0.html#UserInfoRequest)）；用戶端收到回應後<strong>必須（MUST）</strong>驗證其中的 `sub` 與 ID Token 的 `sub` 完全相符，否則<strong>絕對不能（MUST NOT）</strong>使用該份資料（[§5.3.2](https://openid.net/specs/openid-connect-core-1_0.html#UserInfoResponse)）。
 4. **三種驗證流程（[§3](https://openid.net/specs/openid-connect-core-1_0.html#Authentication)）**：依授權請求的 `response_type` 區分為 Authorization Code Flow、Implicit Flow 與 Hybrid Flow，決定哪些權杖由授權端點回傳、哪些由權杖端點回傳。
 
 ## Authorization Code Flow（授權碼流程）
@@ -192,7 +192,7 @@ OpenID Connect Core 1.0 [§5](https://openid.net/specs/openid-connect-core-1_0.h
 
 ### 以 `claims` 參數請求個別聲明
 
-如果預定義的 `scope` 粒度太粗，或需要將特定聲明指定放進 ID Token 而非 UserInfo，[§5.5](https://openid.net/specs/openid-connect-core-1_0.html#ClaimsParameter) 定義了選用的 `claims` 請求參數（以 UTF-8 JSON 字串傳遞，OP 支援此參數亦屬選用），可分別宣告 `userinfo` 與 `id_token` 所需的個別聲明，並透過 `{"essential": true}` 標記為必要聲明（Essential Claim）：
+如果預定義的 `scope` 粒度太粗，或需要將特定聲明指定放進 ID Token 而非 UserInfo，[§5.5](https://openid.net/specs/openid-connect-core-1_0.html#ClaimsParameter) 定義了選用的 `claims` 請求參數（以 UTF-8 JSON 字串傳遞，OP 支援此參數亦屬選用，可透過 [OpenID Connect Discovery](/oidc/discovery/) 的 `claims_parameter_supported` 查詢），可分別宣告 `userinfo` 與 `id_token` 所需的個別聲明，並透過 `{"essential": true}` 標記為必要聲明（Essential Claim）：
 
 ```json
 {
@@ -232,7 +232,7 @@ OpenID Connect Core 1.0 [§3](https://openid.net/specs/openid-connect-core-1_0.h
      - **`response_type=id_token`**：預設透過瀏覽器 URL fragment 傳遞（[§3.2.2.5](https://openid.net/specs/openid-connect-core-1_0.html#ImplicitAuthResponse)），仍會把含個人資料的 ID Token 暴露於瀏覽器歷史紀錄與頁面腳本（除非改用 `response_mode=form_post`），且 OP 無法認證用戶端、也無法核發存取權杖或更新權杖。
      - **`response_type=code id_token`**：過去主要用於讓用戶端在呼叫權杖端點前先以簽章驗證授權碼雜湊（`c_hash`，[§3.3.2.11](https://openid.net/specs/openid-connect-core-1_0.html#HybridIDToken)）與簽發者，但如今已有更單純的標準防禦（PKCE 與 [RFC 9207](https://www.rfc-editor.org/rfc/rfc9207) 的 `iss` 參數）。此外，[RFC 9700 §4.7.1](https://www.rfc-editor.org/rfc/rfc9700#section-4.7.1) 提醒，若攻擊者可讀取前端授權回應，便能從前端 ID Token 讀出 `nonce`；[§4.5.3.2](https://www.rfc-editor.org/rfc/rfc9700#section-4.5.3.2) 也強調即使收到前端 ID Token，用戶端仍<strong>必須（MUST）</strong>驗證從權杖端點取得的 ID Token 裡的 `nonce`，反而增加實作複雜度。
 
-因此，無論是[伺服器端 Web 應用程式](/app-types/web-apps/)、[瀏覽器應用程式（SPA）](/app-types/browser-based-apps/)或[行動與原生應用程式](/app-types/native-apps/)，新實作一律採用 **Authorization Code Flow（`response_type=code`）搭配 PKCE（`S256`）與 `nonce`**，即可同時享有最簡潔的流程與最完整的安全防護。
+因此，無論是[伺服器端 Web 應用程式](/app-types/web-apps/)、[瀏覽器應用程式（SPA）](/app-types/browser-based-apps/)或[行動與原生應用程式](/app-types/native-apps/)，新實作一律採用 **Authorization Code Flow（`response_type=code`）搭配 PKCE（`S256`）與 `nonce`**，即可同時享有最簡潔的流程與最完整的安全防護（完整的端到端伺服器端範例與 Session 管理見[用 OpenID Connect 實作登入](/oidc/sign-in/)）。
 
 ## 參考資料
 

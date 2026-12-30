@@ -7,64 +7,77 @@ sidebar:
 
 本站的術語以此表為準。協定中的參數名稱、錯誤碼與 header 一律保留英文；概念術語在每篇文章第一次出現時以「中文（English）」標示。譯名為暫定，若有調整會同步更新全站。
 
-| English                       | 本站用語                    | 說明                                                                                       |
-| ----------------------------- | --------------------------- | ------------------------------------------------------------------------------------------ |
-| Resource Owner                | 資源擁有者                  | 通常是使用者本人                                                                           |
-| Client                        | 用戶端                      | 想取得存取權限的應用程式                                                                   |
-| Authorization Server          | 授權伺服器                  | 驗證使用者並核發權杖的伺服器                                                               |
-| Resource Server               | 資源伺服器                  | 保管受保護資源、接受存取權杖的 API                                                         |
-| Confidential Client           | 機密用戶端                  | 能安全保管用戶端密鑰的用戶端                                                               |
-| Public Client                 | 公開用戶端                  | 無法安全保管密鑰的用戶端，例如 SPA、行動 App                                               |
-| Client Secret                 | 用戶端密鑰                  |                                                                                            |
-| Authorization Grant           | 授權許可                    | 代表資源擁有者授權的憑證，例如授權碼                                                       |
-| Grant Type                    | 授權類型                    | 取得權杖的流程種類，對應 `grant_type`                                                      |
-| Authorization Code            | 授權碼                      |                                                                                            |
-| Access Token                  | 存取權杖                    |                                                                                            |
-| Refresh Token                 | 更新權杖                    |                                                                                            |
-| ID Token                      | ID Token                    | 不翻譯                                                                                     |
-| Scope                         | scope                       | 不翻譯，必要時說明為「授權範圍」                                                           |
-| Consent                       | 同意                        | 使用者授權的同意畫面                                                                       |
-| Redirect URI                  | 重新導向 URI                | 對應 `redirect_uri`                                                                        |
-| Authorization Endpoint        | 授權端點                    |                                                                                            |
-| Token Endpoint                | 權杖端點                    |                                                                                            |
-| Bearer Token                  | Bearer 權杖                 | 持有即可使用的權杖                                                                         |
-| Sender-Constrained Token      | 綁定發送者的權杖            | 例如 DPoP、mTLS                                                                            |
-| Token Introspection           | 權杖內省                    | 資源伺服器查詢權杖狀態，RFC 7662                                                           |
-| Token Revocation              | 權杖撤銷                    | 讓權杖提前失效，RFC 7009                                                                   |
-| Token Exchange                | 權杖交換                    | 以一個權杖換另一個權杖，RFC 8693                                                           |
-| Claim                         | 聲明                        | JWT 中的一組名稱與值                                                                       |
-| Audience                      | 受眾                        | 權杖預期的接收者，對應 `aud`                                                               |
-| Reference Token               | 參考型權杖                  | 指向授權資料的不透明字串                                                                   |
-| Self-encoded Token            | 自含型權杖                  | 權杖本身帶有授權資料                                                                       |
-| Refresh Token Rotation        | 更新權杖輪替                | 每次換發都核發新的更新權杖                                                                 |
-| Open Redirector               | 開放重新導向器              | 依查詢參數將瀏覽器導向任意 URI 的端點，RFC 9700 §1.2                                       |
-| Mix-Up Attack                 | 混淆攻擊                    | 對接多個授權伺服器時，遭誘騙將誠實伺服器的授權碼或權杖送給攻擊者                           |
-| Authorization Code Injection  | 授權碼注入攻擊              | 攻擊者將竊得的授權碼注入自己在合法用戶端的工作階段，RFC 9700 §4.5                          |
-| Audience Restriction          | 受眾限制                    | 將存取權杖限縮於特定資源伺服器並於請求時驗證受眾，RFC 9700 §2.3                            |
-| Issuer                        | 簽發者                      | 授權伺服器的識別身分，常以 `iss` 參數或中繼資料中的 `issuer` 表示                          |
-| Issuer Identifier             | 簽發者識別碼                | 辨識授權伺服器的 `https` URL，不含查詢字串與片段，對應 `issuer`／`iss`                     |
-| Authorization Server Metadata | 授權伺服器 Metadata         | 描述授權伺服器端點與支援能力的標準 JSON 文件，RFC 8414                                     |
-| Well-Known URI                | well-known URI              | 以 `/.well-known/` 開頭的標準路徑，用於探索伺服器設定，RFC 8615                            |
-| Dynamic Client Registration   | 動態用戶端註冊              | 用戶端透過 API 向授權伺服器註冊並取得 `client_id`，RFC 7591                                |
-| Client Registration Endpoint  | 用戶端註冊端點              | 供用戶端透過 POST 提交 metadata 進行動態註冊的端點，對應 `registration_endpoint`，RFC 7591 |
-| Initial Access Token          | 初始存取權杖                | 用於授權呼叫動態用戶端註冊端點的 OAuth 2.0 存取權杖，RFC 7591                              |
-| Software Statement            | 軟體聲明                    | 由軟體發行方以 JWS 簽章或 MAC 的 JWT，內含用戶端 metadata 聲明，RFC 7591                   |
-| Registration Access Token     | 註冊存取權杖                | 綁定於單一 `client_id`、用於呼叫用戶端設定端點的 Bearer 權杖，RFC 7592                     |
-| Client Configuration Endpoint | 用戶端設定端點              | 供已註冊用戶端讀取、更新或刪除自身註冊資料的端點，對應 `registration_client_uri`，RFC 7592 |
-| Client ID Metadata Document   | Client ID Metadata Document | 不翻譯，簡稱 CIMD；託管於 HTTPS URL 的用戶端 metadata JSON 文件                            |
-| Client Identifier URL         | 用戶端識別碼 URL            | 作為 `client_id` 並指向 Client ID Metadata Document 的 HTTPS URL                           |
-| OpenID Provider (OP)          | OpenID Provider             | OIDC 中驗證終端使用者並核發 ID Token 的授權伺服器                                          |
-| Relying Party (RP)            | 依賴方                      | OIDC 中要求驗證終端使用者並接收聲明的用戶端                                                |
-| End-User                      | 終端使用者                  | 參與驗證與授權的自然人（資源擁有者）                                                       |
-| UserInfo Endpoint             | UserInfo 端點               | OIDC 中以存取權杖查詢終端使用者聲明的受保護資源                                            |
-| Subject Identifier            | 主體識別碼                  | 簽發者內唯一且永不重複指派的使用者識別碼，對應 `sub`                                       |
-| Resource Identifier           | 資源識別碼                  | 辨識受保護資源的 `https` URL，不含片段元件，對應 `resource`，RFC 9728                      |
-| Protected Resource Metadata   | 受保護資源 Metadata         | 描述受保護資源設定、信任授權伺服器與權杖要求的標準 JSON 文件，RFC 9728                     |
-| Nested JWT                    | 巢狀 JWT                    | 先以 JWS 簽章、再以 JWE 加密的雙層 JWT                                                     |
-| JWK Set (JWKS)                | JWK Set（JWKS）             | 表示一組 JWK 的 JSON 格式，OP 用來發布公開金鑰                                             |
-| Resource Indicator            | 資源識別參數                | 用戶端以 `resource` 參數指定目標受保護資源的規範 URI，RFC 8707                             |
-| Downscoping                   | 縮減授權範圍                | 核發權杖時僅授予原始授權中的子集權限，例如依目標資源移除不相關的 scope，RFC 8707 §2.2      |
-| Token Passthrough             | 權杖透傳                    | 反模式：資源伺服器未驗證受眾便將收到的存取權杖直接轉傳給上游 API                           |
-| Step-Up Authorization         | 增量授權                    | 執行期權限不足時，透過擴大 scope 重新請求授權的流程                                        |
-| Confused Deputy               | 混淆代理人                  | 伺服器或代理誤用自身權限替未獲同意的請求執行操作                                           |
-| Exact String Matching         | 精確字串比對                | 逐字元、區分大小寫且不做正規化的 URI 比對，RFC 3986 §6.2.1                                 |
+| English                                             | 本站用語                    | 說明                                                                                       |
+| --------------------------------------------------- | --------------------------- | ------------------------------------------------------------------------------------------ |
+| Resource Owner                                      | 資源擁有者                  | 通常是使用者本人                                                                           |
+| Client                                              | 用戶端                      | 想取得存取權限的應用程式                                                                   |
+| Authorization Server                                | 授權伺服器                  | 驗證使用者並核發權杖的伺服器                                                               |
+| Resource Server                                     | 資源伺服器                  | 保管受保護資源、接受存取權杖的 API                                                         |
+| Confidential Client                                 | 機密用戶端                  | 能安全保管用戶端密鑰的用戶端                                                               |
+| Public Client                                       | 公開用戶端                  | 無法安全保管密鑰的用戶端，例如 SPA、行動 App                                               |
+| Client Secret                                       | 用戶端密鑰                  |                                                                                            |
+| Authorization Grant                                 | 授權許可                    | 代表資源擁有者授權的憑證，例如授權碼                                                       |
+| Grant Type                                          | 授權類型                    | 取得權杖的流程種類，對應 `grant_type`                                                      |
+| Authorization Code                                  | 授權碼                      |                                                                                            |
+| Access Token                                        | 存取權杖                    |                                                                                            |
+| Refresh Token                                       | 更新權杖                    |                                                                                            |
+| ID Token                                            | ID Token                    | 不翻譯                                                                                     |
+| Scope                                               | scope                       | 不翻譯，必要時說明為「授權範圍」                                                           |
+| Consent                                             | 同意                        | 使用者授權的同意畫面                                                                       |
+| Redirect URI                                        | 重新導向 URI                | 對應 `redirect_uri`                                                                        |
+| Authorization Endpoint                              | 授權端點                    |                                                                                            |
+| Token Endpoint                                      | 權杖端點                    |                                                                                            |
+| Bearer Token                                        | Bearer 權杖                 | 持有即可使用的權杖                                                                         |
+| Sender-Constrained Token                            | 綁定發送者的權杖            | 例如 DPoP、mTLS                                                                            |
+| Token Introspection                                 | 權杖內省                    | 資源伺服器查詢權杖狀態，RFC 7662                                                           |
+| Token Revocation                                    | 權杖撤銷                    | 讓權杖提前失效，RFC 7009                                                                   |
+| Token Exchange                                      | 權杖交換                    | 以一個權杖換另一個權杖，RFC 8693                                                           |
+| Claim                                               | 聲明                        | JWT 中的一組名稱與值                                                                       |
+| Audience                                            | 受眾                        | 權杖預期的接收者，對應 `aud`                                                               |
+| Reference Token                                     | 參考型權杖                  | 指向授權資料的不透明字串                                                                   |
+| Self-encoded Token                                  | 自含型權杖                  | 權杖本身帶有授權資料                                                                       |
+| Refresh Token Rotation                              | 更新權杖輪替                | 每次換發都核發新的更新權杖                                                                 |
+| Open Redirector                                     | 開放重新導向器              | 依查詢參數將瀏覽器導向任意 URI 的端點，RFC 9700 §1.2                                       |
+| Mix-Up Attack                                       | 混淆攻擊                    | 對接多個授權伺服器時，遭誘騙將誠實伺服器的授權碼或權杖送給攻擊者                           |
+| Authorization Code Injection                        | 授權碼注入攻擊              | 攻擊者將竊得的授權碼注入自己在合法用戶端的工作階段，RFC 9700 §4.5                          |
+| Audience Restriction                                | 受眾限制                    | 將存取權杖限縮於特定資源伺服器並於請求時驗證受眾，RFC 9700 §2.3                            |
+| Issuer                                              | 簽發者                      | 授權伺服器的識別身分，常以 `iss` 參數或中繼資料中的 `issuer` 表示                          |
+| Issuer Identifier                                   | 簽發者識別碼                | 辨識授權伺服器的 `https` URL，不含查詢字串與片段，對應 `issuer`／`iss`                     |
+| Authorization Server Metadata                       | 授權伺服器 Metadata         | 描述授權伺服器端點與支援能力的標準 JSON 文件，RFC 8414                                     |
+| Well-Known URI                                      | well-known URI              | 以 `/.well-known/` 開頭的標準路徑，用於探索伺服器設定，RFC 8615                            |
+| Dynamic Client Registration                         | 動態用戶端註冊              | 用戶端透過 API 向授權伺服器註冊並取得 `client_id`，RFC 7591                                |
+| Client Registration Endpoint                        | 用戶端註冊端點              | 供用戶端透過 POST 提交 metadata 進行動態註冊的端點，對應 `registration_endpoint`，RFC 7591 |
+| Initial Access Token                                | 初始存取權杖                | 用於授權呼叫動態用戶端註冊端點的 OAuth 2.0 存取權杖，RFC 7591                              |
+| Software Statement                                  | 軟體聲明                    | 由軟體發行方以 JWS 簽章或 MAC 的 JWT，內含用戶端 metadata 聲明，RFC 7591                   |
+| Registration Access Token                           | 註冊存取權杖                | 綁定於單一 `client_id`、用於呼叫用戶端設定端點的 Bearer 權杖，RFC 7592                     |
+| Client Configuration Endpoint                       | 用戶端設定端點              | 供已註冊用戶端讀取、更新或刪除自身註冊資料的端點，對應 `registration_client_uri`，RFC 7592 |
+| Client ID Metadata Document                         | Client ID Metadata Document | 不翻譯，簡稱 CIMD；託管於 HTTPS URL 的用戶端 metadata JSON 文件                            |
+| Client Identifier URL                               | 用戶端識別碼 URL            | 作為 `client_id` 並指向 Client ID Metadata Document 的 HTTPS URL                           |
+| OpenID Provider (OP)                                | OpenID Provider             | OIDC 中驗證終端使用者並核發 ID Token 的授權伺服器                                          |
+| Relying Party (RP)                                  | 依賴方                      | OIDC 中要求驗證終端使用者並接收聲明的用戶端                                                |
+| End-User                                            | 終端使用者                  | 參與驗證與授權的自然人（資源擁有者）                                                       |
+| UserInfo Endpoint                                   | UserInfo 端點               | OIDC 中以存取權杖查詢終端使用者聲明的受保護資源                                            |
+| Subject Identifier                                  | 主體識別碼                  | 簽發者內唯一且永不重複指派的使用者識別碼，對應 `sub`                                       |
+| Resource Identifier                                 | 資源識別碼                  | 辨識受保護資源的 `https` URL，不含片段元件，對應 `resource`，RFC 9728                      |
+| Protected Resource Metadata                         | 受保護資源 Metadata         | 描述受保護資源設定、信任授權伺服器與權杖要求的標準 JSON 文件，RFC 9728                     |
+| Nested JWT                                          | 巢狀 JWT                    | 先以 JWS 簽章、再以 JWE 加密的雙層 JWT                                                     |
+| JWK Set (JWKS)                                      | JWK Set（JWKS）             | 表示一組 JWK 的 JSON 格式，OP 用來發布公開金鑰                                             |
+| Resource Indicator                                  | 資源識別參數                | 用戶端以 `resource` 參數指定目標受保護資源的規範 URI，RFC 8707                             |
+| Downscoping                                         | 縮減授權範圍                | 核發權杖時僅授予原始授權中的子集權限，例如依目標資源移除不相關的 scope，RFC 8707 §2.2      |
+| Token Passthrough                                   | 權杖透傳                    | 反模式：資源伺服器未驗證受眾便將收到的存取權杖直接轉傳給上游 API                           |
+| Step-Up Authorization                               | 增量授權                    | 執行期權限不足時，透過擴大 scope 重新請求授權的流程                                        |
+| Confused Deputy                                     | 混淆代理人                  | 伺服器或代理誤用自身權限替未獲同意的請求執行操作                                           |
+| Exact String Matching                               | 精確字串比對                | 逐字元、區分大小寫且不做正規化的 URI 比對，RFC 3986 §6.2.1                                 |
+| WebFinger                                           | WebFinger                   | 透過 `/.well-known/webfinger` 依識別碼探索對應服務位置的協定，RFC 7033                     |
+| Token Substitution Attack                           | 權杖替換攻擊                | 攻擊者將其他工作階段的授權碼或權杖替換進目前流程的攻擊，OIDC Core §16.11                   |
+| Cross-Site Request Forgery                          | 跨站請求偽造（CSRF）        | 誘使受害者瀏覽器向信任的伺服器或重新導向端點送出偽造請求的攻擊                             |
+| Nonce                                               | nonce                       | 不翻譯；單次使用的隨機值，OIDC 用於綁定工作階段與 ID Token 以防重放                        |
+| Identity Provider (IdP)                             | 身分提供者                  | 驗證終端使用者並核發身分斷言（如 ID Token 或 SAML 斷言）的授權伺服器                       |
+| Identity Assertion                                  | 身分斷言                    | IdP 核發並攜帶終端使用者身分聲明的安全權杖，如 ID Token 或 SAML 2.0 斷言                   |
+| Trust Domain                                        | 信任網域                    | 共享信任關係、識別碼與政策邊界的安全與管理範圍                                             |
+| Cross-App Access (XAA)                              | Cross-App Access（XAA）     | 透過雙方信任的 IdP 中介跨應用 API 存取的 OAuth 授權模式                                    |
+| Identity Assertion JWT Authorization Grant (ID-JAG) | ID-JAG                      | 不翻譯；IdP 透過權杖交換核發、供資源授權伺服器兌換存取權杖的跨網域 JWT 授權許可            |
+| Subject Resolution                                  | 主體解析                    | 資源授權伺服器依 ID-JAG 聲明對應出本地使用者帳號的程序                                     |
+| Account Linking                                     | 帳號連結                    | 將多個外部登入身分或憑證綁定至同一個本地使用者帳號的機制                                   |
+| Account Takeover                                    | 帳號接管                    | 攻擊者未經授權取得既有使用者帳號控制權的攻擊                                               |
+| Single Logout (SLO)                                 | 單一登出                    | 登出時跨 OP 與各依賴方同步終止工作階段的機制，見 OIDC Logout 延伸規格                      |

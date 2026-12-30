@@ -1,0 +1,185 @@
+---
+title: CSRF 與 state 參數
+description: OAuth 授權回應的 CSRF 攻擊流程與危害、state、PKCE 與 OIDC nonce 各自的防護範圍與前提，以及 CSPRNG、工作階段綁定與一次性驗證的實務指南
+sidebar:
+  order: 3
+---
+
+> 本文依據 RFC 6749 §4.1.1、§4.1.2、§4.1.2.1、§10.10、§10.12、RFC 6819 §4.4.1.8、§5.3.5、RFC 7636、RFC 8414、RFC 9700 §2.1、§2.1.1、§4.2、§4.5.3.2、§4.7.1、`draft-ietf-oauth-v2-1-18` §2.3.3、§4.1.1、§7.10、`draft-ietf-oauth-security-topics-update-03` §2.3 與 OpenID Connect Core 1.0 §3.1.2.1、§15.5.2，內容查證於 2026 年 12 月。
+
+在基於瀏覽器重新導向的 OAuth 流程中，用戶端（Client）的重新導向端點（`redirect_uri`）會透過瀏覽器接收授權回應。如果用戶端無法確認這筆回呼請求確實來自「同一個瀏覽器剛才發起的授權請求」，攻擊者就能把自己的授權碼或權杖塞進受害者的瀏覽器工作階段，構成<strong>跨站請求偽造（Cross-Site Request Forgery，CSRF）</strong>攻擊（[RFC 6749 §10.12](https://www.rfc-editor.org/rfc/rfc6749#section-10.12)、[RFC 9700 §2.1](https://www.rfc-editor.org/rfc/rfc9700#section-2.1)）。
+
+本文聚焦於 OAuth 授權回應的 CSRF 攻擊原理、`state`／[PKCE](/grant-types/pkce/)／OIDC `nonce` 三種機制的防護邊界與選用規則，以及安全產生、綁定與驗證 `state` 的實務做法（整體安全規範見 [OAuth 安全最佳實務](/security/oauth-best-practice/)）。
+
+## 授權回應的 CSRF 攻擊流程與影響
+
+在 OAuth 語境下，針對用戶端重新導向端點的 CSRF，是指發往 `redirect_uri` 的請求並非源自授權伺服器對該瀏覽器發起之授權請求的回應，而是由惡意第三方偽造並誘導受害者瀏覽器送出（[RFC 9700 §2.1](https://www.rfc-editor.org/rfc/rfc9700#section-2.1)、[RFC 6819 §4.4.1.8](https://www.rfc-editor.org/rfc/rfc6819#section-4.4.1.8)）。
+
+### 攻擊流程
+
+以最常見的[授權碼流程](/grant-types/authorization-code/)為例：
+
+```text
+攻擊者         受害者瀏覽器           用戶端        授權伺服器
+  |                 |                   |               |
+  |--(1) 以攻擊者帳號發起授權 ------------------------->|
+  |<-(2) 302 回傳攻擊者的 code -------------------------|
+  | (攔截並中止，不送往用戶端)          |               |
+  |                 |                   |               |
+  |--(3) 誘點連結 ->|                   |               |
+  |                 |--(4) /cb?code=A ->|               |
+  |                 | (帶受害者 Cookie) |               |
+  |                 |                   |--(5) /token ->|
+  |                 |                   |<-(6) 換得權杖-|
+  |                 |<-(7) 綁定攻擊者 --|               |
+  |                 |  (帳號或外部資源) |               |
+```
+
+1. **取得合法但未兌換的授權碼**：攻擊者在自己的裝置上，以**攻擊者自己的帳號**對授權伺服器完成驗證與同意，取得一張合法的授權碼 `code=A`。
+2. **攔截回呼**：攻擊者攔截授權伺服器回傳的 `302` 重新導向回應，不讓自己的瀏覽器把 `code=A` 送往用戶端，使該授權碼保持有效且未消耗。
+3. **誘導受害者送出回呼請求**：攻擊者透過惡意網站的超連結或頂層自動重新導向（若目標工作階段 Cookie 設為 `SameSite=None`，甚至可透過圖片標籤或隱形 `<iframe>`），誘使受害者的瀏覽器造訪 `https://app.example.com/cb?code=A`。
+4. **自動附帶工作階段憑證並完成兌換**：受害者瀏覽器執行頂層 `GET` 導覽時，會自動附帶受害者在用戶端的既有工作階段 Cookie（包含常見的 `SameSite=Lax` Cookie）。若用戶端未執行 CSRF 防護，就會拿 `code=A` 到權杖端點換取對應**攻擊者帳號**的權杖，並綁定至**受害者的工作階段**。
+
+### 兩類主要危害
+
+依據用戶端使用 OAuth 的場景不同，CSRF 會造成兩類截然不同但同樣嚴重的後果（[RFC 6749 §10.12](https://www.rfc-editor.org/rfc/rfc6749#section-10.12)、[RFC 6819 §4.4.1.8](https://www.rfc-editor.org/rfc/rfc6819#section-4.4.1.8)）：
+
+- **登入 CSRF（Login CSRF）與敏感資料寫入攻擊者資源**：受害者在不知情的情況下，以攻擊者的身分操作用戶端，或使自己的工作階段連接到攻擊者的外部受保護資源。當受害者誤以為在使用自己的帳號而輸入敏感資料（例如儲存付款方式、銀行帳號、搜尋紀錄或上傳私密檔案）時，資料便會直接寫入攻擊者控制的帳號或雲端空間。
+- **帳號連結 CSRF（Account Linking CSRF）**：許多應用程式允許已登入的使用者「連結第三方帳號」（例如綁定社群或企業身分提供者以供日後快捷登入）。若此連結流程缺少 CSRF 防護，攻擊者就能把**自己的外部身分**綁定到**受害者在用戶端的既有帳號**；之後攻擊者只需從任何裝置用自己的第三方帳號登入，即可直接接管受害者的完整帳號與資料。
+
+<Aside type="note" title="授權伺服器端也須防範 CSRF">
+
+除了用戶端的重新導向端點，[RFC 6749 §10.12](https://www.rfc-editor.org/rfc/rfc6749#section-10.12) 同時規定：授權伺服器<strong>必須（MUST）</strong>對授權端點實作 CSRF 防護，確保惡意用戶端無法在資源擁有者未察覺且未明確同意的情況下取得授權（例如授權同意表單的 `POST` 送出必須綁定並驗證授權伺服器端的工作階段 CSRF Token）。
+
+</Aside>
+
+## `state`、PKCE 與 OIDC `nonce` 各自保護什麼
+
+[RFC 6749 §10.12](https://www.rfc-editor.org/rfc/rfc6749#section-10.12)、[RFC 9700 §2.1](https://www.rfc-editor.org/rfc/rfc9700#section-2.1) 與 [`draft-ietf-oauth-v2-1-18` §2.3.3](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-18#section-2.3.3) 明確規定：用戶端<strong>必須（MUST）</strong>防範針對重新導向端點的 CSRF 攻擊。目前實務上有三種標準機制能將授權請求與瀏覽器工作階段綁定，但各自的防護範圍與成立前提並不相同：
+
+| 機制                                                      | 綁定與驗證位置                                                     | 防範 CSRF | 防範授權碼攔截／注入             | 防範 ID Token 重放 | 核心前提與限制                                                                                                                                                                |
+| --------------------------------------------------------- | ------------------------------------------------------------------ | --------- | -------------------------------- | ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **`state`**                                               | 用戶端在重新導向端點比對請求與回呼中的 `state`                     | 是        | **否**                           | **否**             | 必須為不可猜測的單次值並安全綁定至瀏覽器；若攻擊者能讀取授權回應（A3），可重放 `state`（[RFC 9700 §4.7.1](https://www.rfc-editor.org/rfc/rfc9700#section-4.7.1)）             |
+| **[PKCE](/grant-types/pkce/)**（`code_verifier`／`S256`） | 授權伺服器在權杖端點比對 `code_verifier` 與 `code_challenge`       | 是        | **是**（公開與機密用戶端皆適用） | **否**             | 須先確認授權伺服器支援 PKCE（與所用挑戰方法）；僅適用授權碼流程（[RFC 9700 §4.7.1](https://www.rfc-editor.org/rfc/rfc9700#section-4.7.1)）                                    |
+| **OIDC `nonce`**                                          | 依賴方比對工作階段中的 `nonce` 與權杖端點 ID Token 的 `nonce` 聲明 | 是        | **僅限機密用戶端**的授權碼注入   | **是**             | 須驗證**權杖端點**核發之 ID Token 的 `nonce`，通過前須忽略所有權杖；無法保護公開用戶端的授權碼（[RFC 9700 §4.5.3.2](https://www.rfc-editor.org/rfc/rfc9700#section-4.5.3.2)） |
+
+### 何時可以用 PKCE 或 `nonce` 取代 `state` 作 CSRF 防護
+
+在早年 [RFC 6749 §4.1.1](https://www.rfc-editor.org/rfc/rfc6749#section-4.1.1) 中，`state` 標示為 **RECOMMENDED**，且規定<strong>應該（SHOULD）</strong>用於防範 CSRF。隨著 [PKCE（RFC 7636）](/grant-types/pkce/)普及，[RFC 9700 §2.1](https://www.rfc-editor.org/rfc/rfc9700#section-2.1)、[§4.7.1](https://www.rfc-editor.org/rfc/rfc9700#section-4.7.1) 與 [OAuth 2.1（`draft-ietf-oauth-v2-1-18`）](/getting-started/oauth-2-1/) [§2.3.3](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-18#section-2.3.3)、[§4.1.1](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-18#section-4.1.1)、[§7.10](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-18#section-7.10) 更新了規範（OAuth 2.1 中 `state` 改列為 **OPTIONAL**）：
+
+- **使用 PKCE 作為 CSRF 防護的前提**：用戶端在確認授權伺服器確實支援 PKCE 之後，<strong>可以（MAY）</strong>直接依賴 PKCE 提供 CSRF 防護；但在依賴 PKCE 之前，用戶端<strong>必須（MUST）</strong>先確認授權伺服器支援 PKCE（OAuth 2.1 §7.10 進一步明確為支援用戶端欲使用的 `code_challenge_method`）。若授權伺服器不支援 PKCE，用戶端<strong>必須（MUST）</strong>改用單次使用且安全綁定至使用者代理的 `state` 或 `nonce` 防護 CSRF。為此，授權伺服器<strong>必須（MUST）</strong>提供偵測 PKCE 支援的方式——<strong>建議（RECOMMENDED）</strong>透過[授權伺服器 Metadata（RFC 8414）](/discovery/authorization-server-metadata/)發布 `code_challenge_methods_supported`，也<strong>可以（MAY）</strong>以特定部署約定確認（[RFC 9700 §4.7.1](https://www.rfc-editor.org/rfc/rfc9700#section-4.7.1)）。
+- **PKCE 對抗可讀取回應攻擊者（A3）的優勢**：[RFC 9700 §4.7.1](https://www.rfc-editor.org/rfc/rfc9700#section-4.7.1) 指出，即使面對能夠窺見前端授權回應的攻擊者（Attacker A3），PKCE（搭配 `S256`）仍能提供穩固的 CSRF 防護——因為 `code_verifier` 從未出現在瀏覽器前端的授權請求或回應中。相較之下，若單靠 `state` 或前端回傳的 ID Token（如 `response_type=code id_token`），A3 攻擊者可以讀出 `state` 並重放到偽造回應，或從前端 ID Token 擷取 `nonce` 並向授權伺服器重新請求一張帶相同 `nonce` 的 ID Token 來發動 CSRF。
+- **使用 OIDC `nonce` 的嚴格條件**：在 [OpenID Connect](/oidc/core/) 流程中，`nonce` 確實能同時防範 CSRF 與機密用戶端的授權碼注入（`nonce` 原理詳見 [OpenID Connect Core](/oidc/core/)），但 [RFC 9700 §4.5.3.2](https://www.rfc-editor.org/rfc/rfc9700#section-4.5.3.2) 強制要求：
+  1. 即使授權回應本身已帶回一張 ID Token，用戶端仍<strong>必須（MUST）</strong>驗證從**權杖端點**取得之 ID Token 中的 `nonce`。
+  2. 在 `nonce` 驗證通過之前，用戶端<strong>必須（MUST）</strong>忽略所有核發的權杖（包括 ID Token 與存取權杖），不得用於任何其他用途。
+
+  此外，[RFC 9700 §4.5.3.2](https://www.rfc-editor.org/rfc/rfc9700#section-4.5.3.2) 明確指出 `nonce` 無法保護公開用戶端的授權碼（攻擊者取得授權碼後可直接去權杖端點兌換，無須經過 `nonce` 檢查），因此[公開用戶端](/getting-started/client-types/)仍<strong>必須（MUST）</strong>使用 PKCE（[RFC 9700 §2.1.1](https://www.rfc-editor.org/rfc/rfc9700#section-2.1.1)）。
+
+### 為什麼 `state` 仍然常用，以及防竄改要求
+
+即使已啟用 PKCE，實務上多數用戶端依然會搭配使用 `state`：一方面可在呼叫權杖端點前就在回呼端點快速擋下無效請求，另一方面 `state` 也是 OAuth 標準用來在請求與回呼之間**承載應用程式狀態**的欄位（例如使用者登入前造訪的站內路徑、表單步驟或多租戶上下文），避免為了攜帶動態參數而變動 `redirect_uri`（[OpenID Connect Core 1.0 §3.1.2.1](https://openid.net/specs/openid-connect-core-1_0.html#AuthRequest)、[`draft-ietf-oauth-v2-1-18` §4.1.1](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-18#section-4.1.1)）。
+
+使用 `state` 承載應用程式狀態時，有兩項關鍵安全規則：
+
+- **完整性保護（[RFC 9700 §4.7.1](https://www.rfc-editor.org/rfc/rfc9700#section-4.7.1)、[`draft-ietf-oauth-v2-1-18` §7.10](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-18#section-7.10)）**：如果以 `state` 攜帶應用程式狀態且其內容完整性有安全疑慮，用戶端<strong>必須（MUST）</strong>防止 `state` 遭竄改或調換。具體作法包括：只在 `state` 放入隨機識別碼並將實際狀態存放在綁定瀏覽器的伺服器端工作階段中，或是對 `state` 進行密碼學簽章／加密並綁定工作階段。
+- **避免明文敏感資訊與 URL 長度考量（[`draft-ietf-oauth-v2-1-18` §4.1.1](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-18#section-4.1.1)）**：`state` 會出現在授權請求與回呼的 URL 查詢字串中，容易留存在瀏覽器紀錄、代理伺服器日誌與 `Referer` 標頭裡，且實際長度受限於各端點可接受的 URL 與 HTTP 標頭上限。因此不應在 `state` 放入敏感資料，也絕不可把未經驗證的任意外部 URL 塞進 `state` 並在回呼後無條件轉導（否則用戶端將淪為開放重新導向器）。
+
+## 實務實作指南
+
+以下整理在伺服器端 Web 應用程式、SPA 與原生應用程式中實作 `state`（以及 PKCE／`nonce` 工作階段綁定）的具體標準作法。
+
+### 1. 產生密碼學安全亂數（CSPRNG）與熵長度
+
+依 [RFC 6749 §10.12](https://www.rfc-editor.org/rfc/rfc6749#section-10.12) 引用 [§10.10](https://www.rfc-editor.org/rfc/rfc6749#section-10.10) 的不可猜測性要求，用於防範 CSRF 的綁定值<strong>必須（MUST）</strong>包含不可猜測的隨機值：攻擊者猜中該值的機率<strong>必須（MUST）</strong>小於或等於 2<sup>-128</sup>（至少 **128 bits** 熵），並<strong>應該（SHOULD）</strong>小於或等於 2<sup>-160</sup>（至少 **160 bits** 熵）。
+
+- **建議做法**：一律使用作業系統或執行環境提供的密碼學安全虛擬亂數產生器（CSPRNG），產生至少 <strong>32 bytes（256 bits）</strong>隨機位元組，再編碼為無填充的 Base64URL 字串（43 個 URL 安全字元）。
+- **禁止做法**：不可使用 `Math.random()`、時間戳記、流水號，或僅由使用者 ID／Email 衍生且不含高熵密鑰的值。
+
+### 2. 與使用者代理工作階段安全綁定
+
+[RFC 6749 §10.12](https://www.rfc-editor.org/rfc/rfc6749#section-10.12) 要求，用來核對 `state` 的使用者代理狀態<strong>必須（MUST）</strong>存放在只有用戶端與該使用者代理能存取的位置（受瀏覽器同源政策 Same-Origin Policy 保護）。不同應用程式類型的實作重點如下：
+
+- **[伺服器端 Web 應用程式](/app-types/web-apps/)**：
+  - **工作階段儲存（Stateful）**：將 `state`、`code_verifier`、`nonce`、登入後站內回跳路徑與過期時間存入伺服器端 Session（例如 Redis），透過工作階段 Cookie 綁定當前瀏覽器；或以隨機 `state` 作為伺服器端短期交易紀錄的鍵值，同時將交易憑證存入瀏覽器 Cookie。
+  - **雜湊／簽章 Cookie（Stateless）**：若無伺服器端 Session，可在 Cookie 中保存 256-bit 密碼學隨機值，並將其 SHA-256 雜湊值作為 `state` 送出（類似 [OpenID Connect Core 1.0 §15.5.2](https://openid.net/specs/openid-connect-core-1_0.html#NonceNotes) 的 `nonce` 綁定方式）；若需同時攜帶站內回跳路徑等狀態，則應對整個負載與隨機值一起加上 HMAC 簽章或認證加密（AEAD），驗證時一併核對 Cookie 中的隨機值。
+  - **Cookie 安全屬性**：
+    - `HttpOnly`：禁止前端 JavaScript 讀取，降低 XSS 竊取風險。
+    - `Secure`：僅允許透過 HTTPS 傳送；搭配 `__Host-` 名稱前綴（強制 `Secure`、`Path=/` 且不設 `Domain`）可一併防範同主網域下其他子網域的 Cookie Tossing 攻擊。
+    - `SameSite=Lax`：**跨站 OAuth 重新導向的關鍵設定**。授權伺服器完成認證後透過頂層 `GET` 導回 `redirect_uri` 時，瀏覽器會攜帶 `SameSite=Lax` Cookie；若誤設為 `SameSite=Strict`，跨站導回時瀏覽器將**不會送出 Cookie**，導致所有 OAuth 登入驗證失敗。（補充：若採用 `response_mode=form_post`，授權伺服器會發起跨站 `POST`，瀏覽器不會附帶 `SameSite=Lax` Cookie，該獨立短期交易 Cookie 才需改設 `SameSite=None; Secure`。）
+    - 短效 `Max-Age`：例如 300 至 600 秒，需足以涵蓋使用者完成登入、多因素驗證（MFA）與授權同意的時間，但不宜過長。
+- **[瀏覽器應用程式（SPA）](/app-types/browser-based-apps/)**：將單次交易的 `state` 與 `code_verifier` 暫存在受同源政策保護的 `sessionStorage`（分頁隔離、關閉分頁即清除）；但需留意前端儲存無法抵禦同源 XSS，高安全性場景建議採用 BFF（Backend-for-Frontend）架構。
+- **[行動與原生應用程式](/app-types/native-apps/)**：在發起系統瀏覽器授權期間，將 `state` 與 `code_verifier` 保存在應用程式行程記憶體或受作業系統保護的私密儲存空間中，並一律強制使用 PKCE。
+
+### 3. 回呼驗證、常數時間比對與一次性消耗
+
+當瀏覽器回到 `redirect_uri` 時，用戶端應依序完成下列驗證，全部通過後才呼叫權杖端點：
+
+1. **同時處理成功與錯誤回呼**：無論授權伺服器回傳 `code` 還是 `error`（如 `access_denied`），只要原請求有帶 `state`，授權伺服器依規範都必須原封不動回傳 `state`（[RFC 6749 §4.1.2](https://www.rfc-editor.org/rfc/rfc6749#section-4.1.2)、[§4.1.2.1](https://www.rfc-editor.org/rfc/rfc6749#section-4.1.2.1)）。用戶端在處理錯誤回呼前也應核對 `state`，避免攻擊者偽造錯誤訊息干擾或登出使用者。
+2. **常數時間比對**：比對預期 `state`（或雜湊／MAC 摘要）與回呼參數時，應使用常數時間比對函式（例如 Node.js 的 `crypto.timingSafeEqual`，需先確認兩者位元組長度一致），避免因提早結束比對而暴露時間側通道。
+3. **一次性消耗與立即作廢（[RFC 9700 §4.2.4](https://www.rfc-editor.org/rfc/rfc9700#section-4.2.4)）**：用戶端<strong>應該（SHOULD）</strong>在 `state` 於重新導向端點首次使用後立即使其失效（刪除 Session 中的交易紀錄並清除交易 Cookie）。即使 `state` 稍後經由用戶端頁面上的 `Referer` 標頭外洩，也無法再被重放。
+4. **支援多分頁並行**：使用者可能同時開啟兩個分頁觸發登入。實務上建議在工作階段中以小型有上限的集合或雜湊表儲存進行中的交易（以交易識別碼索引並設短 TTL，例如最多保留最近 5 筆），而非單一欄位互相覆蓋。
+5. **驗證失敗時的錯誤處理**：只要 `state` 遺失、過期或比對不符，**必須立即中止流程**——絕不呼叫權杖端點、不建立或變更登入狀態、不執行帳號連結。回覆 HTTP `400 Bad Request` 並顯示友善提示讓使用者重新發起授權，同時切勿將未經跳脫的 `state` 或 `error_description` 直接輸出至 HTML（避免反射型 XSS）。
+
+### 最小可執行實作範例（Node.js）
+
+以下以 Node.js 內建 `node:crypto` 示範無狀態雜湊綁定（Cookie 存放隨機密值、`state` 傳送其 SHA-256 雜湊）的產生與常數時間驗證邏輯：
+
+```js
+// Node.js 執行：node csrf-state.mjs
+import { randomBytes, createHash, timingSafeEqual } from "node:crypto";
+
+const sha256Base64Url = value =>
+  createHash("sha256").update(value, "utf8").digest("base64url");
+
+// 1. 發起授權前：產生 256-bit 隨機密值，存入 HttpOnly Cookie，將雜湊送作 state
+// （此處使用固定 Cookie 名稱為單筆交易簡化示範；實務上若需支援多分頁同時登入，
+//   建議在伺服器端 Session 或 Cookie 中以交易鍵區分多筆進行中的交易）
+function createOAuthState() {
+  const cookieSecret = randomBytes(32).toString("base64url");
+  const state = sha256Base64Url(cookieSecret);
+  const setCookieHeader = `__Host-oauth_state=${cookieSecret}; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=600`;
+  return { state, cookieSecret, setCookieHeader };
+}
+
+// 2. 回呼端點驗證：以常數時間比對雜湊，無論成功與否皆立即清除 Cookie
+function verifyOAuthState(receivedState, cookieSecret) {
+  const clearCookieHeader =
+    "__Host-oauth_state=; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=0";
+
+  if (typeof receivedState !== "string" || typeof cookieSecret !== "string") {
+    return { ok: false, clearCookieHeader };
+  }
+
+  const expected = Buffer.from(sha256Base64Url(cookieSecret), "utf8");
+  const actual = Buffer.from(receivedState, "utf8");
+  const ok =
+    expected.length === actual.length && timingSafeEqual(expected, actual);
+
+  return { ok, clearCookieHeader };
+}
+
+const { state, cookieSecret, setCookieHeader } = createOAuthState();
+console.log("Set-Cookie:", setCookieHeader);
+console.log("state:", state);
+console.log("驗證正確回呼:", verifyOAuthState(state, cookieSecret).ok);
+console.log("驗證偽造回呼:", verifyOAuthState("forged-state", cookieSecret).ok);
+```
+
+## 常見實作陷阱檢查清單
+
+- **誤設 `SameSite=Strict`**：導致瀏覽器從授權伺服器跨站導回時遺失綁定 Cookie，使正常使用者全面登入失敗；標準 `GET` 重新導向應使用 `SameSite=Lax`。
+- **將未驗證的轉導目標塞進 `state`**：攻擊者可自行構造或竄改 `state` 中的 `return_to` 網址進行釣魚；若需回跳站內路徑，應僅接受相對路徑白名單（例如確認以單一 `/` 開頭且非 `//`），並對 `state` 進行工作階段綁定或簽章保護。
+- **未確認伺服器支援 PKCE 就省略 `state`**：若對接的舊式授權伺服器忽略 `code_challenge`，省略 `state` 將使整個授權回呼完全暴露於 CSRF（[RFC 9700 §4.7.1](https://www.rfc-editor.org/rfc/rfc9700#section-4.7.1)）。
+- **未將 `state` 一次性作廢**：重用固定或長效 `state` 會讓經由 `Referer` 或日誌外洩的值長期可被重放（[RFC 9700 §4.2.4](https://www.rfc-editor.org/rfc/rfc9700#section-4.2.4)）。
+- **跨使用者代理流程忽略發起者綁定**：在原生 App 搭配 BFF 或跨裝置授權場景中，切勿將未綁定原始使用者工作階段的授權交易識別碼編進可分享的預授權連結，否則即使啟用 PKCE 仍可能遭受跨使用者 OAuth 工作階段固定（Cross-user OAuth Session Fixation）攻擊（[`draft-ietf-oauth-security-topics-update-03` §2.3](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-security-topics-update-03#section-2.3)，另見 [OAuth 安全最佳實務](/security/oauth-best-practice/)）。
+
+## 參考資料
+
+- [RFC 6749: The OAuth 2.0 Authorization Framework §4.1.1, §4.1.2, §4.1.2.1, §10.10 & §10.12](https://www.rfc-editor.org/rfc/rfc6749#section-10.12)
+- [RFC 6819: OAuth 2.0 Threat Model and Security Considerations §4.4.1.8 & §5.3.5](https://www.rfc-editor.org/rfc/rfc6819#section-4.4.1.8)
+- [RFC 7636: Proof Key for Code Exchange by OAuth Public Clients](https://www.rfc-editor.org/rfc/rfc7636)
+- [RFC 8414: OAuth 2.0 Authorization Server Metadata](https://www.rfc-editor.org/rfc/rfc8414)
+- [RFC 9700: Best Current Practice for OAuth 2.0 Security §2.1, §2.1.1, §4.2, §4.5.3.2 & §4.7.1](https://www.rfc-editor.org/rfc/rfc9700#section-4.7)
+- [The OAuth 2.1 Authorization Framework (`draft-ietf-oauth-v2-1-18`) §2.3.3, §4.1.1 & §7.10](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-18#section-7.10)
+- [Updates to OAuth 2.0 Security Best Current Practice (`draft-ietf-oauth-security-topics-update-03`) §2.3](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-security-topics-update-03#section-2.3)
+- [OpenID Connect Core 1.0 §3.1.2.1 & §15.5.2](https://openid.net/specs/openid-connect-core-1_0.html#AuthRequest)
