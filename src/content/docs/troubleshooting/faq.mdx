@@ -1,0 +1,156 @@
+---
+title: OAuth 常見問題（FAQ）
+description: 開發者實作 OAuth 2.0、OAuth 2.1 與 OpenID Connect 時最常遇到的概念、授權類型、權杖管理、瀏覽器安全與實作排查問答總覽
+sidebar:
+  order: 2
+  label: 常見問題（FAQ）
+---
+
+> 本文依據 RFC 5849、RFC 6749（§1、§2.1、§5.1、§5.2）、RFC 6750（§3.1）、RFC 7009（§2）、RFC 7636、RFC 7662、RFC 8252（§7.3、§8.3、§8.5）、RFC 8628、RFC 8725（§3.11、§3.12）、RFC 9068（§4、§6）、RFC 9207、RFC 9700（§2.1、§2.1.1、§2.1.2、§2.4、§4.1、§4.1.3、§4.3.2、§4.4.2、§4.7.1、§4.14.2）、RFC 10017（§5.1、§6.1、§6.3.2.3、§6.3.3.1、§8）、`draft-ietf-oauth-v2-1-18`（§1、§1.4、§1.8、§2.3.1、§4.1、§4.3.1、§5.1、§7.5.1.1、§7.10、§8.1、§10.1、§10.2）與 OpenID Connect Core 1.0（incorporating errata set 2，§1、§2），內容查證於 2026 年 12 月。
+
+本頁整理開發者在設計與實作 OAuth 2.0／2.1 與 OpenID Connect（OIDC）時最常提出的問題。每題提供依現行規範查證後的精簡回答，並附上站內對應專文的導覽連結，方便深入閱讀完整條文與實作細節。
+
+## 基本概念與選型
+
+### OAuth 是用來做身分驗證還是授權？為何不能直接拿 OAuth 做登入？
+
+OAuth 2.0（[RFC 6749 §1](https://www.rfc-editor.org/rfc/rfc6749#section-1)）與 OAuth 2.1（[`draft-ietf-oauth-v2-1-18` §1](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-18#section-1)）都是<strong>委託授權（Authorization）</strong>協定，用來讓資源擁有者（Resource Owner）授權用戶端（Client）存取受保護資源，並不證明「此刻正在操作的使用者是誰」。存取權杖（Access Token）對用戶端屬於不透明字串（[`draft-ietf-oauth-v2-1-18` §1.4](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-18#section-1.4) 規定用戶端<strong>絕對不能（MUST NOT）</strong>預期自己能解析權杖內容），即使拿去呼叫個人資料 API 也缺乏針對用戶端的受眾（Audience）驗證，容易遭受跨應用權杖冒用攻擊。需要實作使用者登入或單一登入（SSO）時，請採用建立在 OAuth 2.0 之上的 OpenID Connect。
+
+延伸閱讀：[什麼是 OAuth](/getting-started/what-is-oauth/)、[OAuth 與 OpenID Connect](/getting-started/oauth-vs-oidc/)。
+
+### OAuth 2.0 與 OpenID Connect（OIDC）有什麼差別？
+
+OAuth 2.0 解決的是「授權」問題，由授權伺服器（Authorization Server）核發存取權杖給用戶端，再交由資源伺服器（Resource Server）驗證以存取 API。OpenID Connect（[OIDC Core 1.0 §1](https://openid.net/specs/openid-connect-core-1_0.html#Introduction)）則在 OAuth 2.0 的授權流程之上疊加標準身分層：只要在請求加入 `openid` scope，授權伺服器便會額外核發經簽章、受眾為用戶端自身的 **ID Token**，並提供標準化的 UserInfo 端點查詢使用者屬性。
+
+延伸閱讀：[OAuth 與 OpenID Connect](/getting-started/oauth-vs-oidc/)、[OpenID Connect Core](/oidc/core/)、[用 OpenID Connect 實作登入](/oidc/sign-in/)。
+
+### 如果用戶端與 API 都是自己開發的，還需要用 OAuth 嗎？
+
+如果只有單一自有系統與單一 API 通訊、完全沒有委託授權或多用戶端擴充需求，不一定非用 OAuth 不可，但靜態 API Key 往往缺乏細粒度 `scope`、自動過期與標準化撤銷機制。只要系統需要代表使用者存取資源、有多個第一方或第三方用戶端呼叫同一組 API，或希望與企業身分提供者整合，直接採用 OAuth（例如服務對服務採用用戶端憑證流程搭配非對稱用戶端認證）比自行設計憑證與權限機制更安全且易於維護。
+
+延伸閱讀：[什麼是 OAuth](/getting-started/what-is-oauth/)、[用戶端憑證流程](/grant-types/client-credentials/)、[用戶端認證](/getting-started/client-authentication/)。
+
+### OAuth 1.0 與 OAuth 2.0 有什麼差別？
+
+OAuth 2.0（[RFC 6749](https://www.rfc-editor.org/rfc/rfc6749)）與早期的 OAuth 1.0（[RFC 5849](https://www.rfc-editor.org/rfc/rfc5849)）並不相容。OAuth 1.0 要求每個請求都以共享密鑰進行密碼學簽章，實作複雜度高；OAuth 2.0 改以 TLS（HTTPS）保護傳輸，將授權與資源存取拆分並支援多種應用程式類型的授權流程，新專案一律應採用 OAuth 2.0（遵循現行最佳實務）或 OAuth 2.1 規範。
+
+延伸閱讀：[什麼是 OAuth](/getting-started/what-is-oauth/)、[Bearer Token](/tokens/bearer-tokens/)。
+
+## 授權類型與安全性
+
+### SPA、行動 App、Web 應用與後端服務各自該選哪種授權類型？為何不建議 Implicit 與 Password 流程？
+
+凡代表使用者存取資源的應用程式（包含伺服器端 Web 應用、SPA 與行動／桌面原生 App），都應使用**授權碼流程（Authorization Code Grant）搭配 PKCE**（[RFC 9700 §2.1.1](https://www.rfc-editor.org/rfc/rfc9700#section-2.1.1)、[`draft-ietf-oauth-v2-1-18` §4.1](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-18#section-4.1)）；無使用者參與的伺服器對伺服器呼叫使用**用戶端憑證流程**；無瀏覽器或輸入受限裝置使用**裝置授權流程**。
+
+早年的 Implicit 流程因在授權回應直接核發存取權杖，容易經由瀏覽器紀錄、Fragment 重新附加與 `Referer` 外洩且無法防範權杖注入，[RFC 9700 §2.1.2](https://www.rfc-editor.org/rfc/rfc9700#section-2.1.2) 規定除非能防範授權回應中的存取權杖注入且已緩解所有外洩管道，否則<strong>不應該（SHOULD NOT）</strong>使用；Password 流程把使用者帳密交給用戶端且破壞 MFA 與 Passkeys，[RFC 9700 §2.4](https://www.rfc-editor.org/rfc/rfc9700#section-2.4) 規定<strong>絕對不能（MUST NOT）</strong>使用；OAuth 2.1 草案更將兩者完全移除（[`draft-ietf-oauth-v2-1-18` §10.1](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-18#section-10.1)）。
+
+延伸閱讀：[授權類型總覽](/grant-types/)、[授權碼流程](/grant-types/authorization-code/)、[Implicit 流程（不建議）](/grant-types/implicit/)、[Password 流程（不建議）](/grant-types/password/)。
+
+### 公開用戶端（SPA、行動 App、CLI）可以把 `client_secret` 藏在程式碼裡嗎？
+
+不能。瀏覽器下載的 JavaScript 套件、行動 App 安裝包與 CLI 執行檔都在使用者端執行，任何寫死在其中的靜態 `client_secret` 都能透過開發者工具或反組譯輕易取出，無法確保機密性（[RFC 6749 §2.1](https://www.rfc-editor.org/rfc/rfc6749#section-2.1)）。規範明確要求授權伺服器<strong>絕對不能（MUST NOT）</strong>要求純瀏覽器或原生公開用戶端以共享密鑰進行用戶端認證（[RFC 10017 §6.3.3.1](https://www.rfc-editor.org/rfc/rfc10017#section-6.3.3.1)、[`draft-ietf-oauth-v2-1-18` §8.1](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-18#section-8.1)；[RFC 8252 §8.5](https://www.rfc-editor.org/rfc/rfc8252#section-8.5) 亦標示為 `NOT RECOMMENDED`），公開用戶端應省略密鑰並透過 PKCE 與精確 `redirect_uri` 比對保護流程。
+
+延伸閱讀：[用戶端類型](/getting-started/client-types/)、[用戶端認證](/getting-started/client-authentication/)、[行動與原生應用程式](/app-types/native-apps/)。
+
+### 已經用了 PKCE，還需要 `state` 參數嗎？
+
+若只論 CSRF 防護，用戶端在**先確認授權伺服器確實支援 PKCE**（包含所用 `code_challenge_method`）的前提下，<strong>可以（MAY）</strong>直接依賴 PKCE 防範針對重新導向端點的 CSRF（[RFC 9700 §2.1](https://www.rfc-editor.org/rfc/rfc9700#section-2.1)、[§4.7.1](https://www.rfc-editor.org/rfc/rfc9700#section-4.7.1)、[`draft-ietf-oauth-v2-1-18` §7.10](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-18#section-7.10)）；若無法確認伺服器支援 PKCE，用戶端<strong>必須（MUST）</strong>使用單次且安全綁定瀏覽器工作階段的 `state`（或 OIDC `nonce`）。實務上多數應用仍會同時使用 `state`，藉此在呼叫權杖端點前即早攔截無效回呼，並安全傳遞登入前的站內狀態（當狀態完整性有安全疑慮時，用戶端<strong>必須（MUST）</strong>防止 `state` 遭竄改或調換）。
+
+延伸閱讀：[CSRF 與 state 參數](/security/csrf-and-state/)、[PKCE](/grant-types/pkce/)。
+
+### 為什麼 `redirect_uri` 必須完全比對，不能用萬用字元或前綴比對？
+
+開放萬用字元、前綴比對或依賴 URL 解析器拆分欄位，容易因萬用字元瑕疵、子網域接管、路徑遍歷（`..`）、解析器差異或用戶端的開放重新導向器（Open Redirector），讓攻擊者把授權碼導向自己控制的端點（[RFC 9700 §4.1](https://www.rfc-editor.org/rfc/rfc9700#section-4.1)）。因此授權伺服器<strong>必須（MUST）</strong>要求用戶端預先註冊完整 URI，並以<strong>精確字串比對（Exact String Matching）</strong>驗證（[RFC 9700 §2.1](https://www.rfc-editor.org/rfc/rfc9700#section-2.1)、[§4.1.3](https://www.rfc-editor.org/rfc/rfc9700#section-4.1.3)、[`draft-ietf-oauth-v2-1-18` §2.3.1](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-18#section-2.3.1)）；對預先註冊比對的唯一例外是原生應用程式的本機 Loopback 介面（`127.0.0.1` 或 `[::1]`）允許動態變動連接埠（[RFC 8252 §7.3](https://www.rfc-editor.org/rfc/rfc8252#section-7.3)；此外若透過經用戶端認證的 PAR 或 JAR 已能驗證請求來源與完整性，授權伺服器<strong>可以（MAY）</strong>免除額外比對，見 [RFC 9700 §4.1.3](https://www.rfc-editor.org/rfc/rfc9700#section-4.1.3)）。
+
+延伸閱讀：[重新導向 URI 驗證](/security/redirect-uri/)、[OAuth 安全最佳實務（RFC 9700）](/security/oauth-best-practice/)。
+
+### 同時對接多個授權伺服器（例如多家社群登入或企業 SSO）有什麼額外風險？
+
+用戶端一旦與兩個以上授權伺服器互動，就可能面臨<strong>混淆攻擊（Mix-Up Attack）</strong>——惡意或遭入侵的授權伺服器誘騙用戶端把誠實授權伺服器核發的授權碼或權杖誤送給攻擊者。依 [RFC 9700 §2.1](https://www.rfc-editor.org/rfc/rfc9700#section-2.1) 與 [§4.4.2](https://www.rfc-editor.org/rfc/rfc9700#section-4.4.2)，這類用戶端<strong>必須（REQUIRED）</strong>實作混淆攻擊防禦：將每次請求的目標簽發者（Issuer）綁定至工作階段，並<strong>應該（SHOULD）</strong>驗證授權回應中的 `iss` 參數（[RFC 9207](https://www.rfc-editor.org/rfc/rfc9207)）或回應中 ID Token／JARM 的 `iss` 聲明；若無 `iss` 可用，才<strong>可以（MAY）</strong>改為替各授權伺服器配置獨立的 `redirect_uri`。
+
+延伸閱讀：[授權伺服器 Issuer 識別（RFC 9207）](/extensions/issuer-identification/)、[OAuth 安全最佳實務（RFC 9700）](/security/oauth-best-practice/)。
+
+## 權杖管理與儲存
+
+### Access Token 該用 JWT 還是不透明權杖（Opaque Token）？
+
+JWT 存取權杖（[RFC 9068](https://www.rfc-editor.org/rfc/rfc9068)）讓資源伺服器利用公開金鑰在本地完成驗簽，不需要每次請求都回查授權伺服器，適合高併發分散式 API；代價是權杖攜帶可讀聲明（須評估隱私）且在過期前難以不靠額外狀態即時撤銷。不透明權杖本身不含業務資訊，資源伺服器透過權杖內省（[RFC 7662](https://www.rfc-editor.org/rfc/rfc7662)）查詢授權伺服器即可即時反映撤銷，但會增加網路往返與授權伺服器負載。無論採用哪種格式，用戶端都<strong>絕對不能（MUST NOT）</strong>解析存取權杖的內容（[RFC 9068 §6](https://www.rfc-editor.org/rfc/rfc9068#section-6)、[`draft-ietf-oauth-v2-1-18` §1.4](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-18#section-1.4)）。
+
+延伸閱讀：[存取權杖](/tokens/access-tokens/)、[JWT 格式的存取權杖（RFC 9068）](/tokens/jwt-access-tokens/)、[權杖內省](/tokens/token-introspection/)。
+
+### 可以把 ID Token 當成 Access Token 拿去呼叫業務 API 嗎？
+
+不應該。ID Token 的目標受眾（`aud`）是**用戶端**（`client_id`），只負責向用戶端證明使用者的驗證結果，並不表達 API 的授權範圍（[OIDC Core 1.0 §2](https://openid.net/specs/openid-connect-core-1_0.html#IDToken)）；存取權杖的目標受眾才是**資源伺服器**。依 [RFC 9068 §4](https://www.rfc-editor.org/rfc/rfc9068#section-4) 與 [RFC 8725 §3.11–§3.12](https://www.rfc-editor.org/rfc/rfc8725#section-3.11)，資源伺服器<strong>必須（MUST）</strong>驗證明確型別（`typ: at+jwt`）與自身資源受眾 `aud` 並套用互斥驗證規則，藉此防止將 ID Token 替換為存取權杖。
+
+延伸閱讀：[ID Token 與存取權杖的差別](/tokens/id-tokens-vs-access-tokens/)、[ID Token 與驗證](/oidc/id-token/)。
+
+### 瀏覽器端（SPA）該把權杖存在哪裡？為什麼建議使用 BFF 模式？
+
+存放在 `localStorage`、`sessionStorage`、`IndexedDB` 或 `document.cookie` 的權杖都無法抵擋同源 XSS 腳本讀取；即使放進 JavaScript 記憶體或 Web Worker 隔離，惡意腳本仍可向 Worker 索取存取權杖、透過隱藏 `iframe` 靜默發起新授權流程或直接代發 API 請求（[RFC 10017 §5.1](https://www.rfc-editor.org/rfc/rfc10017#section-5.1)、[§8](https://www.rfc-editor.org/rfc/rfc10017#section-8)）。因此針對企業應用、高敏感系統與處理個人資料的服務，[RFC 10017 §6.1](https://www.rfc-editor.org/rfc/rfc10017#section-6.1) 強烈建議採用 <strong>BFF（Backend For Frontend）</strong>模式：由專屬後端扮演機密用戶端保管權杖並代理 API 呼叫，瀏覽器僅以具備 `HttpOnly`、`Secure` 與 CSRF 防護的 Session Cookie 與 BFF 通訊。
+
+延伸閱讀：[瀏覽器應用程式（SPA）](/app-types/browser-based-apps/)、[伺服器端 Web 應用程式](/app-types/web-apps/)。
+
+### Refresh Token 要如何安全地輪替與撤銷？
+
+核發給公開用戶端的更新權杖（Refresh Token）沒有用戶端憑證保護，授權伺服器<strong>必須（MUST）</strong>採用**綁定發送者**（如 DPoP 或 mTLS）或<strong>單次使用輪替（Refresh Token Rotation）</strong>之一，一旦偵測到已作廢的舊更新權杖遭重放，即撤銷目前有效的權杖與相關授權（[RFC 9700 §4.14.2](https://www.rfc-editor.org/rfc/rfc9700#section-4.14.2)、[`draft-ietf-oauth-v2-1-18` §4.3.1](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-18#section-4.3.1)）。針對純瀏覽器公開用戶端，還<strong>必須（MUST）</strong>設定最長壽命或閒置逾時，且輪替出的新權杖<strong>絕對不能（MUST NOT）</strong>延長超過初始預定到期時間（[RFC 10017 §6.3.2.3](https://www.rfc-editor.org/rfc/rfc10017#section-6.3.2.3)）。
+
+當使用者登出或不再需要存取時，用戶端不應只刪除本機副本，應主動呼叫權杖撤銷端點（[RFC 7009 §2](https://www.rfc-editor.org/rfc/rfc7009#section-2) 規定授權伺服器<strong>必須（MUST）</strong>支援撤銷更新權杖、<strong>應該（SHOULD）</strong>支援撤銷存取權杖）。
+
+延伸閱讀：[更新權杖（Refresh Token）](/tokens/refresh-tokens/)、[更新權杖流程](/grant-types/refresh-token/)、[權杖撤銷](/tokens/token-revocation/)。
+
+## OAuth 2.1 與標準演進
+
+### OAuth 2.1 已經是正式標準了嗎？現有 OAuth 2.0 系統需要重寫嗎？
+
+截至 2026 年 12 月，OAuth 2.1 仍屬 IETF 工作小組草案（目前為 [`draft-ietf-oauth-v2-1-18`](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-18)），尚未成為正式 RFC。它並非與 OAuth 2.0 決裂的新協定，而是將 RFC 6749、RFC 6750 與多年來發布的 PKCE（[RFC 7636](https://www.rfc-editor.org/rfc/rfc7636)）、原生應用（[RFC 8252](https://www.rfc-editor.org/rfc/rfc8252)）、安全最佳實務（[RFC 9700](https://www.rfc-editor.org/rfc/rfc9700)）與瀏覽器應用（[RFC 10017](https://www.rfc-editor.org/rfc/rfc10017)）整併進同一份核心文件（[`draft-ietf-oauth-v2-1-18` §1.8](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-18#section-1.8)）。
+
+已落實 RFC 9700 的 OAuth 2.0 系統幾乎不必重寫，只需留意幾項收緊細節：授權碼流程要求使用 PKCE 且禁用 `plain` 方法——[`draft-ietf-oauth-v2-1-18` §7.5.1.1](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-18#section-7.5.1.1) 僅於「用戶端為機密用戶端，且授權伺服器於該次部署與請求中能合理確信其正確實作 OIDC `nonce` 機制」兩項條件同時成立時允許例外（該情況下仍為 `RECOMMENDED`）；另外全面移除 Implicit／Password 流程（[`§10.1`](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-18#section-10.1)）、禁止以 URL 查詢參數傳遞存取權杖（[RFC 9700 §4.3.2](https://www.rfc-editor.org/rfc/rfc9700#section-4.3.2)、[`draft-ietf-oauth-v2-1-18` §5.1](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-18#section-5.1)），並移除權杖端點請求中的 `redirect_uri`（同時支援 2.0／2.1 的伺服器仍須相容舊參數，[`§10.2`](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-18#section-10.2)）。
+
+延伸閱讀：[OAuth 2.1](/getting-started/oauth-2-1/)、[OAuth 安全最佳實務（RFC 9700）](/security/oauth-best-practice/)。
+
+## 實作與排查
+
+### CLI 工具、智慧電視或跨裝置情境要怎麼做 OAuth 授權？
+
+選擇方式取決於執行環境是否能開啟本機瀏覽器。使用者本機桌面上的 CLI 工具可比照原生應用程式，在本地開啟臨時埠號並以 **Loopback 介面重新導向**（使用 IP 字面值 `http://127.0.0.1:{port}/{path}` 或 `http://[::1]:{port}/{path}`，不建議使用 `localhost`）搭配強制 PKCE 完成授權（[RFC 8252 §7.3](https://www.rfc-editor.org/rfc/rfc8252#section-7.3)、[§8.3](https://www.rfc-editor.org/rfc/rfc8252#section-8.3)）。
+
+若處於 SSH 遠端主機、容器、智慧電視等無本機瀏覽器或輸入受限裝置，則應改用**裝置授權流程（[RFC 8628](https://www.rfc-editor.org/rfc/rfc8628)）**，由裝置顯示驗證網址與代碼讓使用者透過手機或電腦完成授權，裝置端再輪詢權杖端點；至於無人值守的 CI/CD 或排程自動化，兩者皆不適用，請改用用戶端憑證流程或平台工作負載身分。
+
+延伸閱讀：[命令列工具（CLI）](/app-types/cli/)、[輸入受限裝置](/app-types/devices/)、[裝置授權流程](/grant-types/device-code/)。
+
+### 為什麼 OAuth 回傳相對秒數 `expires_in`，而不是絕對過期時間？
+
+[RFC 6749 §5.1](https://www.rfc-editor.org/rfc/rfc6749#section-5.1) 將 `expires_in` 定義為自回應產生起算的有效秒數（**RECOMMENDED**，例如 `3600` 代表一小時），因為用戶端裝置的本機系統時鐘經常存在誤差或未正確同步。使用相對秒數讓用戶端只需記錄收到回應的當下時間並加上秒數即可推算過期點，避免受跨系統時鐘偏移影響。
+
+延伸閱讀：[存取權杖](/tokens/access-tokens/)、[授權碼流程](/grant-types/authorization-code/)。
+
+### 實作時遇到 `invalid_grant`、`invalid_client` 或 `redirect_uri_mismatch` 該怎麼查？
+
+排查第一步是先辨認錯誤由哪個端點回傳：授權端點透過重新導向查詢字串或授權伺服器錯誤頁、權杖端點透過 HTTP `400`／`401` JSON 回應（[RFC 6749 §5.2](https://www.rfc-editor.org/rfc/rfc6749#section-5.2)）、資源伺服器則透過 `WWW-Authenticate: Bearer` 標頭（[RFC 6750 §3.1](https://www.rfc-editor.org/rfc/rfc6750#section-3.1)）。
+
+三個最常見錯誤的檢查方向如下：
+
+- **`invalid_grant`**：最常見成因是授權碼遭重複兌換或過期、PKCE `code_verifier` 驗證失敗、更新權杖已失效或因輪替重放遭撤銷，或在 OAuth 2.0 權杖請求中送出的 `redirect_uri` 與授權請求不完全一致。
+- **`invalid_client`**：問題出在用戶端認證設定，請核對認證方式（`client_secret_basic`、`client_secret_post` 等）是否與註冊設定相符、憑證是否含多餘空白或已輪替，以及 HTTP Basic 認證是否在 Base64 編碼前依規定先做表單編碼。
+- **`redirect_uri_mismatch`**：這是供應商自訂的非標準錯誤碼，請依精確字串比對原則逐字核對協定（`http`／`https`）、主機名稱、連接埠、路徑大小寫、結尾斜線與反向代理改寫。
+
+延伸閱讀：[授權碼流程](/grant-types/authorization-code/)、[重新導向 URI 驗證](/security/redirect-uri/)、[用戶端認證](/getting-started/client-authentication/)、[PKCE](/grant-types/pkce/)。
+
+## 參考資料
+
+- [OAuth.net: Frequently Asked Questions](https://oauth.net/faq/)
+- [RFC 5849: The OAuth 1.0 Protocol](https://www.rfc-editor.org/rfc/rfc5849)
+- [RFC 6749: The OAuth 2.0 Authorization Framework（§1、§2.1、§5.1、§5.2）](https://www.rfc-editor.org/rfc/rfc6749)
+- [RFC 6750: The OAuth 2.0 Authorization Framework: Bearer Token Usage（§3.1）](https://www.rfc-editor.org/rfc/rfc6750#section-3.1)
+- [RFC 7009: OAuth 2.0 Token Revocation（§2）](https://www.rfc-editor.org/rfc/rfc7009#section-2)
+- [RFC 7636: Proof Key for Code Exchange by OAuth Public Clients](https://www.rfc-editor.org/rfc/rfc7636)
+- [RFC 7662: OAuth 2.0 Token Introspection](https://www.rfc-editor.org/rfc/rfc7662)
+- [RFC 8252: OAuth 2.0 for Native Apps（§7.3、§8.3、§8.5）](https://www.rfc-editor.org/rfc/rfc8252#section-7.3)
+- [RFC 8628: OAuth 2.0 Device Authorization Grant](https://www.rfc-editor.org/rfc/rfc8628)
+- [RFC 8725: JSON Web Token Best Current Practices（§3.11、§3.12）](https://www.rfc-editor.org/rfc/rfc8725#section-3.11)
+- [RFC 9068: JSON Web Token (JWT) Profile for OAuth 2.0 Access Tokens（§4、§6）](https://www.rfc-editor.org/rfc/rfc9068#section-4)
+- [RFC 9207: OAuth 2.0 Authorization Server Issuer Identification](https://www.rfc-editor.org/rfc/rfc9207)
+- [RFC 9700: Best Current Practice for OAuth 2.0 Security（§2.1、§2.1.1、§2.1.2、§2.4、§4.1、§4.1.3、§4.3.2、§4.4.2、§4.7.1、§4.14.2）](https://www.rfc-editor.org/rfc/rfc9700#section-2.1)
+- [RFC 10017: OAuth 2.0 for Browser-Based Applications（§5.1、§6.1、§6.3.2.3、§6.3.3.1、§8）](https://www.rfc-editor.org/rfc/rfc10017)
+- [The OAuth 2.1 Authorization Framework (`draft-ietf-oauth-v2-1-18`，§1、§1.4、§1.8、§2.3.1、§4.1、§4.3.1、§5.1、§7.5.1.1、§7.10、§8.1、§10.1、§10.2）](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-18)
+- [OpenID Connect Core 1.0 incorporating errata set 2（§1、§2）](https://openid.net/specs/openid-connect-core-1_0.html)
