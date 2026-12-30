@@ -1,0 +1,87 @@
+---
+title: IPSIE
+description: OpenID Foundation IPSIE 工作小組定位與動機、SL1–SL3 工作階段生命週期與 AL1–AL3 帳號生命週期分級，以及與 OAuth 2.0、OIDC、SCIM、SSF／CAEP 和 Cross-App Access 的關係
+sidebar:
+  order: 7
+  label: IPSIE
+---
+
+> 本文依據 OpenID Foundation IPSIE 工作小組章程（Charter）、`openid/ipsie` 倉庫之 `ipsie-v1-draft.md` 與 `ipsie-levels.md`（`main` 分支 commit `74bdbb7`，2026 年 5 月 19 日）、`IPSIE SL1 OpenID Connect Profile`（`openid/ipsie-openid-sl1` commit `4130f74`，2026 年 9 月 29 日）、`IPSIE AL SCIM 2.0 Profile Draft 00`（`openid/ipsie-scim-al` commit `1a9985f`，2026 年 9 月 8 日）、`IPSIE Common Requirements Profile`（`openid/ipsie-common-requirements-profile` commit `9ebd40e`，2025 年 8 月 20 日；上述皆為工作小組草案，截至 2026 年 12 月尚無 Implementer's Draft 或 Final Specification）、NIST SP 800-63-4（SP 800-63C-4 FAL2）、RFC 6749、RFC 7636、RFC 7643、RFC 7644、RFC 8176、RFC 9470、`draft-ietf-oauth-identity-assertion-authz-grant-06`、OpenID Connect Core 1.0、OpenID Shared Signals Framework Specification 1.0（Final Specification，2025 年 8 月 29 日）、OpenID Continuous Access Evaluation Profile 1.0（Final Specification，2025 年 8 月 29 日）與 `oauth.net/ipsie/`，內容查證於 2026 年 12 月。IPSIE 規格目前仍在積極草擬中，具體分級與控制項目可能隨後續版本調整。
+
+現代企業普遍使用數十至數百套雲端 SaaS 應用程式，早已不只依賴基本的**單一登入（Single Sign-On，SSO）**。安全團隊還必須落實**多因素驗證（Multi-Factor Authentication，MFA）**、員工入離職時的自動帳號佈建與停權、跨系統工作階段終止，以及即時的帳號與裝置風險連動。
+
+雖然 [OAuth 2.0（RFC 6749）](/getting-started/what-is-oauth/)、[OpenID Connect（OIDC）](/oidc/core/)、SCIM 與 Shared Signals 等標準早已存在，但它們大多設計為彈性龐大的框架，內含大量選用功能與歷史包袱。結果是即使某個企業<strong>身分提供者（Identity Provider，IdP）</strong>與某套 B2B SaaS 應用程式（**依賴方（Relying Party，RP）**）都宣稱支援這些標準，兩邊仍常需要客製整合與人工調校才能真正互通——這股高昂的整合成本，也是許多 SaaS 廠商將企業級 SSO 與自動停權鎖在高價方案（俗稱「SSO 稅」，SSO Tax）的主因之一。
+
+由 OpenID Foundation 於 2024 年成立的 <strong>IPSIE（Interoperability Profiling for Secure Identity in the Enterprise）</strong>工作小組正是為此而生：它**不重新發明新協定**，而是針對既有企業身分標準制定明確的**互通性與安全性設定檔（Interoperability and Security Profiles）**，縮減模稜兩可的選用項目並優先採用**安全預設值（Secure Defaults）**，讓獨立開發的企業 IdP 與 SaaS 應用能開箱即用、穩定互通。
+
+## 涵蓋範圍與分級架構（工作小組草案）
+
+根據 [IPSIE 工作小組章程](https://openid.net/wg/ipsie/charter/)，初期聚焦於六大企業身分安全領域：
+
+1. **單一登入（SSO）**
+2. **使用者／帳號生命週期管理（Account Lifecycle Management）**
+3. **權限與角色管理（Entitlements）**
+4. **風險訊號分享（Risk Signal Sharing）**
+5. <strong>登出（Logout）</strong>與工作階段控制
+6. **[權杖撤銷（Token Revocation）](/tokens/token-revocation/)**
+
+在工作小組公開倉庫中，[`ipsie-v1-draft.md`](https://github.com/openid/ipsie/blob/main/ipsie-v1-draft.md) 整理了 B2B SaaS 開發者面對企業客戶時的核心需求與使用者故事，而 [`ipsie-levels.md`](https://github.com/openid/ipsie/blob/main/ipsie-levels.md) 則將企業身分安全能力拆分為兩條互相獨立、逐級累積的分級軸線——<strong>工作階段生命週期（Session Lifecycle，SL1–SL3）</strong>與<strong>帳號生命週期（Account Lifecycle，AL1–AL3）</strong>，讓 SaaS 應用與 IdP 可依成熟度分階段導入：
+
+| 分級軸線                   | 等級  | 草案核心要求摘要（[`ipsie-levels.md`](https://github.com/openid/ipsie/blob/main/ipsie-levels.md)）                                                                                                                                                                                                                                                                                                               |
+| -------------------------- | ----- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **工作階段生命週期（SL）** | `SL1` | 基礎安全 SSO 與效期控管：符合 [NIST SP 800-63-4 FAL2](https://pages.nist.gov/800-63-4/sp800-63c/fal/) 技術控制；強制[授權碼流程（Authorization Code Flow）](/grant-types/authorization-code/)搭配 [PKCE](/grant-types/pkce/)、禁止 [Password 流程](/grant-types/password/)；由 IdP 強制 MFA 並透過 [ID Token](/oidc/id-token/) 傳遞驗證強度與方法（`acr`、`amr`、`auth_time`）及工作階段效期，同時支援 `max_age` |
+| **工作階段生命週期（SL）** | `SL2` | 驗證強度要求與即時終止：應用端可指定最低驗證方法；禁止未經請求的聯邦**斷言（Assertion）**（如 IdP 發起的 SAML）；應用端<strong>必須（MUST）</strong>同時支援接收 IdP 的強制重新驗證指令與終止指令（撤銷全部工作階段、<strong>存取權杖（Access Token）</strong>與<strong>更新權杖（Refresh Token）</strong>），且兩類指令皆須於時限內完成（裝置綁定權杖為 1 小時內、非裝置綁定為 15 分鐘內）                      |
+| **工作階段生命週期（SL）** | `SL3` | 雙向持續風險訊號與更短撤銷時限：將 SL2 強制重新驗證與終止指令的執行時限縮短為裝置綁定 15 分鐘內、非裝置綁定 5 分鐘內；應用端向 IdP 回報工作階段狀態變更（例如 IP 位址變化），IdP 則向應用端推播帳號與裝置態勢變化，由雙方依自身政策評估是否採取行動（草案不強制回應策略）                                                                                                                                        |
+| **帳號生命週期（AL）**     | `AL1` | 自動離職停權：IdP 可主動停用、封存或刪除應用端上的<strong>終端使用者（End-User）</strong>帳號，消除離職員工的孤兒帳號風險                                                                                                                                                                                                                                                                                        |
+| **帳號生命週期（AL）**     | `AL2` | 預先佈建與群組同步：IdP 於首次登入前建立與更新受管帳號資料並同步群組歸屬；受管租戶不得私下建立、更新或刪除本地帳號；應用端依群組<strong>聲明（Claims）</strong>對應角色與功能                                                                                                                                                                                                                                    |
+| **帳號生命週期（AL）**     | `AL3` | 應用角色集中治理：應用端向 IdP 揭露自身可用角色清單，由 IdP 統一指派給使用者並同步回應用端                                                                                                                                                                                                                                                                                                                       |
+
+除了頂層分級文件外，IPSIE 工作小組也正針對特定協定與共通規範於獨立倉庫推進具體設定檔草案，包含：
+
+- **[IPSIE SL1 OpenID Connect Profile](https://github.com/openid/ipsie-openid-sl1/blob/main/draft-openid-ipsie-sl1-profile.md)**（`openid/ipsie-openid-sl1`）：將 SL1 要求具體化為 OpenID Connect 互通設定檔。
+- **[IPSIE AL SCIM 2.0 Profile Draft 00](https://github.com/openid/ipsie-scim-al/blob/main/draft-openid-ipsie-al-scim-profile.md)**（`openid/ipsie-scim-al`）：針對帳號生命週期分級（AL）制定 SCIM 2.0 互通設定檔。
+- **[IPSIE Common Requirements Profile](https://github.com/openid/ipsie-common-requirements-profile/blob/main/draft-ipsie-common-requirements-profile.md)**（`openid/ipsie-common-requirements-profile`）：整理跨各設定檔共用的基礎安全與互通要求。
+
+<Aside type="note" title="目前仍處於工作小組草案階段">
+  截至 2026 年 12 月，[IPSIE
+  規格清單](https://openid.net/wg/ipsie/specifications/)尚未發布任何
+  Implementer's Draft 或 Final Specification。上表所列之 SL1–SL3 與 AL1–AL3
+  控制項及各設定檔草案皆取自工作小組公開倉庫，實作前應以最新修訂版本為準。
+</Aside>
+
+## 與 OAuth 2.0、OIDC 及周邊協定的關係
+
+IPSIE 的角色是「上層互通設定檔」，將多組底層開放標準串成一致的企業實作基線：
+
+| 相關標準                                                                                                                                                        | 在企業架構中的角色                                                                                                                                                                                                | 與 IPSIE 的關係                                                                                                                                                                                       |
+| --------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| <strong>[OAuth 2.0（RFC 6749）](/getting-started/what-is-oauth/)</strong>與<strong>[PKCE（RFC 7636）](/grant-types/pkce/)</strong>                              | <strong>授權伺服器（Authorization Server）</strong>核發權杖供<strong>用戶端（Client）</strong>存取**資源伺服器（Resource Server）**                                                                               | `ipsie-levels.md` 的 SL1 直接鎖定安全基線：強制使用<strong>授權碼（Authorization Code）</strong>搭配 PKCE，明確禁用 Password 流程，並於 SL2／SL3 納入權杖撤銷時限                                     |
+| **[OpenID Connect（OIDC Core 1.0）](/oidc/core/)**                                                                                                              | 由 <strong>OpenID Provider（OP）</strong>完成使用者驗證並簽發 ID Token（含 [RFC 8176](https://www.rfc-editor.org/rfc/rfc8176) `amr`、`auth_time` 與 `max_age`）                                                   | 由 `IPSIE SL1 OpenID Connect Profile` 草案落實企業 SSO 設定檔，並可配合 [WebAuthn／passkeys](/related/passkeys/) 與 [Step-up 驗證（RFC 9470）](/extensions/step-up-authentication/)滿足高強度驗證需求 |
+| **SCIM（[RFC 7643](https://www.rfc-editor.org/rfc/rfc7643)／[RFC 7644](https://www.rfc-editor.org/rfc/rfc7644)）**                                              | 跨網域使用者與群組的資料結構與自動化佈建／停權 API                                                                                                                                                                | `ipsie-levels.md` 定義協定中立的 AL1–AL3 能力，並由獨立草案 `IPSIE AL SCIM 2.0 Profile` 將其具體對應至 SCIM 2.0 實作                                                                                  |
+| **OpenID [SSF 1.0](https://openid.net/specs/openid-sharedsignals-framework-1_0-final.html) 與 [CAEP 1.0](https://openid.net/specs/openid-caep-1_0-final.html)** | 跨系統即時傳遞安全事件與持續存取評估訊號（兩者均已於 2025 年 8 月發布為 Final Specification）                                                                                                                     | 依 IPSIE 工作小組章程列為風險訊號分享與工作階段撤銷（SL2–SL3）對應的既有標準框架，實際設定檔仍有待工作小組後續定案                                                                                    |
+| **[Cross-App Access（XAA）](/ai/cross-app-access/)**                                                                                                            | 依 [`draft-ietf-oauth-identity-assertion-authz-grant-06`](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-identity-assertion-authz-grant-06) 由企業 IdP 核發 ID-JAG，協調跨 SaaS 或 AI 代理的 API 委託存取 | 兩者互補：IPSIE 標準化「IdP 與單一 SaaS 應用」之間的 SSO、生命週期與安全訊號；XAA 則將這層既有 IdP 信任延伸至跨應用 API 存取                                                                          |
+
+對開發 B2B SaaS 的工程團隊而言，即使 IPSIE 尚未正式定案，其草案已清楚指明現代企業客戶對安全整合的最低期待：實作標準 [OIDC 登入流程](/oidc/sign-in/)（授權碼加 PKCE、拒絕未經請求的斷言）、保留工作階段與權杖撤銷能力，並逐步規劃 SCIM 帳號生命週期與 SSF／CAEP 風險訊號串接。
+
+## 參考資料
+
+- [OpenID Foundation: IPSIE Working Group](https://openid.net/wg/ipsie/)
+- [IPSIE Working Group Charter](https://openid.net/wg/ipsie/charter/)
+- [IPSIE Working Group Specifications](https://openid.net/wg/ipsie/specifications/)
+- [IPSIE v1 Draft（GitHub: `openid/ipsie`，commit `74bdbb7`，2026-05-19）](https://github.com/openid/ipsie/blob/main/ipsie-v1-draft.md)
+- [IPSIE Levels（GitHub: `openid/ipsie`，commit `74bdbb7`，2026-05-19）](https://github.com/openid/ipsie/blob/main/ipsie-levels.md)
+- [IPSIE SL1 OpenID Connect Profile（GitHub: `openid/ipsie-openid-sl1`，commit `4130f74`，2026-09-29）](https://github.com/openid/ipsie-openid-sl1/blob/main/draft-openid-ipsie-sl1-profile.md)
+- [IPSIE AL SCIM 2.0 Profile Draft 00（GitHub: `openid/ipsie-scim-al`，commit `1a9985f`，2026-09-08）](https://github.com/openid/ipsie-scim-al/blob/main/draft-openid-ipsie-al-scim-profile.md)
+- [IPSIE Common Requirements Profile（GitHub: `openid/ipsie-common-requirements-profile`，commit `9ebd40e`，2025-08-20）](https://github.com/openid/ipsie-common-requirements-profile/blob/main/draft-ipsie-common-requirements-profile.md)
+- [OAuth.net: IPSIE - Interoperability Profile for Secure Identity in the Enterprise](https://oauth.net/ipsie/)
+- [NIST SP 800-63-4 / SP 800-63C-4: Digital Identity Guidelines — Federation Assurance Level (FAL)](https://pages.nist.gov/800-63-4/sp800-63c/fal/)
+- [RFC 6749: The OAuth 2.0 Authorization Framework](https://www.rfc-editor.org/rfc/rfc6749)
+- [RFC 7636: Proof Key for Code Exchange by OAuth Public Clients](https://www.rfc-editor.org/rfc/rfc7636)
+- [RFC 7643: System for Cross-domain Identity Management: Core Schema](https://www.rfc-editor.org/rfc/rfc7643)
+- [RFC 7644: System for Cross-domain Identity Management: Protocol](https://www.rfc-editor.org/rfc/rfc7644)
+- [RFC 8176: Authentication Method Reference Values](https://www.rfc-editor.org/rfc/rfc8176)
+- [RFC 9470: OAuth 2.0 Step Up Authentication Challenge Protocol](https://www.rfc-editor.org/rfc/rfc9470)
+- [`draft-ietf-oauth-identity-assertion-authz-grant-06`: Identity Assertion JWT Authorization Grant](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-identity-assertion-authz-grant-06)
+- [OpenID Connect Core 1.0](https://openid.net/specs/openid-connect-core-1_0.html)
+- [OpenID Shared Signals Framework Specification 1.0](https://openid.net/specs/openid-sharedsignals-framework-1_0-final.html)（Final Specification，2025-08-29）
+- [OpenID Continuous Access Evaluation Profile 1.0](https://openid.net/specs/openid-caep-1_0-final.html)（Final Specification，2025-08-29）
