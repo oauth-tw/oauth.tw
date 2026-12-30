@@ -89,3 +89,6 @@ sidebar:
 | Pushed Authorization Requests (PAR)                 | 推送授權請求（PAR）                 | 用戶端先透過後端通道推送授權請求參數以換取 `request_uri` 的機制，RFC 9126                                                   |
 | JWT-Secured Authorization Request (JAR)             | JWT 安全授權請求（JAR）             | 以簽章或加密的 JWT（Request Object）保護授權請求參數的規範，RFC 9101                                                        |
 | Request Object                                      | Request Object                      | 不翻譯；承載授權請求參數聲明的 JWS 或 JWE JWT，RFC 9101 §2.1、OIDC Core §6                                                  |
+| Transaction Token (Txn-Token)                       | Transaction Token（Txn-Token）      | 信任網域內沿呼叫鏈傳遞、載明主體身分與不可變交易脈絡的短效簽章 JWT，`draft-ietf-oauth-transaction-tokens-11`                |
+| Transaction Token Service (TTS)                     | Transaction Token Service（TTS）    | 信任網域內負責核發 Transaction Token 的邏輯權杖服務                                                                         |
+| Call Chain                                          | 呼叫鏈                              | 為完成單一交易而在信任網域內依序觸發的一連串工作負載呼叫                                                                    |
