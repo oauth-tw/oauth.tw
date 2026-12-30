@@ -10,7 +10,7 @@ sidebar:
 
 過去十幾年，讓 CI/CD 管線（例如 GitHub Actions、GitLab CI）部署雲端資源或呼叫後端 API 的標準做法，是在 CI 平台的密鑰庫（secrets store）存入一組長期有效的靜態憑證——像是 AWS IAM Access Key、Google Cloud Service Account JSON 金鑰檔，或 Microsoft Entra 應用程式用戶端密鑰（`client_secret`）。這套做法看似簡單，實務上卻是雲端供應鏈外洩事件最常見的破口之一。
 
-現代雲端與身分標準已經提供更安全的替代方案：**無密鑰工作負載身分聯邦（Workload Identity Federation）**。CI/CD 平台或其他工作負載執行環境本身扮演 [OpenID Connect（OIDC）](/oidc/core/) 簽發者，在每次任務執行時即時核發一張極短效期、經非對稱數位簽章保護的 OIDC JWT；目標雲端的安全權杖服務（Security Token Service，STS）或企業自建的授權伺服器，則透過 [OIDC Discovery](/oidc/discovery/) 與公開金鑰組（[JWKS，RFC 7517](https://www.rfc-editor.org/rfc/rfc7517)）驗證該 JWT，確認主體與脈絡聲明符合信任政策後，再核發短效存取權杖或暫時性雲端憑證。整個流程不需在 CI 平台存放任何長期靜態密鑰。
+現代雲端與身分標準已經提供更安全的替代方案：**無密鑰工作負載身分聯邦（Workload Identity Federation）**。CI/CD 平台或其他工作負載執行環境本身扮演 [OpenID Connect（OIDC）](/oidc/core/)簽發者，在每次任務執行時即時核發一張極短效期、經非對稱數位簽章保護的 OIDC JWT；目標雲端的安全權杖服務（Security Token Service，STS）或企業自建的授權伺服器，則透過 [OIDC Discovery](/oidc/discovery/) 與公開金鑰組（[JWKS，RFC 7517](https://www.rfc-editor.org/rfc/rfc7517)）驗證該 JWT，確認主體與脈絡聲明符合信任政策後，再核發短效存取權杖或暫時性雲端憑證。整個流程不需在 CI 平台存放任何長期靜態密鑰。
 
 ## 為什麼要消滅 CI/CD 長期靜態密鑰
 
@@ -97,13 +97,15 @@ jobs:
   "event_name": "push",
   "runner_environment": "github-hosted",
   "workflow_ref": "example-org/example-app/.github/workflows/deploy.yml@refs/heads/main",
-  "job_workflow_ref": "example-org/platform-workflows/.github/workflows/release.yml@refs/tags/v2.1.0"
+  "job_workflow_ref": "example-org/example-app/.github/workflows/deploy.yml@refs/heads/main"
 }
 ```
 
+（若該 job 改為呼叫跨儲存庫的可重複使用工作流程，`job_workflow_ref` 便會指向該可重複使用工作流程的檔案路徑與 Git ref。）
+
 <Aside type="note" title="GitHub Actions 自 2026 年 7 月起推行不可變主體格式">
 
-GitHub 在 2026 年 7 月 15 日之後新建的儲存庫（不含 GitHub Enterprise Server），預設的 `sub` 聲明會自動帶入不可變的擁有者 ID 與儲存庫 ID，格式為 `repo:OWNER@OWNER-ID/REPO@REPO-ID:...`（例如上方的 `repo:example-org@123456/example-app@456789:environment:production`），用來防範儲存庫更名或轉移後，新擁有者建立同名儲存庫而產生相同 `sub` 的風險。2026 年 7 月 15 日前建立的舊儲存庫仍維持 `repo:example-org/example-app:...` 格式，管理者可透過 OIDC 設定介面或 REST API 選擇升級。
+GitHub 在 2026 年 7 月 15 日之後新建的儲存庫（不含 GitHub Enterprise Server），預設的 `sub` 聲明會自動帶入不可變的擁有者 ID 與儲存庫 ID，格式為 `repo:OWNER@OWNER-ID/REPO@REPO-ID:...`（例如上方的 `repo:example-org@123456/example-app@456789:environment:production`），用來防範儲存庫更名或轉移後，新擁有者建立同名儲存庫而產生相同 `sub` 的風險。2026 年 7 月 15 日前建立的舊儲存庫仍維持 `repo:example-org/example-app:...` 格式，管理者可透過 OIDC 設定介面或 REST API 選擇升級；2026 年 7 月 15 日之後更名或轉移的既有儲存庫，也會自動切換為不可變主體格式。
 
 </Aside>
 
@@ -111,12 +113,12 @@ GitHub 在 2026 年 7 月 15 日之後新建的儲存庫（不含 GitHub Enterpr
 
 拿到工作負載 OIDC JWT 後，下一步是向目標端兌換真正能呼叫資源 API 的短效憑證。三大公有雲與自建系統對這一步的實作恰好代表了四種典型協定模式——核心安全模型完全一致，差異在於交換端點採用哪一套協定介面：
 
-| 目標驗證端                       | 底層協定與端點模式                                                                                                                                                                                     | 建議受眾（`aud`）                                                                                           | 信任條件與細粒度比對機制                                                                                                                                            | 核發結果                                                                                                                 |
-| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
-| **AWS STS**                      | AWS 專屬 STS API `AssumeRoleWithWebIdentity`（非 RFC 8693 端點）                                                                                                                                       | `sts.amazonaws.com`（於 IAM OIDC Provider 註冊）                                                            | IAM Role 信任政策以 `StringEquals`／`StringLike` 比對 `<issuer>:aud` 與 `<issuer>:sub`                                                                              | 暫時性 AWS 憑證（`AccessKeyId`、`SecretAccessKey`、`SessionToken`；`DurationSeconds` 預設 3,600 秒，可設 900–43,200 秒） |
-| **Google Cloud STS**             | 遵循 [RFC 8693 §2.1](https://www.rfc-editor.org/rfc/rfc8693#section-2.1) 語意的 `POST https://sts.googleapis.com/v1/token`（JSON 欄位採 camelCase）                                                    | Workload Identity Pool Provider 完整資源名稱（`//iam.googleapis.com/projects/.../providers/...`）           | 屬性對應（mapping）加 **CEL 屬性條件（attribute condition）**，可直接驗證 `assertion.sub`、`assertion.repository_owner_id`、`assertion.job_workflow_ref` 等任意聲明 | 短效聯邦存取權杖（可直接授權資源，或再模擬服務帳戶換發存取權杖）                                                         |
-| **Microsoft Entra ID**           | [RFC 6749 §4.4](https://www.rfc-editor.org/rfc/rfc6749#section-4.4) `client_credentials` 搭配 [RFC 7523 §2.2](https://www.rfc-editor.org/rfc/rfc7523#section-2.2) JWT 用戶端認證（`client_assertion`） | `api://AzureADTokenExchange`（預設值）                                                                      | 在應用程式註冊或使用者指派受控識別設定 Federated Identity Credential，區分大小寫精確比對 `issuer`、`subject` 與 `audiences`                                         | Microsoft Entra OAuth 2.0 短效存取權杖                                                                                   |
-| **自建 API Gateway／授權伺服器** | 依設計選用 [RFC 8693](https://www.rfc-editor.org/rfc/rfc8693)、[RFC 7523 §2.1](https://www.rfc-editor.org/rfc/rfc7523#section-2.1) `jwt-bearer`，或由閘道（如 Envoy）直接驗章                          | 授權伺服器簽發者識別碼（[RFC 10070 §4](https://www.rfc-editor.org/rfc/rfc10070#section-4)）或專屬資源識別碼 | 以 OIDC Discovery 與 JWKS 驗章後，自訂規則比對 `iss`、`aud`、`sub` 與自訂脈絡聲明                                                                                   | 內部短效 OAuth 存取權杖，或閘道直接注入驗證後身分標頭放行                                                                |
+| 目標驗證端                       | 底層協定與端點模式                                                                                                                                                                                                                        | 建議受眾（`aud`）                                                                                                                                                   | 信任條件與比對機制                                                                                                                                                           | 核發結果                                                               |
+| -------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
+| **AWS STS**                      | `AssumeRoleWithWebIdentity`（AWS 專屬 STS API）                                                                                                                                                                                           | `sts.amazonaws.com`                                                                                                                                                 | IAM Role 信任政策以 `StringEquals`／`StringLike` 比對 `aud`、`sub` 及 `repository_id`、`repository_owner_id`、`job_workflow_ref`、`ref`、`environment` 等 GitHub OIDC 條件鍵 | 暫時性 AWS 憑證（`DurationSeconds` 預設 3,600 秒，範圍 900–43,200 秒） |
+| **Google Cloud STS**             | `POST https://sts.googleapis.com/v1/token`（[RFC 8693 §2.1](https://www.rfc-editor.org/rfc/rfc8693#section-2.1) 語意，camelCase JSON）                                                                                                    | Pool Provider 完整資源名稱（`//iam.googleapis.com/projects/...`）                                                                                                   | 屬性對應加 **CEL 屬性條件**，可驗證 `assertion.sub`、`assertion.repository_owner_id`、`assertion.job_workflow_ref` 等任意聲明                                                | 短效聯邦存取權杖（可直接授權，或模擬服務帳戶）                         |
+| **Microsoft Entra ID**           | `client_credentials`（[RFC 6749 §4.4](https://www.rfc-editor.org/rfc/rfc6749#section-4.4)）＋[RFC 7523 §2.2](https://www.rfc-editor.org/rfc/rfc7523#section-2.2) `client_assertion` 參數語法（聲明比對採 Entra 專屬規則，非 RFC 7523 §3） | `api://AzureADTokenExchange`（預設）                                                                                                                                | 標準 Federated Identity Credential 區分大小寫精確比對 `issuer`、`subject`、`audiences`（另提供預覽中的 Flexible Federated Identity Credentials 支援條件運算式）              | Entra OAuth 2.0 短效存取權杖                                           |
+| **自建 API Gateway／授權伺服器** | [RFC 8693](https://www.rfc-editor.org/rfc/rfc8693)、[RFC 7523 §2.1](https://www.rfc-editor.org/rfc/rfc7523#section-2.1) `jwt-bearer` 或閘道（如 Envoy）直接驗章                                                                           | 專屬目標受眾（採 RFC 7523 用戶端認證時依 [RFC 10070 §4](https://www.rfc-editor.org/rfc/rfc10070#section-4) <strong>必須（MUST）</strong>為唯一授權伺服器 `issuer`） | OIDC Discovery 與 JWKS 驗章後，自訂規則比對 `iss`、`aud`、`sub` 與脈絡聲明                                                                                                   | 內部短效存取權杖，或閘道直接注入身分標頭                               |
 
 以下展示兩種基於開放標準的實際交換請求格式，方便對照協定參數：
 
@@ -139,9 +141,9 @@ Content-Type: application/json
 }
 ```
 
-**模式 B：RFC 7523 JWT 用戶端認證 + Client Credentials（以 Microsoft Entra ID 為例）**
+**模式 B：沿用 RFC 7523 §2.2 `client_assertion` 語法 + Client Credentials（以 Microsoft Entra ID 為例）**
 
-Microsoft Entra 將外部工作負載的 OIDC JWT 當作 [RFC 7523 §2.2](https://www.rfc-editor.org/rfc/rfc7523#section-2.2) 的 `client_assertion`，直接向標準 OAuth 2.0 權杖端點發起 [Client Credentials](/grant-types/client-credentials/)（[RFC 6749 §4.4](https://www.rfc-editor.org/rfc/rfc6749#section-4.4)）請求（為便於閱讀，以下表單參數分行顯示）：
+Microsoft Entra 聯邦身分憑證復用 [RFC 7523 §2.2](https://www.rfc-editor.org/rfc/rfc7523#section-2.2) 的 `client_assertion_type`／`client_assertion` 參數格式，向標準 OAuth 2.0 權杖端點發起 [Client Credentials](/grant-types/client-credentials/)（[RFC 6749 §4.4](https://www.rfc-editor.org/rfc/rfc6749#section-4.4)）請求。需注意的是，Entra 僅沿用該參數傳輸語法，實際聲明驗證採 Entra 自身的聯邦身分憑證比對規則（`sub` 為外部工作負載主體而非 `client_id`，`aud` 預設為 `api://AzureADTokenExchange` 而非授權伺服器 `issuer`），並非嚴格遵循 [RFC 7523 §3](https://www.rfc-editor.org/rfc/rfc7523#section-3) 或 [RFC 10070](https://www.rfc-editor.org/rfc/rfc10070) 的用戶端認證規則（為便於閱讀，以下表單參數分行顯示）：
 
 ```http
 POST /<tenant-id>/oauth2/v2.0/token HTTP/1.1
@@ -163,7 +165,7 @@ grant_type=client_credentials
 
 ### 1. 避免過寬的 `sub` 信任條件與萬用字元陷阱
 
-最常見且致命的設定錯誤，是在雲端角色信任政策中使用過於寬鬆的萬用字元，例如在 AWS IAM 寫下：
+最常見且致命的設定錯誤，是在雲端角色信任政策中使用過於寬鬆的萬用字元，例如針對尚未升級不可變主體格式的舊儲存庫在 AWS IAM 寫下：
 
 ```json
 {
@@ -173,23 +175,23 @@ grant_type=client_credentials
 }
 ```
 
-這條規則等同允許 `example-org/example-app` 底下的**所有分支、所有標籤、所有環境，甚至由 Pull Request 觸發的工作流程**都去扮演同一個正式環境角色。只要開發者開一個任意測試分支並改寫 `.github/workflows/`，或者專案有未受保護的 `pull_request_target` 工作流程，就能取得正式環境憑證。
+（若為 2026 年 7 月 15 日起採用不可變主體格式的儲存庫，對應的寬鬆寫法會是 `repo:example-org@123456/example-app@456789:*`，同樣危險。）這條規則等同允許 `example-org/example-app` 底下的**所有分支、所有標籤、所有環境，甚至由 Pull Request 觸發的工作流程**都去扮演同一個正式環境角色。只要開發者開一個任意測試分支並改寫 `.github/workflows/`，或者專案有未受保護的 `pull_request_target` 工作流程，就能取得正式環境憑證。
 
 收緊 `sub` 信任條件的實務原則如下：
 
 - **優先使用精確比對（`StringEquals`）而非萬用字元（`StringLike`）**：將正式環境角色鎖定到受保護的部署環境（例如 `repo:example-org@123456/example-app@456789:environment:production`，並於 CI 平台開啟人工審核與限縮可部署分支），或鎖定到單一受保護分支／標籤（如 `:ref:refs/heads/main`）。
 - **永遠不要只比對組織名稱**：切忌寫成 `repo:example-org/*`，否則組織內任何一個低機敏度或公開儲存庫都能存取高權限雲端角色。
-- **防範儲存庫更名與接管（Repo Jacking）**：對 GitHub 儲存庫優先採用包含 `repository_owner_id` 與 `repository_id` 的不可變 `sub` 格式；在支援 CEL 屬性條件的平台（如 Google Cloud）或自建驗證端，直接比對數字型 ID 聲明（`assertion.repository_owner_id`、`assertion.repository_id`）而非僅比對字串名稱。
-- **必要時自訂 `sub` 聲明範本**：若目標雲端只支援在信任政策中比對 `sub` 與 `aud`（例如 AWS IAM 預設條件鍵），而你需要連同可重複使用工作流程或執行器型態一起把關，可透過 GitHub REST API 的 `include_claim_keys` 將 `job_workflow_ref`、`runner_environment` 等欄位納入 `sub` 範本；另請留意 Dependabot 更新任務的 `event_name` 為 `dynamic`，若平台支援篩選 `event_name`，應明確僅放行預期的工作流程事件。
+- **防範儲存庫更名與接管（Repo Jacking）**：對 GitHub 儲存庫優先採用包含 `repository_owner_id` 與 `repository_id` 的不可變 `sub` 格式；在支援細粒度條件鍵的雲端平台或自建驗證端，直接比對數字型 ID 聲明而非僅比對字串名稱——例如 [AWS IAM 的 GitHub OIDC 條件鍵](https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_policies_iam-condition-keys.html)已支援直接比對 `repository_owner_id`、`repository_id`、`actor`、`actor_id`、`job_workflow_ref`、`repository`、`workflow`、`ref`、`environment` 與 `enterprise_id`，Google Cloud 則可於 CEL 條件中直接驗證 `assertion.repository_owner_id` 與 `assertion.repository_id`。
+- **必要時自訂 `sub` 聲明範本**：當目標平台或信任政策尚未直接支援某項你需要的額外聲明（例如 `runner_environment`）時，可透過 GitHub REST API 的 `include_claim_keys` 將該欄位併入 `sub` 範本；另請留意 Dependabot 更新任務的 `event_name` 為 `dynamic`，若平台支援篩選 `event_name`，應明確僅放行預期的工作流程事件。
 
 ### 2. 嚴格驗證 `iss`、`aud`、`exp`、`nbf` 與 `job_workflow_ref`
 
-驗證工作負載 OIDC JWT 時，必須完整落實 [OpenID Connect Core 1.0 §3.1.3.7](https://openid.net/specs/openid-connect-core-1_0.html#IDTokenValidation)、[RFC 7523 §3](https://www.rfc-editor.org/rfc/rfc7523#section-3)（含 [RFC 10070 §4](https://www.rfc-editor.org/rfc/rfc10070#section-4) 更新）與 [RFC 8725](https://www.rfc-editor.org/rfc/rfc8725) 的驗證規則：
+驗證工作負載 OIDC JWT 時，必須完整落實 [OpenID Connect Core 1.0 §3.1.3.7](https://openid.net/specs/openid-connect-core-1_0.html#IDTokenValidation)、[RFC 8725](https://www.rfc-editor.org/rfc/rfc8725)，以及對應斷言標準（如 [RFC 7523 §3](https://www.rfc-editor.org/rfc/rfc7523#section-3) 與 [RFC 10070 §4](https://www.rfc-editor.org/rfc/rfc10070#section-4)）的驗證規則：
 
-- **強制比對 `iss` 並只從信任清單抓取 JWKS**：先將 `iss` 與預先註冊的受信任簽發者精確比對，再向該簽發者對應的 `jwks_uri` 取得公開金鑰驗章。驗證端<strong>絕對不能（MUST NOT）</strong>使用 JWT 標頭自帶的 `jwk`、`jku` 或 `x5u` 作為驗章金鑰來源（[RFC 8725 §3.8](https://www.rfc-editor.org/rfc/rfc8725#section-3.8)、[§3.10](https://www.rfc-editor.org/rfc/rfc8725#section-3.10)），並應以演算法允許清單（例如僅允許 `RS256`、`ES256`）拒絕 `none` 或非預期的對稱演算法。
-- **嚴格限定單一且明確的 `aud`（對齊 RFC 10070 防護精神）**：[RFC 10070 §1](https://www.rfc-editor.org/rfc/rfc10070#section-1) 與 [§4](https://www.rfc-editor.org/rfc/rfc10070#section-4) 指出，受眾模糊或重複使用通用受眾會引發<strong>受眾注入（Audience Injection）</strong>與跨伺服器重放漏洞。請求工作負載 OIDC JWT 時，切勿沿用寬鬆的預設 `aud`（例如 GitHub 預設的組織 URL），而應為每個目標 STS 或自建授權伺服器設定唯一且專屬的受眾（自建 OAuth 授權伺服器依 [RFC 10070 §4](https://www.rfc-editor.org/rfc/rfc10070#section-4) 應以自身的 `issuer` 識別碼作為唯一 `aud`）；若驗證端同時處理多種類型 JWT，也應落實 [RFC 8725 §3.11](https://www.rfc-editor.org/rfc/rfc8725#section-3.11) 的明確型別（`typ`）檢查與獨立驗證邏輯，防止跨 JWT 混淆（Cross-JWT Confusion）。
+- **強制比對 `iss` 並只以屬於該簽發者的金鑰驗章**：[RFC 8725 §3.8](https://www.rfc-editor.org/rfc/rfc8725#section-3.8) 規定驗證端<strong>必須（MUST）</strong>確認用來驗章的金鑰確實屬於 `iss` 所指的簽發者——實務上應先將 `iss` 與預先註冊的受信任簽發者精確比對，只向該簽發者對應的 `jwks_uri` 抓取公開金鑰，切勿無條件採用 JWT 標頭中未經信任的金鑰；若系統允許依標頭的 `jku` 或 `x5u` 抓取金鑰，[RFC 8725 §3.10](https://www.rfc-editor.org/rfc/rfc8725#section-3.10) 規定<strong>應該（SHOULD）</strong>以嚴格允許清單防範 SSRF 與外部金鑰替換攻擊。同時應以演算法允許清單（例如僅允許 `RS256`、`ES256`）拒絕 `none` 或非預期的對稱演算法。
+- **嚴格限定單一且明確的 `aud`（留意 RFC 10070 的適用範圍）**：[RFC 10070 §1](https://www.rfc-editor.org/rfc/rfc10070#section-1) 與 [§4](https://www.rfc-editor.org/rfc/rfc10070#section-4) 指出，受眾模糊會引發<strong>受眾注入（Audience Injection）</strong>與跨伺服器重放漏洞，因此針對 **RFC 7523 用戶端認證 JWT** 規定 `aud` <strong>必須（MUST）</strong>以授權伺服器的簽發者識別碼（`issuer`）作為唯一值；相對地，`jwt-bearer` 授權許可（[RFC 7523 §2.1](https://www.rfc-editor.org/rfc/rfc7523#section-2.1)）仍允許（MAY）接受簽發者識別碼或權杖端點 URL，而 RFC 8693 STS 或自建 API Gateway 則不在 RFC 10070 條文範圍內。無論採用何種交換協定，請求工作負載 OIDC JWT 時皆切勿沿用寬鬆的預設 `aud`（例如 GitHub 預設的組織 URL），應為每個目標端設定唯一且專屬的受眾；若驗證端同時處理多種類型 JWT，也應落實 [RFC 8725 §3.11](https://www.rfc-editor.org/rfc/rfc8725#section-3.11) 的明確型別（`typ`）檢查與獨立驗證邏輯，防止跨 JWT 混淆（Cross-JWT Confusion）。
 - **檢查 `exp` 與 `nbf` 並維持極短時間窗口**：拒絕已過期（`exp`）或尚未生效（`nbf`）的權杖，並將允許的時鐘偏移（clock skew）控制在數十秒至數分鐘內。
-- **以 `job_workflow_ref` 鎖定受信任的部署管線**：當組織透過中央平台團隊維護的可重複使用工作流程（reusable workflow）執行正式環境發佈時，務必額外驗證 `job_workflow_ref`（最好鎖定到不可變版本標籤或搭配 `job_workflow_sha` 鎖定提交 SHA）。這樣即使應用程式儲存庫維護者改動了呼叫端 YAML，也無法繞過中央安全掃描與簽核步驟直接領取正式環境憑證。
+- **以 `job_workflow_ref` 鎖定受信任的部署管線**：當組織透過中央平台團隊維護的可重複使用工作流程（reusable workflow）執行正式環境發佈時，務必額外驗證 `job_workflow_ref`。由於 Git 標籤預設可被移動竄改，實務上建議鎖定到完整的提交 SHA（例如在 `job_workflow_ref` 比對 `@<commit-sha>` 或搭配驗證 `job_workflow_sha`），而非只信任標籤名稱。這樣即使應用程式儲存庫維護者改動了呼叫端 YAML，也無法繞過中央安全掃描與簽核步驟直接領取正式環境憑證。
 
 <Aside type="caution" title="別把工作負載 OIDC JWT 當作一般使用者登入的 ID Token">
 
@@ -228,7 +230,9 @@ CI/CD 無密鑰聯邦其實是整個現代工作負載身分架構最容易落�
 - [GitHub Docs: OpenID Connect reference](https://docs.github.com/en/actions/reference/security/oidc)
 - [AWS STS API Reference: AssumeRoleWithWebIdentity](https://docs.aws.amazon.com/STS/latest/APIReference/API_AssumeRoleWithWebIdentity.html)
 - [AWS IAM User Guide: Creating OpenID Connect (OIDC) identity providers](https://docs.aws.amazon.com/IAM/latest/UserGuide/id_roles_providers_create_oidc.html)
+- [AWS IAM User Guide: AWS global and IAM condition context keys](https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_policies_iam-condition-keys.html)
 - [Google Cloud Docs: Workload Identity Federation](https://docs.cloud.google.com/iam/docs/workload-identity-federation)
 - [Google Cloud STS REST Reference: `v1/token`](https://docs.cloud.google.com/iam/docs/reference/sts/rest/v1/TopLevel/token)
 - [Microsoft Learn: Workload identity federation in Microsoft Entra ID](https://learn.microsoft.com/en-us/entra/workload-id/workload-identity-federation)
+- [Microsoft Learn: Configure an app to trust an external identity provider](https://learn.microsoft.com/en-us/entra/workload-id/workload-identity-federation-create-trust)
 - [Microsoft Learn: Microsoft identity platform and the OAuth 2.0 client credentials flow](https://learn.microsoft.com/en-us/entra/identity-platform/v2-oauth2-client-creds-grant-flow)

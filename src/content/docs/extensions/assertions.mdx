@@ -253,7 +253,7 @@ grant_type=urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Asaml2-bearer
 
 - **[權杖交換（Token Exchange，RFC 8693）](/tokens/token-exchange/)**：補上「向 STS 取得或轉換安全權杖」的標準端點協定；RFC 8693 負責換出所需權杖或斷言，RFC 7523 則負責將該 JWT 斷言送往目標授權伺服器兌換存取權杖。
 - **跨網域身分與授權鏈接（[RFC 10092](https://www.rfc-editor.org/rfc/rfc10092)）與 [Cross-App Access（XAA）](/ai/cross-app-access/)**：RFC 10092 將「網域內 RFC 8693 權杖交換 → 跨網域 RFC 7523 `jwt-bearer` 兌換」標準化為兩段式架構；仍在 IETF 草案階段的 XAA（[`draft-ietf-oauth-identity-assertion-authz-grant-06`](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-identity-assertion-authz-grant-06)）則進一步為企業聯邦 SSO 定義具明確型別（`oauth-id-jag+jwt`）、嚴格單一簽發者識別碼 `aud`、用戶端連續性檢查與 Metadata 探索的 ID-JAG 設定檔。
-- **[CI/CD 與工作負載無密鑰 OIDC 聯邦驗證](/app-types/workload-cicd-oidc/)**：雲端與 CI/CD 平台大量運用 RFC 7523 用戶端斷言認證（如 Microsoft Entra 聯邦身分憑證）與 RFC 8693 權杖交換，讓自動化工作負載以平台簽發的短效 OIDC JWT 取代長期靜態密鑰。
+- **[CI/CD 與工作負載無密鑰 OIDC 聯邦驗證](/app-types/workload-cicd-oidc/)**：雲端與 CI/CD 平台常採用 RFC 8693 權杖交換，或沿用 RFC 7523 §2.2 的 `client_assertion` 參數語法（如 Microsoft Entra 聯邦身分憑證，惟其聲明比對採 Entra 專屬規則而非 RFC 7523 §3），讓自動化工作負載以平台簽發的短效 OIDC JWT 取代長期靜態密鑰。
 - **[Workload Authorization Grant（WAG）](/ai/workload-authorization-grant/)**：同屬草案階段的 WAG（[`draft-carleton-workload-authz-grant-02`](https://datatracker.ietf.org/doc/html/draft-carleton-workload-authz-grant-02)）以 RFC 7523 `jwt-bearer` 作為底層授權類型，透過專屬型別 `oauth-wag+jwt`，讓動態建立的雲端工作負載與 AI 代理以平台簽發的斷言直接換取存取權杖，省去為每個工作負載逐一註冊 `client_id` 的維運成本。
 
 ## 參考資料
