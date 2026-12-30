@@ -243,7 +243,7 @@ Cache-Control: no-store
 
 ### 情境選型指南
 
-- **選用 [Client Credentials](/grant-types/client-credentials/)**：你的服務數量穩定且有限（例如後端微服務、排程任務），可以逐一管理用戶端註冊與非對稱金鑰輪替（詳見 [OAuth 2.0 安全最佳實務](/security/oauth-best-practice/)），且需要成熟的正式標準支援。
+- **選用 [Client Credentials](/grant-types/client-credentials/)**：你的服務數量穩定且有限（例如後端微服務、排程任務），可以逐一管理用戶端註冊與非對稱金鑰輪替（詳見 [OAuth 2.0 安全最佳實務](/security/oauth-best-practice/)），且需要成熟的正式標準支援。若目標是讓 CI/CD 管線或雲端工作負載直接向公有雲 STS 免密鑰換取短效憑證，則可先採用成熟的 [CI/CD 與工作負載無密鑰 OIDC 聯邦驗證](/app-types/workload-cicd-oidc/)。
 - **評估 Workload Authorization Grant（WAG）**：你的平台會為單一客戶動態建立大量 AI 代理或工作負載，這些代理是以**自身名義**執行背景任務，需要各自獨立的稽核身分與依角色／聲明決定的細粒度權限，但無法承受在每個第三方授權伺服器逐一註冊與清理用戶端。（因尚屬早期草案，導入前須確認雙方實作支援與後續版本變更風險。）
 - **選用 Cross-App Access（XAA／ID-JAG）或互動式授權**：代理或應用程式需要**代表特定終端使用者**操作其個人資料或繼承使用者權限。若是同一企業 IdP 治理下的跨應用存取，可關注 XAA；若是跨組織、無事先關係的 AI 工具存取，則應採用標準授權碼流程搭配 [MCP 授權](/ai/mcp/)與 [Client ID Metadata Document](/ai/client-id-metadata-document/)。
 
