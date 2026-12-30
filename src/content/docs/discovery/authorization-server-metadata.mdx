@@ -1,0 +1,279 @@
+---
+title: 授權伺服器 Metadata（RFC 8414）
+description: 用戶端如何透過 well-known URI 取得授權伺服器的端點與能力設定：URL 組法、核心欄位、issuer 驗證、快取與 OIDC Discovery 差異
+sidebar:
+  order: 1
+  label: 授權伺服器 Metadata
+---
+
+> 本文依據 RFC 8414、RFC 9700 §2.6 與 OpenID Connect Discovery 1.0 §3–§4，內容查證於 2026 年 12 月。
+
+用戶端（Client）要與授權伺服器（Authorization Server）互動之前，必須先知道授權端點、權杖端點、公開金鑰位置，以及伺服器支援哪些授權類型與安全功能。過去這些設定多半靠開發者手動寫死在設定檔裡，一旦端點調整或金鑰輪替就容易出錯。
+
+<strong>授權伺服器 Metadata（Authorization Server Metadata）</strong>定義於 [RFC
+8414](https://www.rfc-editor.org/rfc/rfc8414)，它將 OpenID Connect Discovery 1.0
+的中繼資料格式一般化，讓所有 OAuth 2.0 授權伺服器都能在標準的 well-known URI
+發布一份 JSON 文件，供用戶端自動探索並完成設定（[RFC 8414
+§1](https://www.rfc-editor.org/rfc/rfc8414#section-1)）。
+
+[OAuth 2.0 安全最佳實務（RFC 9700 §2.6）](https://www.rfc-editor.org/rfc/rfc9700#section-2.6)明確<strong>建議（RECOMMENDED）</strong>授權伺服器依 RFC 8414 發布 metadata，並建議用戶端在可用時以它自動設定自身，原因包括：
+
+- 讓符合標準的程式庫能自動偵測並啟用安全與新功能（例如 PKCE、`iss` 驗證）。
+- 減少手動設定錯誤，避免把端點 URL 或安全參數填錯（甚至誤指到攻擊者的網址）。
+- 搭配 `jwks_uri` 簡化加密金鑰輪替，維持演算法敏捷性（Cryptographic Agility）。
+
+<Aside type="note" title="不在 RFC 8414 範疇內的事">
+  RFC 8414 假設用戶端已經取得目標授權伺服器的
+  <strong>簽發者識別碼（Issuer Identifier）</strong>
+  ，至於如何取得這個識別碼——例如手動設定、透過 WebFinger（[RFC
+  7033](https://www.rfc-editor.org/rfc/rfc7033)）探索，或由資源伺服器透過
+  Protected Resource Metadata（[RFC
+  9728](https://www.rfc-editor.org/rfc/rfc9728)）告知——都屬於其他規格的範疇（[RFC
+  8414
+  §1](https://www.rfc-editor.org/rfc/rfc8414#section-1)、[§6.4](https://www.rfc-editor.org/rfc/rfc8414#section-6.4)）。
+</Aside>
+
+## 運作流程
+
+```text
++------------+                                +------------+
+|   用戶端   |                                | 授權伺服器 |
+|  (Client)  |                                |    (AS)    |
++------------+                                +------------+
+      |                                              |
+      |--(1) GET /.well-known/                       |
+      |      oauth-authorization-server ------------>|
+      |      (透過 HTTPS 並驗證 TLS 憑證)            |
+      |                                              |
+      |<-(2) 200 OK (application/json) --------------|
+      |      { "issuer": "...", "token_endpoint"... }|
+      |                                              |
+      |  (3) 嚴格比對回應中的 issuer                 |
+      |      與請求用的簽發者識別碼                  |
+      |                                              |
+      |--(4) 依探索到的端點與能力進行 OAuth 流程 --->|
+      |                                              |
+```
+
+## Well-Known URI 的組法
+
+授權伺服器必須先有一個<strong>簽發者識別碼（Issuer Identifier）</strong>：這是一個採用 `https` scheme、且<strong>不含查詢字串（query）與片段（fragment）</strong>的 URL（[RFC 8414 §2](https://www.rfc-editor.org/rfc/rfc8414#section-2)）。
+
+根據 [RFC 8414 §3](https://www.rfc-editor.org/rfc/rfc8414#section-3) 與 [§3.1](https://www.rfc-editor.org/rfc/rfc8414#section-3.1)，支援 metadata 的授權伺服器<strong>必須（MUST）</strong>以下列規則提供 JSON 文件：
+
+1. **預設路徑**：預設的 well-known 字串為 `/.well-known/oauth-authorization-server`（後綴 `oauth-authorization-server` 註冊於 IANA Well-Known URIs 註冊表，well-known 語法原定義於 [RFC 5785](https://www.rfc-editor.org/rfc/rfc5785)，後由 [RFC 8615](https://www.rfc-editor.org/rfc/rfc8615) 更新）。
+2. **插入位置**：將 well-known 字串**插入在簽發者識別碼的 host 元件與 path 元件之間**（若沒有 path 元件，則直接接在 host 之後）。
+3. **移除尾端斜線**：若簽發者識別碼含有 path 元件，在插入 `/.well-known/<suffix>` 之前，<strong>必須（MUST）</strong>先移除結尾的 `/`（terminating `/`）。
+4. **協定與方法**：產生的 URL <strong>必須（MUST）</strong>使用 `https` scheme，用戶端<strong>必須（MUST）</strong>以 HTTP `GET` 查詢。
+
+| 簽發者識別碼（`issuer`）         | Well-Known 後綴              | 實際查詢路徑（Host: `as.example.com`）            |
+| -------------------------------- | ---------------------------- | ------------------------------------------------- |
+| `https://as.example.com`         | `oauth-authorization-server` | `/.well-known/oauth-authorization-server`         |
+| `https://as.example.com/tenant1` | `oauth-authorization-server` | `/.well-known/oauth-authorization-server/tenant1` |
+| `https://as.example.com/t1/v2/`  | `oauth-authorization-server` | `/.well-known/oauth-authorization-server/t1/v2`   |
+| `https://as.example.com/tenant1` | `openid-configuration`       | `/.well-known/openid-configuration/tenant1`（註） |
+
+（註：以上最後一列為 RFC 8414 §3 的插入規則；OpenID Connect Discovery 1.0 §4.1 的組法則不同，詳見下方「與 OpenID Connect Discovery 的差異」。）
+
+在簽發者識別碼中加入路徑元件，能讓同一台主機在多租戶（multi-tenant）架構下託管多個彼此獨立的授權伺服器。
+
+### 請求範例
+
+無路徑元件的簽發者（`https://as.example.com`）：
+
+```http
+GET /.well-known/oauth-authorization-server HTTP/1.1
+Host: as.example.com
+```
+
+含路徑元件的簽發者（`https://as.example.com/tenant1`）：
+
+```http
+GET /.well-known/oauth-authorization-server/tenant1 HTTP/1.1
+Host: as.example.com
+```
+
+### 應用程式自訂後綴與多重發布
+
+使用 RFC 8414 的 OAuth 應用<strong>必須（MUST）</strong>明確指定要採用哪一個 well-known URI 後綴（且該後綴<strong>必須（MUST）</strong>註冊於 IANA Well-Known URIs 註冊表）。一般用途的 OAuth 授權伺服器應使用預設的 `oauth-authorization-server`；同一台授權伺服器也<strong>可以（MAY）</strong>同時在多個 well-known 位置發布 metadata，例如同時提供 `/.well-known/oauth-authorization-server` 與 `/.well-known/openid-configuration`（[RFC 8414 §3](https://www.rfc-editor.org/rfc/rfc8414#section-3)）。
+
+## 回應格式與主要欄位
+
+根據 [RFC 8414 §3.2](https://www.rfc-editor.org/rfc/rfc8414#section-3.2)：
+
+- 成功的回應<strong>必須（MUST）</strong>使用 `200 OK` 狀態碼，並以 `Content-Type: application/json` 回傳 JSON 物件。
+- 多值欄位以 JSON 陣列表示；若某陣列欄位沒有任何元素，<strong>必須（MUST）</strong>從回應中省略該欄位，不可回傳空陣列 `[]`。
+- 發生錯誤時（例如該簽發者不存在），回傳適用的 HTTP 錯誤狀態碼（如 `404 Not Found`）。
+
+### 範例 JSON 回應
+
+以下是一份現代 OAuth 授權伺服器的範例回應（僅供參考，非規範性範例）：
+
+```http
+HTTP/1.1 200 OK
+Content-Type: application/json
+Cache-Control: public, max-age=3600
+
+{
+  "issuer": "https://as.example.com",
+  "authorization_endpoint": "https://as.example.com/authorize",
+  "token_endpoint": "https://as.example.com/token",
+  "jwks_uri": "https://as.example.com/jwks.json",
+  "registration_endpoint": "https://as.example.com/register",
+  "revocation_endpoint": "https://as.example.com/revoke",
+  "introspection_endpoint": "https://as.example.com/introspect",
+  "scopes_supported": ["read", "write", "offline_access"],
+  "response_types_supported": ["code"],
+  "response_modes_supported": ["query"],
+  "grant_types_supported": [
+    "authorization_code",
+    "refresh_token",
+    "client_credentials"
+  ],
+  "token_endpoint_auth_methods_supported": [
+    "client_secret_basic",
+    "private_key_jwt"
+  ],
+  "token_endpoint_auth_signing_alg_values_supported": [
+    "RS256",
+    "ES256"
+  ],
+  "code_challenge_methods_supported": ["S256"],
+  "service_documentation": "https://as.example.com/docs",
+  "ui_locales_supported": ["zh-Hant-TW", "en-US"]
+}
+```
+
+### 核心端點與簽發者欄位
+
+以下整理 [RFC 8414 §2](https://www.rfc-editor.org/rfc/rfc8414#section-2) 定義的端點與身分欄位：
+
+| 欄位名稱                 | 需求程度        | 說明與規範要求                                                                                                                                                                 |
+| ------------------------ | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `issuer`                 | **REQUIRED**    | 授權伺服器的簽發者識別碼，`https` URL，不得含 query 或 fragment                                                                                                                |
+| `authorization_endpoint` | 條件式 REQUIRED | 授權端點 URL；除非不支援任何需要授權端點的授權類型（如僅支援[用戶端憑證流程](/grant-types/client-credentials/)），否則<strong>必須（REQUIRED）</strong>提供                    |
+| `token_endpoint`         | 條件式 REQUIRED | 權杖端點 URL；除非僅支援已不建議使用的 [Implicit 流程](/grant-types/implicit/)，否則<strong>必須（REQUIRED）</strong>提供                                                      |
+| `jwks_uri`               | OPTIONAL        | 授權伺服器的 JWK Set 文件 URL，<strong>必須（MUST）</strong>使用 `https`。若同時提供簽章與加密金鑰，JWK Set 內所有金鑰都<strong>必須（REQUIRED）</strong>含 `use` 參數標示用途 |
+| `registration_endpoint`  | OPTIONAL        | 動態用戶端註冊端點 URL（[RFC 7591](https://www.rfc-editor.org/rfc/rfc7591)）                                                                                                   |
+| `revocation_endpoint`    | OPTIONAL        | [權杖撤銷](/tokens/token-revocation/)端點 URL（[RFC 7009](https://www.rfc-editor.org/rfc/rfc7009)）                                                                            |
+| `introspection_endpoint` | OPTIONAL        | [權杖內省](/tokens/token-introspection/)端點 URL（[RFC 7662](https://www.rfc-editor.org/rfc/rfc7662)）                                                                         |
+
+### 支援的流程、認證與安全能力欄位
+
+| 欄位名稱                                                   | 需求程度        | 省略時的預設行為與規範要求                                                                                                                                                                                                                        |
+| ---------------------------------------------------------- | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `response_types_supported`                                 | **REQUIRED**    | 支援的 `response_type` 值陣列（例如 `["code"]`）                                                                                                                                                                                                  |
+| `response_modes_supported`                                 | OPTIONAL        | 支援的 `response_mode` 值陣列（如 `query`、`fragment`、`form_post`）；省略時預設為 `["query", "fragment"]`                                                                                                                                        |
+| `grant_types_supported`                                    | OPTIONAL        | 支援的[授權類型](/grant-types/)陣列；省略時預設為 `["authorization_code", "implicit"]`                                                                                                                                                            |
+| `scopes_supported`                                         | **RECOMMENDED** | 支援的 [`scope`](/getting-started/scope/) 陣列；即使提供此欄，伺服器仍<strong>可以（MAY）</strong>選擇隱藏部分內部或敏感的 scope                                                                                                                  |
+| `code_challenge_methods_supported`                         | OPTIONAL        | 支援的 [PKCE](/grant-types/pkce/) `code_challenge_method` 陣列（現代實作應公布 `["S256"]`）。<strong>省略代表授權伺服器不支援 PKCE</strong>                                                                                                       |
+| `token_endpoint_auth_methods_supported`                    | OPTIONAL        | 權杖端點支援的[用戶端認證](/getting-started/client-authentication/)方式陣列；省略時預設為 `client_secret_basic`                                                                                                                                   |
+| `token_endpoint_auth_signing_alg_values_supported`         | OPTIONAL        | 用於 `private_key_jwt` 與 `client_secret_jwt` 的 JWS 簽章演算法陣列。若前者包含這兩種方法，此欄<strong>必須（MUST）</strong>存在；無預設值；伺服器<strong>應該（SHOULD）</strong>支援 `RS256`，且<strong>絕對不能（MUST NOT）</strong>包含 `none` |
+| `revocation_endpoint_auth_methods_supported`               | OPTIONAL        | 撤銷端點支援的用戶端認證方式陣列；省略時預設為 `client_secret_basic`                                                                                                                                                                              |
+| `revocation_endpoint_auth_signing_alg_values_supported`    | OPTIONAL        | 撤銷端點的 JWT 認證簽章演算法陣列；若含 `private_key_jwt` 或 `client_secret_jwt` 則<strong>必須（MUST）</strong>存在，無預設值，<strong>絕對不能（MUST NOT）</strong>包含 `none`                                                                  |
+| `introspection_endpoint_auth_methods_supported`            | OPTIONAL        | 內省端點支援的認證方式，可採用 IANA 權杖端點認證方法或存取權杖類型（如 `Bearer`）；省略時**沒有預設值**，<strong>必須（MUST）</strong>透過其他方式得知                                                                                            |
+| `introspection_endpoint_auth_signing_alg_values_supported` | OPTIONAL        | 內省端點的 JWT 認證簽章演算法陣列；若含 `private_key_jwt` 或 `client_secret_jwt` 則<strong>必須（MUST）</strong>存在，無預設值，<strong>絕對不能（MUST NOT）</strong>包含 `none`                                                                  |
+
+<Aside type="caution" title="留意省略欄位時的預設值">
+  如果授權伺服器不支援 Implicit 流程，但省略了
+  `grant_types_supported`，依規範預設值會被解讀為 `["authorization_code",
+  "implicit"]`；反之，如果伺服器支援 PKCE 卻忘了填
+  `code_challenge_methods_supported`，用戶端會依規範認定它**不支援
+  PKCE**。實務上建議明確列出支援的
+  `grant_types_supported`、`code_challenge_methods_supported` 與
+  `token_endpoint_auth_methods_supported`。
+</Aside>
+
+### 文件、政策、已簽章 Metadata 與擴充欄位
+
+- **`service_documentation`**（OPTIONAL）：供開發者閱讀的說明文件 URL。若伺服器不支援動態用戶端註冊，應在此文件說明如何註冊用戶端。
+- **`ui_locales_supported`**（OPTIONAL）：授權介面支援的語言與文字代碼陣列，採用 BCP 47（[RFC 5646](https://www.rfc-editor.org/rfc/rfc5646)）格式，例如 `["zh-Hant-TW", "en-US"]`。
+- **`op_policy_uri`** 與 **`op_tos_uri`**（OPTIONAL）：分別指向資料使用規範與服務條款 URL；若伺服器有提供，用戶端註冊流程<strong>應該（SHOULD）</strong>將其顯示給註冊者。雖然名稱以 `op_` 開頭（沿襲自 OpenID Connect），但 RFC 8414 §2 與 §5 明確指出它們屬於通用 OAuth 2.0 欄位。
+- **`signed_metadata`**（OPTIONAL，[RFC 8414 §2.1](https://www.rfc-editor.org/rfc/rfc8414#section-2.1)）：一份以 JWS Compact Serialization（[§1.1](https://www.rfc-editor.org/rfc/rfc8414#section-1.1)）簽章或 MAC 的 [JWT](/tokens/jwt/)，內含授權伺服器 metadata 聲明，並<strong>必須（MUST）</strong>包含 `iss` 聲明以標示背書方。不支援此功能的用戶端<strong>可以（MAY）</strong>忽略它；若支援，則 `signed_metadata` 內的欄位值<strong>必須（MUST）</strong>優先於外層純 JSON 的同名欄位。JWT 內部<strong>不應該（SHOULD NOT）</strong>再包含 `signed_metadata` 聲明。
+
+除了上述核心欄位之外，RFC 8414 §7.1 建立了 IANA「[OAuth Authorization Server Metadata](https://www.iana.org/assignments/oauth-parameters/oauth-parameters.xhtml#authorization-server-metadata)」註冊表，其他 OAuth 擴充規格都會在這裡註冊自己的欄位，例如：
+
+- [裝置授權流程（RFC 8628）](/grant-types/device-code/)：`device_authorization_endpoint`
+- Pushed Authorization Requests（[RFC 9126](https://www.rfc-editor.org/rfc/rfc9126)）：`pushed_authorization_request_endpoint`、`require_pushed_authorization_requests`
+- Authorization Server Issuer Identification（[RFC 9207](https://www.rfc-editor.org/rfc/rfc9207)）：`authorization_response_iss_parameter_supported`
+- DPoP（[RFC 9449](https://www.rfc-editor.org/rfc/rfc9449)）：`dpop_signing_alg_values_supported`
+
+## `issuer` 驗證、安全考量與快取
+
+metadata 文件直接決定用戶端要把使用者導去哪裡登入、要把授權碼與密鑰送到哪個端點，以及要信任哪一把公開金鑰。若沒有嚴格驗證，攻擊者只要竄改或冒充 metadata 就能接管整個 OAuth 流程。
+
+### 1. 嚴格比對 `issuer`
+
+[RFC 8414 §3.3](https://www.rfc-editor.org/rfc/rfc8414#section-3.3) 與 [§6.2](https://www.rfc-editor.org/rfc/rfc8414#section-6.2) 規定：
+
+> The "issuer" value returned MUST be identical to the authorization server's issuer identifier value into which the well-known URI string was inserted to create the URL used to retrieve the metadata. If these values are not identical, the data contained in the response MUST NOT be used.
+
+也就是說，回應 JSON 中的 `issuer` <strong>必須（MUST）</strong>與用戶端當初拿來組出 well-known URL 的簽發者識別碼**完全一致**；只要有任何差異（包含大小寫或尾端 `/`），用戶端<strong>絕對不能（MUST NOT）</strong>使用這份回應的任何資料。
+
+字串比對方式由 [RFC 8414 §4](https://www.rfc-editor.org/rfc/rfc8414#section-4) 嚴格限定：
+
+1. 移除 JSON 跳脫字元，還原為 Unicode 碼位（code point）序列。
+2. <strong>絕對不能（MUST NOT）</strong>對 JSON 字串或比對目標套用任何 Unicode
+   正規化（Unicode Normalization）。
+3. 兩者<strong>必須（MUST）</strong>以逐一碼位（code-point-to-code-point）方式進行精確相等比對。
+
+這項檢查能防範<strong>冒用攻擊（Impersonation Attack）</strong>（[§6.2](https://www.rfc-editor.org/rfc/rfc8414#section-6.2)）與<strong>混淆攻擊（Mix-Up Attack）</strong>（[§2](https://www.rfc-editor.org/rfc/rfc8414#section-2)）：若攻擊者在自己控制的主機發布一份 metadata，將裡面的 `issuer` 填成合法授權伺服器的識別碼，卻把 `token_endpoint` 與 `jwks_uri` 指向攻擊者的伺服器，嚴格比對請求所用的簽發者識別碼與回應中的 `issuer` 就能立即識破並拒用。
+
+### 2. TLS 與伺服器憑證驗證
+
+根據 [RFC 8414 §6.1](https://www.rfc-editor.org/rfc/rfc8414#section-6.1) 與 [§6.2](https://www.rfc-editor.org/rfc/rfc8414#section-6.2)：
+
+- 授權伺服器<strong>必須（MUST）</strong>支援 TLS（§6.1 要求至少 TLS 1.2，並參考 BCP 195 採取安全的 TLS 組態），且<strong>必須（MUST）</strong>使用同時提供機密性與完整性的加密套件，防止 metadata 在傳輸過程遭竊聽或竄改。
+- 用戶端發起 metadata 請求時，<strong>必須（MUST）</strong>依 [RFC 6125](https://www.rfc-editor.org/rfc/rfc6125) 執行 TLS 伺服器憑證驗證，確認憑證對簽發者識別碼的主機有效，防止中間人（MitM）與 DNS 劫持攻擊。
+
+此外，[RFC 8414 §6.3](https://www.rfc-editor.org/rfc/rfc8414#section-6.3) 提醒，以標準格式公開伺服器能力同樣讓攻擊者更容易探知端點位置與參數；不論是否發布 metadata，原有的端點安全防禦（如嚴格比對 `redirect_uri`、強制 PKCE、速率限制）都不可省略。
+
+### 3. 快取與更新策略
+
+RFC 8414 沒有規定固定的快取秒數，但 metadata 透過標準 HTTP `GET` 取得，可直接使用 HTTP 快取機制。以下為實務上的運作建議：
+
+- **不要每次請求都重抓**：用戶端應快取驗證通過後的 metadata，遵循伺服器回傳的 `Cache-Control`（如 `max-age`）或搭配 `ETag`／`Last-Modified` 進行條件式請求，沒有標頭時則套用合理的本機 TTL（例如數小時至一天），避免增加授權流程延遲或打爆授權伺服器。
+- **妥善處理 `jwks_uri` 的金鑰輪替**：授權伺服器輪替簽章金鑰時，用戶端若遇到快取中找不到對應 `kid` 的 JWT，應允許觸發一次<strong>有速率限制（rate-limited）</strong>的 JWKS 重新抓取，既能平滑切換金鑰，也能避免攻擊者送入隨機 `kid` 造成快取擊穿（cache busting）。
+- **重抓時必須重新驗證**：每次快取到期重新取得 metadata 時，都<strong>必須（MUST）</strong>重新執行 TLS 憑證檢查與 `issuer` 精確比對；若新回應驗證失敗或連線異常，不可寫入快取。
+
+## 與 OpenID Connect Discovery 的差異
+
+RFC 8414 與 OpenID Connect Discovery 1.0（OIDC Discovery；本站 `oidc/` 區將另以專文介紹）設計上高度相容，但有幾項關鍵差異在實作與整合時特別容易踩坑（[RFC 8414 §5](https://www.rfc-editor.org/rfc/rfc8414#section-5)、[OpenID Connect Discovery 1.0 §3–§4](https://openid.net/specs/openid-connect-discovery-1_0.html)）：
+
+| 比較項目                    | OAuth 2.0 Authorization Server Metadata（RFC 8414）                                                   | OpenID Connect Discovery 1.0                                                                                                                  |
+| --------------------------- | ----------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| 預設 well-known 後綴        | `oauth-authorization-server`                                                                          | `openid-configuration`                                                                                                                        |
+| 簽發者**無**路徑時的 URL    | `https://as.example.com/.well-known/oauth-authorization-server`                                       | `https://as.example.com/.well-known/openid-configuration`                                                                                     |
+| 簽發者**含**路徑時的 URL    | **插入**在 host 與 path 之間：`https://as.example.com/.well-known/oauth-authorization-server/issuer1` | **附加**在整個 issuer 之後：`https://as.example.com/issuer1/.well-known/openid-configuration`                                                 |
+| 核心必填欄位（REQUIRED）    | `issuer`、`response_types_supported`；`authorization_endpoint` 與 `token_endpoint` 為條件必填         | 除上述外，**另必填** `jwks_uri`、`subject_types_supported`、`id_token_signing_alg_values_supported`（且 `authorization_endpoint` 無條件必填） |
+| 簽發者探索（如何找 issuer） | 不定義（out of scope）                                                                                | 定義透過 WebFinger（[RFC 7033](https://www.rfc-editor.org/rfc/rfc7033)）從使用者識別碼探索                                                    |
+
+### 含路徑簽發者的相容與過渡做法
+
+當簽發者識別碼不含路徑元件時，RFC 8414 與 OIDC Discovery 1.0 的網址組法結構完全一致（僅後綴不同）。一旦簽發者識別碼含有路徑元件（例如 `https://as.example.com/issuer1`），兩者的 well-known 位置就會不同：
+
+```text
+簽發者識別碼：https://as.example.com/issuer1
+
+RFC 8414 §3.1（插入在 host 與 path 之間）：
+  https://as.example.com/.well-known/oauth-authorization-server/issuer1
+  https://as.example.com/.well-known/openid-configuration/issuer1
+
+OIDC Discovery 1.0 §4.1（附加在整個 issuer 之後）：
+  https://as.example.com/issuer1/.well-known/openid-configuration
+```
+
+[RFC 8414 §5](https://www.rfc-editor.org/rfc/rfc8414#section-5) 說明了既有環境的過渡建議：
+
+- 新的 OAuth 授權伺服器應採用 RFC 8414 的插入規則。
+- 若部署環境原本已沿用 OIDC Discovery 1.0 的附加規則，授權伺服器可在過渡期間於兩個位置同時發布內容一致的 metadata（另見 [JWT 格式的存取權杖](/tokens/jwt-access-tokens/)：同時支援兩種探索端點時，兩邊的值必須一致）。
+- 當應用程式指定的後綴為 `openid-configuration` 時，用戶端在過渡期間應**先嘗試 RFC 8414 的組法**，只有在該位置取得失敗時，才退回嘗試 OIDC Discovery 1.0 的附加位置；RFC 8414 §5 指出這項向下相容的退回行為只應在使用 `openid-configuration` 後綴時套用。
+
+## 參考資料
+
+- [RFC 8414: OAuth 2.0 Authorization Server Metadata](https://www.rfc-editor.org/rfc/rfc8414)
+- [RFC 9700: Best Current Practice for OAuth 2.0 Security §2.6](https://www.rfc-editor.org/rfc/rfc9700#section-2.6)
+- [OpenID Connect Discovery 1.0](https://openid.net/specs/openid-connect-discovery-1_0.html)
+- [RFC 8615: Well-Known Uniform Resource Identifiers (URIs)](https://www.rfc-editor.org/rfc/rfc8615)
+- [IANA: OAuth Authorization Server Metadata Registry](https://www.iana.org/assignments/oauth-parameters/oauth-parameters.xhtml#authorization-server-metadata)
+- [OAuth.net: Authorization Server Metadata](https://oauth.net/2/authorization-server-metadata/)
