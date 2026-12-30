@@ -248,7 +248,7 @@ TLS 雙向認證是由**伺服器**主動向用戶端發送 `CertificateRequest`
 
 雖然 mTLS 在伺服器對伺服器通訊、行動 App（自簽憑證）與高安全性金融 API 中表現穩健，但在<strong>瀏覽器單頁應用（SPA）</strong>裡並不好用：瀏覽器端 JavaScript 無法以程式動態生成或指定 TLS 用戶端憑證，且憑證管理受限於作業系統憑證庫與瀏覽器憑證選擇介面。此外，mTLS 需要整個請求路徑（包含 CDN、負載平衡器與 API Gateway）配合處理 TLS 憑證或安全轉遞標頭。
 
-若需要為瀏覽器 SPA 或無法改動 TLS 終止層的環境提供綁定發送者的權杖，可改用應用層的 **DPoP（Demonstrating Proof-of-Possession，[RFC 9449](https://www.rfc-editor.org/rfc/rfc9449)）**：
+若需要為瀏覽器 SPA 或無法改動 TLS 終止層的環境提供綁定發送者的權杖，可改用應用層的 **[DPoP（Demonstrating Proof of Possession）](/security/dpop/)**（[RFC 9449](https://www.rfc-editor.org/rfc/rfc9449)）：
 
 | 比較面向                 | Mutual TLS（RFC 8705）                                 | DPoP（RFC 9449）                                    |
 | ------------------------ | ------------------------------------------------------ | --------------------------------------------------- |

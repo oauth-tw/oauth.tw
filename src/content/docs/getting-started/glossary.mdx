@@ -119,6 +119,9 @@ sidebar:
 | Grant Negotiation and Authorization Protocol (GNAP) | GNAP                                | 次世代委託授權協定，採 JSON 協商、預設金鑰綁定與結構化權限模型，RFC 9635                                                    |
 | Client Instance                                     | 用戶端實例                          | GNAP 中以同一組金鑰識別的單一用戶端運作個體（共享同組金鑰的叢集視為同一實例），RFC 9635 §1.2                                |
 | Continuation Access Token                           | 延續存取權杖                        | GNAP 授權伺服器核發、綁定用戶端金鑰並用於呼叫延續端點的專用存取權杖，RFC 9635 §3.1、§5                                      |
+| DPoP                                                | DPoP                                | 不翻譯；Demonstrating Proof of Possession，透過每筆 HTTP 請求附加簽章 JWT 證明持有私鑰的應用層綁定發送者機制，RFC 9449      |
+| DPoP Proof                                          | DPoP 證明                           | 用戶端以私鑰簽章並透過 `DPoP` HTTP 標頭傳送、證明持有對應金鑰的短效 JWT（`typ: dpop+jwt`），RFC 9449 §4                     |
+| JWK Thumbprint                                      | JWK 指紋                            | 對 JWK 必要成員的正規化 JSON 計算雜湊並以無填充 Base64url 編碼的摘要值，DPoP 對應 `cnf.jkt` 與 `dpop_jkt`，RFC 7638         |
 | Verifiable Credential (VC)                          | 可驗證憑證（VC）                    | 由簽發者以密碼學簽章核發、交由持有者錢包保管並可向驗證者出示的數位憑證                                                      |
 | Verifiable Presentation (VP)                        | 可驗證出示（VP）                    | 持有者依驗證者查詢條件自一張或多張可驗證憑證組合並附帶持有證明提交的資料封裝，OpenID4VP 1.0                                 |
 | OpenID for Verifiable Credentials (OpenID4VC)       | OpenID4VC                           | OpenID Foundation 涵蓋憑證簽發（OpenID4VCI）與憑證出示（OpenID4VP）的可驗證憑證協定家族                                     |
