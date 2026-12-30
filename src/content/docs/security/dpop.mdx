@@ -14,10 +14,10 @@ sidebar:
 
 一般的 [Bearer 權杖](/tokens/bearer-tokens/)只要持有字串就能使用，一旦權杖經由伺服器日誌、遭入侵的資源伺服器或側錄管道外洩，攻擊者就能在其他地方直接重放（基礎與防護見 [Bearer Token](/tokens/bearer-tokens/)）。
 
-[OAuth 安全最佳實務（RFC 9700 §2.2.1）](/security/oauth-best-practice/)建議授權伺服器與資源伺服器支援綁定發送者的權杖。雖然 [Mutual TLS（RFC 8705）](/security/mtls/)能在 TLS 層達成同樣目標，但在以下場景中往往難以導入（[RFC 9449 §1](https://www.rfc-editor.org/rfc/rfc9449#section-1)）：
+[OAuth 安全最佳實務（RFC 9700 §2.2.1）](/security/oauth-best-practice/)建議授權伺服器與資源伺服器支援綁定發送者的權杖。雖然 [Mutual TLS（RFC 8705）](/security/mtls/)能在 TLS 層達成同樣目標，但在以下場景中往往難以導入：
 
-- **瀏覽器單頁應用（SPA）**：瀏覽器無法讓 JavaScript 動態控制 TLS 用戶端憑證，且伺服器要求憑證時會跳出干擾使用者的憑證選擇視窗。
-- **多層反向代理與 CDN 環境**：終止 TLS 的負載平衡器或閘道若未支援安全的用戶端憑證轉遞，傳輸層綁定便無法穿透至後端微服務。
+- **瀏覽器單頁應用（SPA）**：瀏覽器無法讓 JavaScript 動態控制 TLS 用戶端憑證，且伺服器要求憑證時會跳出干擾使用者的憑證選擇視窗（[RFC 9449 §1](https://www.rfc-editor.org/rfc/rfc9449#section-1)）。
+- **多層反向代理與 CDN 環境**：實務上，終止 TLS 的負載平衡器或閘道若未支援 TLS 穿透，也未依 [RFC 9440](https://www.rfc-editor.org/rfc/rfc9440) 安全轉遞用戶端憑證，傳輸層綁定便無法到達後端微服務。
 
 DPoP 改由用戶端自行產生一組非對稱金鑰對，在權杖端點（Token Endpoint）與資源伺服器請求時，透過 HTTP `DPoP` 標頭提交以私鑰簽署的 DPoP 證明（DPoP Proof）JWT。如此授權伺服器可將核發的存取權杖（Access Token）與公開用戶端（Public Client）的更新權杖（Refresh Token）綁定至該公開金鑰，即使權杖字串外洩，沒有對應私鑰的攻擊者仍無法使用（[RFC 9449 §2](https://www.rfc-editor.org/rfc/rfc9449#section-2)）。
 
@@ -37,8 +37,10 @@ sequenceDiagram
   participant AS as 授權伺服器<br/>(AS)
   participant RS as 資源伺服器<br/>(RS)
   C->>AS: (1) POST /token<br/>（附 DPoP 證明 JWT）
-  AS-->>C: (2) 400 use_dpop_nonce<br/>（選用：回傳 DPoP-Nonce）
-  C->>AS: (3) 重送 POST /token<br/>（DPoP 證明含 nonce）
+  opt 伺服器要求 DPoP-Nonce
+    AS-->>C: (2) 400 use_dpop_nonce<br/>（回傳 DPoP-Nonce）
+    C->>AS: (3) 重送 POST /token<br/>（DPoP 證明含 nonce）
+  end
   Note over AS: 驗證 DPoP 證明<br/>將權杖綁定至 cnf.jkt
   AS-->>C: (4) 200 OK<br/>token_type=DPoP
   C->>RS: (5) GET /api<br/>Authorization: DPoP ...<br/>（新 DPoP 證明含 ath）
@@ -46,7 +48,7 @@ sequenceDiagram
   RS-->>C: (6) 200 OK（受保護資源）
 ```
 
-每一筆 HTTP 請求都必須產生一份**全新、專屬該筆請求**的 DPoP 證明（[RFC 9449 §4](https://www.rfc-editor.org/rfc/rfc9449#section-4)）。即使重試原本具備冪等性的請求（例如網路逾時後的 `GET`），RFC 9449 §7.3 仍<strong>建議（RECOMMENDED）</strong>用戶端重新產生一份唯一的 DPoP 證明，避免觸發伺服器的重放偵測（[RFC 9449 §7.3](https://www.rfc-editor.org/rfc/rfc9449#section-7.3)）。
+流程中，用戶端在步驟 `(1)` 附上為該筆請求簽署的 DPoP 證明；若授權伺服器啟用 nonce 挑戰，會在步驟 `(2)` 回傳 `DPoP-Nonce` 並由用戶端於步驟 `(3)` 重送含 `nonce` 的證明，驗證通過後於步驟 `(4)` 核發綁定至 `cnf.jkt` 的存取權杖。呼叫受保護資源時，用戶端在步驟 `(5)` 同時傳送存取權杖與含 `ath` 的新 DPoP 證明，資源伺服器核對兩者綁定無誤後於步驟 `(6)` 回傳資源。每一筆 HTTP 請求都必須產生一份**全新、專屬該筆請求**的 DPoP 證明（[RFC 9449 §4](https://www.rfc-editor.org/rfc/rfc9449#section-4)）；即使重試原本具備冪等性的請求（例如網路逾時後的 `GET`），RFC 9449 §7.3 仍<strong>建議（RECOMMENDED）</strong>用戶端重新產生一份唯一的 DPoP 證明，避免觸發伺服器的重放偵測（[RFC 9449 §7.3](https://www.rfc-editor.org/rfc/rfc9449#section-7.3)）。
 
 ## DPoP 證明 JWT 結構與請求範例
 
@@ -82,7 +84,7 @@ DPoP 證明的 JOSE Header <strong>必須（MUST）</strong>至少包含以下�
   "jti": "e1j3V_bKic8-LAEB",
   "htm": "GET",
   "htu": "https://api.example.com/orders",
-  "iat": 1767146418,
+  "iat": 1893452418,
   "ath": "fUHyO2r2Z3DZ53EsNrWBb0xWXoaNy59IiKCAqksmQEo",
   "nonce": "eyJ7S_zG.eyJH0-Z.HX4w-7v"
 }
@@ -95,7 +97,7 @@ DPoP 證明的 JOSE Header <strong>必須（MUST）</strong>至少包含以下�
 | `htu`         | <strong>必須（MUST）</strong>                           | 對應 HTTP 請求的目標 URI（[RFC 9110 §7.1](https://www.rfc-editor.org/rfc/rfc9110#section-7.1)），**必須移除查詢字串（query）與片段（fragment）**                                                                                                 |
 | `iat`         | <strong>必須（MUST）</strong>                           | JWT 建立時間戳記（[RFC 7519 §4.1.6](https://www.rfc-editor.org/rfc/rfc7519#section-4.1.6)）                                                                                                                                                      |
 | `ath`         | 向資源伺服器出示存取權杖時<strong>必須（MUST）</strong> | 對存取權杖 ASCII 編碼值計算 SHA-256 雜湊，再依 [RFC 7515 §2](https://www.rfc-editor.org/rfc/rfc7515#section-2) 做無填充 Base64url 編碼；用於防止同把金鑰的證明遭調換搭配另一張存取權杖（[§7](https://www.rfc-editor.org/rfc/rfc9449#section-7)） |
-| `nonce`       | 伺服器提供 `DPoP-Nonce` 時<strong>必須（MUST）</strong> | 最近一次由該授權伺服器或資源伺服器透過 `DPoP-Nonce` 標頭核發的不透明值（[§8](https://www.rfc-editor.org/rfc/rfc9449#section-8)、[§9](https://www.rfc-editor.org/rfc/rfc9449#section-9)）                                                         |
+| `nonce`       | 伺服器提供 `DPoP-Nonce` 時<strong>必須（MUST）</strong> | 近期由該授權伺服器或資源伺服器透過 `DPoP-Nonce` 標頭核發的不透明值（[§8](https://www.rfc-editor.org/rfc/rfc9449#section-8)、[§9](https://www.rfc-editor.org/rfc/rfc9449#section-9)）                                                             |
 
 留意 DPoP 證明只簽署了 HTTP 方法（`htm`）與目標 URI（`htu`），**未涵蓋**請求主體（body）或其他 HTTP 標頭。這是刻意為了避免 HTTP 訊息正規化複雜度而做的簡化，因此仍須仰賴 HTTPS 保護請求完整性（[RFC 9449 §4.2](https://www.rfc-editor.org/rfc/rfc9449#section-4.2)、[§11.7](https://www.rfc-editor.org/rfc/rfc9449#section-11.7)）。
 
@@ -113,7 +115,7 @@ DPoP 證明的 JOSE Header <strong>必須（MUST）</strong>至少包含以下�
 
 ### 權杖請求與受保護資源請求範例
 
-用戶端向權杖端點請求 DPoP 綁定權杖時，於 `DPoP` 標頭附上證明（適用所有授權類型，如授權碼或更新權杖流程，[RFC 9449 §5](https://www.rfc-editor.org/rfc/rfc9449#section-5)）：
+用戶端向權杖端點請求 DPoP 綁定權杖時，於 `DPoP` 標頭附上證明（適用所有授權類型（Grant Type），如授權碼（Authorization Code）或更新權杖流程，[RFC 9449 §5](https://www.rfc-editor.org/rfc/rfc9449#section-5)）：
 
 ```http
 POST /token HTTP/1.1
@@ -128,7 +130,7 @@ grant_type=authorization_code
 &code_verifier=bEaL42izcC-o-xBk0K2vuJ6U-y1p9r_wW2dFWIWgjz-
 ```
 
-授權伺服器驗證通過後，在回應中<strong>必須（MUST）</strong>回傳 `"token_type": "DPoP"`，告知用戶端此存取權杖已綁定至其 DPoP 金鑰（若回應的 `token_type` 非 `DPoP`，且應用視 DPoP 保護為必要，用戶端<strong>必須（MUST）</strong>捨棄該回應，[RFC 9449 §5](https://www.rfc-editor.org/rfc/rfc9449#section-5)）：
+授權伺服器驗證通過並將存取權杖綁定至 DPoP 金鑰時，回應中<strong>必須（MUST）</strong>回傳 `"token_type": "DPoP"`，告知用戶端此存取權杖已受 DPoP 保護；授權伺服器仍<strong>可以（MAY）</strong>核發未綁定的 `Bearer` 權杖，但若回應的 `token_type` 非 `DPoP` 且應用視 DPoP 保護為必要，用戶端<strong>必須（MUST）</strong>捨棄該回應（[RFC 9449 §5](https://www.rfc-editor.org/rfc/rfc9449#section-5)）：
 
 ```http
 HTTP/1.1 200 OK
@@ -169,7 +171,7 @@ WWW-Authenticate: DPoP error="invalid_token",
 
 ## `cnf.jkt`、`DPoP-Nonce`、授權碼綁定與中繼資料
 
-### 公開金鑰確認聲明 `cnf.jkt` 與權杖內省（RFC 9449 §6）
+### 公開金鑰確認聲明 `cnf.jkt` 與內省回應（RFC 9449 §6）
 
 資源伺服器必須能識別存取權杖是否綁定 DPoP 並比對公開金鑰。RFC 9449 沿用 [RFC 7800 §3.1](https://www.rfc-editor.org/rfc/rfc7800#section-3.1) 的確認聲明（Confirmation Claim，`cnf`），定義了 `jkt` 成員（[RFC 9449 §6.1](https://www.rfc-editor.org/rfc/rfc9449#section-6.1)）：其值<strong>必須（MUST）</strong>為該 DPoP 公開金鑰（JWK）依 [RFC 7638](https://www.rfc-editor.org/rfc/rfc7638) 計算出的 SHA-256 JWK 指紋（JWK Thumbprint），再以無填充 Base64url（[RFC 7515](https://www.rfc-editor.org/rfc/rfc7515)）編碼。
 
@@ -180,15 +182,15 @@ WWW-Authenticate: DPoP error="invalid_token",
   "iss": "https://as.example.com",
   "sub": "user-248289761001",
   "aud": "https://api.example.com",
-  "nbf": 1767146411,
-  "exp": 1767150016,
+  "nbf": 1893452411,
+  "exp": 1893456016,
   "cnf": {
     "jkt": "0ZcOCORZNYy-DWpqq30jZyJGHTN0d2HglBV3uiguA4I"
   }
 }
 ```
 
-若使用不透明參考型權杖搭配[權杖內省（RFC 7662）](/tokens/token-introspection/)，授權伺服器在內省回應 JSON 的頂層使用相同的 `cnf.jkt` 結構傳遞指紋（[RFC 9449 §6.2](https://www.rfc-editor.org/rfc/rfc9449#section-6.2)）。需留意資源伺服器呼叫內省端點時**不會**轉送 DPoP 證明，而是在本地依內省結果驗證綁定；若內省回應包含 `token_type` 欄位，其值<strong>必須（MUST）</strong>為 `DPoP`：
+若使用不透明參考型權杖搭配[權杖內省（Token Introspection，RFC 7662）](/tokens/token-introspection/)，授權伺服器在內省回應 JSON 的頂層使用相同的 `cnf.jkt` 結構傳遞指紋（[RFC 9449 §6.2](https://www.rfc-editor.org/rfc/rfc9449#section-6.2)）。需留意資源伺服器呼叫內省端點時**不會**轉送 DPoP 證明，而是在本地依內省結果驗證綁定；若內省回應包含 `token_type` 欄位，其值<strong>必須（MUST）</strong>為 `DPoP`：
 
 ```json
 {
@@ -197,8 +199,8 @@ WWW-Authenticate: DPoP error="invalid_token",
   "iss": "https://as.example.com",
   "sub": "user-248289761001",
   "aud": "https://api.example.com",
-  "nbf": 1767146411,
-  "exp": 1767150016,
+  "nbf": 1893452411,
+  "exp": 1893456016,
   "cnf": {
     "jkt": "0ZcOCORZNYy-DWpqq30jZyJGHTN0d2HglBV3uiguA4I"
   }
@@ -212,9 +214,9 @@ WWW-Authenticate: DPoP error="invalid_token",
 
 ### `DPoP-Nonce` 防預先簽章與時鐘偏移（RFC 9449 §8、§9）
 
-若只靠用戶端自填的 `iat` 限制證明效期，能控制用戶端（或透過 XSS 執行程式）的攻擊者便可以填寫未來時間戳記，預先產生大量 DPoP 證明並連同權杖偷出，待日後離線使用（[RFC 9449 §11.2](https://www.rfc-editor.org/rfc/rfc9449#section-11.2)）。
+若只靠用戶端自填的 `iat` 限制證明效期，能控制用戶端（或透過跨站腳本攻擊（Cross-Site Scripting，XSS）執行程式）的攻擊者便可以填寫未來時間戳記，預先產生大量 DPoP 證明並連同權杖偷出，待日後離線使用（[RFC 9449 §11.2](https://www.rfc-editor.org/rfc/rfc9449#section-11.2)）。此外，伺服器也可將自身時間戳記嵌入 nonce 並以此判斷證明效期，不必比對用戶端自填的 `iat`，進而在用戶端與伺服器存在明顯時鐘偏移（clock skew）時仍能一致地限制證明存活時間（[RFC 9449 §11.1](https://www.rfc-editor.org/rfc/rfc9449#section-11.1)）。
 
-為此，授權伺服器（[§8](https://www.rfc-editor.org/rfc/rfc9449#section-8)）與資源伺服器（[§9](https://www.rfc-editor.org/rfc/rfc9449#section-9)）皆<strong>可以（MAY）</strong>透過 `DPoP-Nonce` 回應標頭核發不可預測（unpredictable）的不透明 nonce，要求用戶端將其寫入後續 DPoP 證明的 `nonce` 聲明：
+為此，授權伺服器（[§8](https://www.rfc-editor.org/rfc/rfc9449#section-8)）與資源伺服器（[§9](https://www.rfc-editor.org/rfc/rfc9449#section-9)）皆<strong>可以（MAY）</strong>透過 `DPoP-Nonce` 回應標頭核發不透明 nonce（nonce 值<strong>必須（MUST）</strong>不可預測，[RFC 9449 §8](https://www.rfc-editor.org/rfc/rfc9449#section-8)），要求用戶端將其寫入後續 DPoP 證明的 `nonce` 聲明：
 
 - **授權伺服器挑戰（[§8](https://www.rfc-editor.org/rfc/rfc9449#section-8)）**：回應 HTTP `400 Bad Request`（依 [RFC 6749 §5.2](https://www.rfc-editor.org/rfc/rfc6749#section-5.2) 帶 `"error": "use_dpop_nonce"`）並附上單一 `DPoP-Nonce` 標頭。
 - **資源伺服器挑戰（[§9](https://www.rfc-editor.org/rfc/rfc9449#section-9)）**：回應 HTTP `401 Unauthorized`、`WWW-Authenticate: DPoP error="use_dpop_nonce"` 與 `DPoP-Nonce` 標頭。
@@ -241,7 +243,7 @@ GET /authorize?response_type=code
 Host: as.example.com
 ```
 
-授權伺服器在權杖端點收到授權碼（Authorization Code）兌換請求時，會比對 DPoP 證明中的公開金鑰指紋與當初授權請求的 `dpop_jkt`；若不符，<strong>必須（MUST）</strong>拒絕請求（[RFC 9449 §10](https://www.rfc-editor.org/rfc/rfc9449#section-10)）。即使攻擊者攔截到授權碼（甚至連同 [PKCE](/grant-types/pkce/)（[RFC 7636](https://www.rfc-editor.org/rfc/rfc7636)）的 `code_verifier`），也無法改以攻擊者自己的 DPoP 金鑰去兌換權杖（[§11.9](https://www.rfc-editor.org/rfc/rfc9449#section-11.9)）。需留意 `dpop_jkt` 可與 PKCE 併用，且只有在每次授權請求使用唯一 DPoP 金鑰時，才提供與 PKCE 相近的授權碼注入防護（[§10](https://www.rfc-editor.org/rfc/rfc9449#section-10)）。
+授權伺服器在權杖端點收到授權碼兌換請求時，會比對 DPoP 證明中的公開金鑰指紋與當初授權請求的 `dpop_jkt`；若不符，<strong>必須（MUST）</strong>拒絕請求（[RFC 9449 §10](https://www.rfc-editor.org/rfc/rfc9449#section-10)）。即使攻擊者攔截到授權碼（甚至連同 [PKCE](/grant-types/pkce/)（[RFC 7636](https://www.rfc-editor.org/rfc/rfc7636)）的 `code_verifier`），也無法改以攻擊者自己的 DPoP 金鑰去兌換權杖（[§11.9](https://www.rfc-editor.org/rfc/rfc9449#section-11.9)）。需留意 `dpop_jkt` 可與 PKCE 併用，且只有在每次授權請求使用唯一 DPoP 金鑰時，才提供與 PKCE 相近的授權碼注入防護（[§10](https://www.rfc-editor.org/rfc/rfc9449#section-10)）。
 
 搭配 [PAR（RFC 9126）](/security/pushed-authorization-requests/)使用時（[RFC 9449 §10.1](https://www.rfc-editor.org/rfc/rfc9449#section-10.1)），用戶端有兩種方式傳遞 DPoP 金鑰綁定：在 PAR 的 POST 表單帶入 `dpop_jkt`，或直接於 PAR 請求附上 `DPoP` 標頭（提供更強的私鑰持有證明）。同時支援 PAR 與 DPoP 的授權伺服器<strong>必須（MUST）</strong>兩者皆支援；若用戶端同時送出兩者但指紋不一致，授權伺服器<strong>必須（MUST）</strong>拒絕該 PAR 請求。
 
@@ -260,7 +262,7 @@ Host: as.example.com
 
 ### 無法防範 XSS 代為簽章（RFC 9449 §2、§11.4）
 
-在瀏覽器單頁應用中，雖然可以透過 Web Crypto API 產生「不可匯出（non-extractable）」的私鑰並存於 IndexedDB，讓攻擊者即使透過跨站腳本攻擊（XSS）偷走存取權杖或更新權杖字串，也無法連同私鑰帶離裝置重放，但 DPoP 仍有明確的防禦邊界（[RFC 9449 §2](https://www.rfc-editor.org/rfc/rfc9449#section-2)、[§11.4](https://www.rfc-editor.org/rfc/rfc9449#section-11.4)、[RFC 9700 §4.10.1](https://www.rfc-editor.org/rfc/rfc9700#section-4.10.1)）：
+在瀏覽器單頁應用中，雖然可以透過 Web Crypto API 產生「不可匯出（non-extractable）」的私鑰並存於 IndexedDB，讓攻擊者即使透過 XSS 偷走存取權杖或更新權杖字串，也無法連同私鑰帶離裝置重放，但 DPoP 仍有明確的防禦邊界（[RFC 9449 §2](https://www.rfc-editor.org/rfc/rfc9449#section-2)、[§11.4](https://www.rfc-editor.org/rfc/rfc9449#section-11.4)、[RFC 9700 §4.10.1](https://www.rfc-editor.org/rfc/rfc9700#section-4.10.1)）：
 
 - **同源即時濫用（簽章預言機）**：在受害者頁面仍開啟期間，注入同源環境的惡意 JavaScript 可以直接呼叫 Web Crypto API 產生合法的 DPoP 證明並搭配權杖呼叫 API，或在受害者與攻擊者主機間即時中繼簽章。
 - **預先簽章離線利用**：若伺服器未強制啟用 `DPoP-Nonce`，惡意腳本能先簽出未來時間戳記的 DPoP 證明並與權杖一併外洩供離線使用（故未用 nonce 的部署<strong>不應該（SHOULD NOT）</strong>核發長效 DPoP 存取權杖，[§11.2](https://www.rfc-editor.org/rfc/rfc9449#section-11.2)）。
@@ -270,7 +272,7 @@ Host: as.example.com
 
 ### DPoP（RFC 9449）與 Mutual TLS（RFC 8705）比較
 
-兩者皆為 RFC 9700 推薦且 FAPI 2.0 採用的綁定發送者機制，實務上依用戶端型態與基礎設施條件取捨（另見 [Mutual TLS（RFC 8705）](/security/mtls/)）：
+兩者皆為 [RFC 9700 §2.2.1](https://www.rfc-editor.org/rfc/rfc9700#section-2.2.1) 推薦、且常用於高安全場景的綁定發送者機制，實務上依用戶端型態與基礎設施條件取捨（另見 [Mutual TLS（RFC 8705）](/security/mtls/)）：
 
 | 比較面向              | DPoP（RFC 9449）                                           | Mutual TLS（[RFC 8705](/security/mtls/)）                                                             |
 | --------------------- | ---------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
