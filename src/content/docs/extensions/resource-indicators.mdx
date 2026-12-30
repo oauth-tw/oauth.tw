@@ -1,0 +1,260 @@
+---
+title: Resource Indicators（RFC 8707）
+description: 用戶端如何以 resource 參數向授權伺服器指定目標受保護資源：語法規範、授權與權杖請求、多資源縮減、invalid_target 錯誤處理，以及與 scope 與 aud 的分工
+sidebar:
+  order: 1
+  label: Resource Indicators
+---
+
+> 本文主要依據 RFC 8707，另引用 RFC 3986、RFC 6749、RFC 6750、RFC 7519、RFC 7644、RFC 7662、RFC 8693、RFC 9068、RFC 9101、RFC 9396、RFC 9700、RFC 9728 與 `draft-ietf-oauth-v2-1-18`，內容查證於 2026 年 12 月。
+
+當同一台授權伺服器（Authorization Server）同時服務多個獨立的資源伺服器（Resource Server，例如行事曆 API、聯絡人 API 與帳務 API）時，傳統 OAuth 2.0（[RFC 6749](https://www.rfc-editor.org/rfc/rfc6749)）並沒有標準方式讓用戶端（Client）明確告知「這張[存取權杖（Access Token）](/tokens/access-tokens/)打算拿去呼叫哪一個受保護資源」。
+
+定義於 [RFC 8707](https://www.rfc-editor.org/rfc/rfc8707)（Standards Track）的<strong>資源識別參數（Resource Indicators for OAuth 2.0）</strong>，透過在授權請求與權杖請求中加入標準的 `resource` 參數，取代過去各家自訂的專有參數（如 `audience`），讓授權伺服器能準確判斷權杖的預期接收者（[RFC 8707 §1](https://www.rfc-editor.org/rfc/rfc8707#section-1)）。
+
+## 為什麼需要 Resource Indicators？
+
+知道目標受保護資源的身分，對安全性與架構彈性都至關重要（[RFC 8707 §1](https://www.rfc-editor.org/rfc/rfc8707#section-1)）：
+
+- **落實受眾限制（Audience Restriction），防止跨資源權杖重放**：[Bearer 權杖](/tokens/bearer-tokens/)只要被持有就能使用。[RFC 6750 §5.2](https://www.rfc-editor.org/rfc/rfc6750#section-5.2) 與 [RFC 9700 §2.3](/security/oauth-best-practice/) 都要求把存取權杖的預期受眾限定在特定資源伺服器；否則當用戶端把一張無受眾限制的權杖送給資源伺服器 A 時，遭入侵或惡意的資源伺服器 A 就能拿這張權杖去冒名呼叫資源伺服器 B。
+- **依目標資源量身打造權杖格式與加密**：不同資源伺服器可能需要不同的聲明內容、權杖格式（不透明參考型權杖或 [JWT 存取權杖](/tokens/jwt-access-tokens/)），或是用該資源伺服器專屬的公鑰加密整張權杖或敏感欄位。若授權伺服器不知道接收者是誰，就無從決定要套用哪一套加密金鑰與組態。
+- **避免把 `scope` 過度超載**：[`scope`](/getting-started/scope/)（[RFC 6749 §3.3](https://www.rfc-editor.org/rfc/rfc6749#section-3.3)）原本設計用來表達「要執行什麼操作（what）」（例如 `email`、`channels:read`），而不是「要在哪個伺服器行使權限（where）」。強行把資源網址或服務名稱塞進 `scope` 既難以互通，在多租戶與動態探索場景下也難以維護。
+
+## `resource` 參數格式規範（RFC 8707 §2）
+
+在送往授權伺服器的請求中，用戶端<strong>可以（MAY）</strong>加入 `resource` 參數來指明想存取的目標受保護資源（[RFC 8707 §2](https://www.rfc-editor.org/rfc/rfc8707#section-2)）：
+
+- **絕對 URI**：參數值<strong>必須（MUST）</strong>是符合 [RFC 3986 §4.3](https://www.rfc-editor.org/rfc/rfc3986#section-4.3) 的絕對 URI（Absolute URI，包含 scheme）。
+- **禁止片段（Fragment）**：URI <strong>絕對不能（MUST NOT）</strong>包含片段元件（`#...`）。
+- **通常不含查詢字串（Query）**：URI <strong>不應該（SHOULD NOT）</strong>包含查詢元件（`?...`）；不過規範承認在少數情境下查詢參數是識別或區分應用範圍的必要資訊，因此並非硬性禁止。
+- **識別碼或網路位址**：`resource` 的本質是代表目標資源身分的識別碼，它<strong>可以（MAY）</strong>直接對應到託管該資源的網路可定址位置（實務上多為 `https` URL），也可以是較抽象的邏輯識別碼。
+- **允許重複出現**：請求中<strong>可以（MAY）</strong>帶入多個 `resource` 參數，表示所請求的授權或權杖預計用於多個受保護資源。
+
+### 挑選最合適的 URI 粒度
+
+用戶端<strong>應該（SHOULD）</strong>為其要存取的完整 API 或資源集合提供「最精確的 URI」；除非對該資源有額外專屬約定，否則<strong>應該（SHOULD）</strong>直接使用該 API 的基礎 URI（Base URI）（[RFC 8707 §2](https://www.rfc-editor.org/rfc/rfc8707#section-2)）：
+
+| 目標資源部署型態                                                                          | 建議的 `resource` 值範例         | 說明                                                                                         |
+| ----------------------------------------------------------------------------------------- | -------------------------------- | -------------------------------------------------------------------------------------------- |
+| 整台主機專供單一受保護資源使用                                                            | `https://api.example.com/`       | 以主機根 URL 代表該服務                                                                      |
+| 同一主機上託管多個獨立應用或租戶                                                          | `https://api.example.com/app/`   | 包含能識別特定應用或租戶的路徑前綴（[§3](https://www.rfc-editor.org/rfc/rfc8707#section-3)） |
+| 單一 API 底下有多個子端點（例如 SCIM [RFC 7644](https://www.rfc-editor.org/rfc/rfc7644)） | `https://apps.example.com/scim/` | 涵蓋 `/Users`、`/Groups`、`/Schemas` 等同一 API 的全部端點                                   |
+
+### 錯誤碼：`invalid_target`
+
+[RFC 8707 §2](https://www.rfc-editor.org/rfc/rfc8707#section-2) 與 [§5.2](https://www.rfc-editor.org/rfc/rfc8707#section-5.2) 註冊了標準錯誤碼 `invalid_target`，供授權伺服器在授權回應或權杖錯誤回應中表示：
+
+- 所請求的 `resource` 無效、遺漏（在伺服器強制要求時）、未知或格式錯誤。
+- 用戶端請求了不合法的 `resource` 與 `scope` 組合。
+
+## 在授權請求與權杖請求中使用 `resource`
+
+### 授權請求（RFC 8707 §2.1）
+
+在送往授權端點（Authorization Endpoint）的請求中，`resource` 指明本次授權流程要存取的受保護資源集合（[RFC 8707 §2.1](https://www.rfc-editor.org/rfc/rfc8707#section-2.1)）：
+
+- **授權碼流程（[RFC 6749 §4.1](https://www.rfc-editor.org/rfc/rfc6749#section-4.1)）**：請求的 `resource` 適用於**整筆授權許可（Authorization Grant）**，會連同授權碼與後續核發的[更新權杖（Refresh Token）](/tokens/refresh-tokens/)一併關聯。授權伺服器可藉此在同意（Consent）畫面明確告知使用者有哪些資源將被存取、先套用資源存取政策，並限定後續權杖請求可用的資源清單。
+- **Implicit 流程（[RFC 6749 §4.2](https://www.rfc-editor.org/rfc/rfc6749#section-4.2)，已不建議使用）**：因直接由授權端點回傳存取權杖，請求的 `resource` 即套用於該存取權杖。現代實作依 [RFC 9700](/security/oauth-best-practice/) 與 [OAuth 2.1](/getting-started/oauth-2-1/)（`draft-ietf-oauth-v2-1-18`）應改用[授權碼流程](/grant-types/authorization-code/)搭配 [PKCE](/grant-types/pkce/)。
+- **以 JWT 傳遞授權請求（JAR，[RFC 9101](https://www.rfc-editor.org/rfc/rfc9101)）**：若授權請求封裝在 JWT 中（RFC 8707 §2.1 原文引用草案 `draft-ietf-oauth-jwsreq-20`），單一 `resource` 值以 JSON 字串表示，多個值則以 JSON 字串陣列表示（例如 `"resource": ["https://cal.example.com/", "https://contacts.example.com/"]`）。
+- **省略 `resource` 的處理**：若用戶端未帶 `resource`，授權伺服器<strong>可以（MAY）</strong>在無特定資源下處理或套用預設資源；或者<strong>可以（MAY）</strong>要求必帶，並對省略此參數的請求以 `invalid_target` 拒絕。
+- **解析失敗或資源不被接受**：若授權伺服器無法解析參數值或不接受該資源，應以 `error=invalid_target` 回傳錯誤回應，並可於 `error_description` 補充原因。
+
+以下授權碼請求範例同時請求存取行事曆與聯絡人兩個資源（為方便閱讀將查詢參數分行，實際傳輸為單行 URL；範例依現代實務加入 PKCE 參數）：
+
+```http
+GET /authorize?response_type=code
+  &client_id=example-app
+  &redirect_uri=https%3A%2F%2Fclient.example.org%2Fcb
+  &state=tNwzQ87pC6llebpmac_IDeeq
+  &code_challenge=E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM
+  &code_challenge_method=S256
+  &scope=calendar%20contacts
+  &resource=https%3A%2F%2Fcal.example.com%2F
+  &resource=https%3A%2F%2Fcontacts.example.com%2F HTTP/1.1
+Host: as.example.com
+```
+
+### 權杖請求（RFC 8707 §2.2）
+
+在送往權杖端點（Token Endpoint）的存取權杖請求中，**所有授權類型（Grant Types）**——包含[授權碼流程](/grant-types/authorization-code/)、[更新權杖流程](/grant-types/refresh-token/)與[用戶端憑證流程](/grant-types/client-credentials/)——皆可使用 `resource` 指定即將核發的存取權杖要拿去哪個受保護資源使用（[RFC 8707 §2.2](https://www.rfc-editor.org/rfc/rfc8707#section-2.2)）：
+
+- **授權伺服器的政策裁量權**：哪些 `resource` 值能通過權杖請求，完全由授權伺服器依本地政策與組態決定。針對 `authorization_code` 與 `refresh_token` 請求，伺服器政策可將允許的資源限縮為資源擁有者當初核准的完整集合或其**子集**。
+- **授權碼換取子集資源，更新權杖保留完整授權**：延續前例，若使用者在授權時一次核准了行事曆與聯絡人兩個資源，用戶端在拿授權碼換取存取權杖時只指定 `resource=https://cal.example.com/`，則核發的**存取權杖只對行事曆有效**，而同時核發的**更新權杖仍綁定於原本的完整授權**，讓用戶端後續可用該更新權杖另行換取專供聯絡人 API 使用的存取權杖（[§2.2](https://www.rfc-editor.org/rfc/rfc8707#section-2.2)）。
+
+以下以 `client_credentials` 請求單一資源的存取權杖為例：
+
+```http
+POST /token HTTP/1.1
+Host: as.example.com
+Authorization: Basic ZXhhbXBsZS1hcHA6czNjcjN0
+Content-Type: application/x-www-form-urlencoded
+
+grant_type=client_credentials
+&scope=billing.read
+&resource=https%3A%2F%2Fbilling.example.com%2F
+```
+
+若請求中的 `resource` 不被接受、未知或與 `scope` 不相容，權杖端點回傳 `400 Bad Request` 與 `invalid_target`：
+
+```http
+HTTP/1.1 400 Bad Request
+Content-Type: application/json
+Cache-Control: no-store
+
+{
+  "error": "invalid_target",
+  "error_description": "The requested resource is not recognized or not permitted."
+}
+```
+
+## 受眾限制與多資源縮減流程
+
+在多資源情境下，最推薦的實作模式是「**授權時一次取得多個資源的同意，換取權杖時逐一縮減為單一受眾**」。以下序列圖展示 [RFC 8707 §2.1–§2.2](https://www.rfc-editor.org/rfc/rfc8707#section-2.2) 範例的完整互動流程：
+
+```text
++--------+               +------------+           +----------+
+| 用戶端 |               | 授權伺服器 |           |資源伺服器|
+|(Client)|               |    (AS)    |           |   (RS)   |
++--------+               +------------+           +----------+
+    |                          |                        |
+    |--(1) GET /authorize ---->|                        |
+    |  (resource=cal &         |                        |
+    |   resource=contacts)     |                        |
+    |<-(2) 302 回呼 (code) ----|                        |
+    |                          |                        |
+    |--(3) POST /token ------->|                        |
+    |  (code + resource=cal)   |                        |
+    |<-(4) AT(aud=cal) + RT ---|                        |
+    |  (RT 綁定完整授權)       |                        |
+    |                          |                        |
+    |--(5) 帶 AT(aud=cal) 呼叫行事曆 API -------------->|
+    |                          |                        |
+    |--(6) POST /token ------->|                        |
+    |  (RT+resource=contacts)  |                        |
+    |<-(7) AT(aud=contacts) ---|                        |
+    |                          |                        |
+    |--(8) 帶 AT(aud=contacts) 呼叫聯絡人 API --------->|
+    |                          |                        |
+```
+
+### 步驟 3–4：以授權碼換取專供行事曆使用的存取權杖
+
+```http
+POST /token HTTP/1.1
+Host: as.example.com
+Authorization: Basic ZXhhbXBsZS1hcHA6czNjcjN0
+Content-Type: application/x-www-form-urlencoded
+
+grant_type=authorization_code
+&redirect_uri=https%3A%2F%2Fclient.example.org%2Fcb
+&code=10esc29BWC2qZB0acc9v8zAv9ltc2pko
+&code_verifier=dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk
+&resource=https%3A%2F%2Fcal.example.com%2F
+```
+
+授權伺服器核發受眾僅限 `https://cal.example.com/` 的存取權杖，並將 `scope` 自動縮減（Downscoping）為該資源所需的 `calendar`；因實際生效的 `scope` 不同於原始請求，依 [RFC 6749 §5.1](https://www.rfc-editor.org/rfc/rfc6749#section-5.1) 必須在回應中包含 `scope`：
+
+```http
+HTTP/1.1 200 OK
+Content-Type: application/json
+Cache-Control: no-store
+
+{
+  "access_token": "eyJhbGciOiJFUzI1NiJ9...cal-token",
+  "token_type": "Bearer",
+  "expires_in": 3600,
+  "refresh_token": "4LTC8lb0acc6Oy4esc1Nk9BWC0imAwH7",
+  "scope": "calendar"
+}
+```
+
+### 步驟 6–7：以同一個更新權杖換取專供聯絡人使用的存取權杖
+
+```http
+POST /token HTTP/1.1
+Host: as.example.com
+Authorization: Basic ZXhhbXBsZS1hcHA6czNjcjN0
+Content-Type: application/x-www-form-urlencoded
+
+grant_type=refresh_token
+&refresh_token=4LTC8lb0acc6Oy4esc1Nk9BWC0imAwH7
+&resource=https%3A%2F%2Fcontacts.example.com%2F
+```
+
+回應核發另一張受眾僅限 `https://contacts.example.com/`、且 `scope` 縮減為 `contacts` 的獨立存取權杖：
+
+```http
+HTTP/1.1 200 OK
+Content-Type: application/json
+Cache-Control: no-store
+
+{
+  "access_token": "eyJhbGciOiJFUzI1NiJ9...contacts-token",
+  "token_type": "Bearer",
+  "expires_in": 3600,
+  "scope": "contacts"
+}
+```
+
+### 笛卡兒積語意與縮減授權範圍（Downscoping）
+
+[RFC 8707 §2.2](https://www.rfc-editor.org/rfc/rfc8707#section-2.2) 明確定義了 `resource` 與 `scope` 並用時的語意：用戶端請求的是「一份具備所列全部 `scope`、且在所列全部 `resource` 上皆可用的權杖」，有效權限相當於**所有目標資源與所有 scope 的笛卡兒積（Cartesian Product）**。
+
+因此，在核發存取權杖時，授權伺服器應盡可能執行<strong>縮減授權範圍（Downscoping）</strong>——只將目標資源能處理且需要知道的 `scope` 寫入該張存取權杖。這除了符合最小權限原則，也能保護使用者隱私：如果不縮減而把 `calendar contacts` 一起放進只給行事曆的權杖裡，行事曆伺服器就會從 `scope` 得知使用者同時也使用了聯絡人服務（[§2.2](https://www.rfc-editor.org/rfc/rfc8707#section-2.2)）。
+
+<Aside type="tip" title="需要更精細的「資源 × 權限」配對時">
+
+若單次請求需要表達「對資源 A 僅讀取帳單、對資源 B 僅建立訂單」這類無法以笛卡兒積描述的結構化授權需求，可評估搭配 Rich Authorization Requests（[RFC 9396](https://www.rfc-editor.org/rfc/rfc9396)）的 `authorization_details` 參數。
+
+</Aside>
+
+## 與 `scope`、`aud` 及相關規格的分工
+
+| 概念／參數                         | 定義規格                                                                                                                                     | 負責回答的問題                                                           | 出現位置                     |
+| ---------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ | ---------------------------- |
+| [`scope`](/getting-started/scope/) | [RFC 6749 §3.3](https://www.rfc-editor.org/rfc/rfc6749#section-3.3)                                                                          | **做什麼（What）**：請求或授予哪些操作與資料範圍                         | 授權請求、權杖請求、權杖回應 |
+| `resource`（Resource Indicator）   | [RFC 8707 §2](https://www.rfc-editor.org/rfc/rfc8707#section-2)                                                                              | **在哪裡（Where）**：用戶端打算在哪個受保護資源使用這張權杖              | 授權請求、權杖請求           |
+| `aud`（Audience）                  | [RFC 7519 §4.1.3](https://www.rfc-editor.org/rfc/rfc7519#section-4.1.3)／[RFC 7662 §2.2](https://www.rfc-editor.org/rfc/rfc7662#section-2.2) | **核發結果（Who accepts it）**：權杖本身或內省回應中記錄的預期接收者清單 | JWT 聲明、權杖內省回應       |
+
+### `resource` 如何對應到權杖中的 `aud`？
+
+根據 [RFC 8707 §2](https://www.rfc-editor.org/rfc/rfc8707#section-2)，授權伺服器<strong>應該（SHOULD）</strong>將核發的存取權杖受眾限制在 `resource` 所指明的資源上。受眾限制可透過 [JWT（RFC 7519）](/tokens/jwt/)的 `aud` 聲明，或[權杖內省（RFC 7662）](/tokens/token-introspection/)回應中的頂層 `aud` 欄位傳達給資源伺服器；授權伺服器可以直接採用 `resource` 原值作為 `aud`，也可以將其對應為該資源較通用的 URI 或抽象識別碼。
+
+在 [JWT 格式的存取權杖（RFC 9068 §3）](/tokens/jwt-access-tokens/)中，這層對應被進一步具體化：
+
+- 請求帶有 `resource` 參數時，核發的 JWT `aud` <strong>應該（SHOULD）</strong>與之相同。
+- 未帶 `resource` 時，授權伺服器<strong>必須（MUST）</strong>套用預設資源識別碼；若多個 `scope` 對應到不同預設資源，則<strong>應該（SHOULD）</strong>回傳 `invalid_scope`。
+- 若同時請求多個資源而無法釐清各 `scope` 歸屬，授權伺服器<strong>不得（MUST NOT）</strong>核發含歧義的 JWT 存取權杖。
+
+### 與其他 OAuth 規格的搭配
+
+- **[受保護資源 Metadata（RFC 9728）](/discovery/protected-resource-metadata/)**：用戶端先從資源伺服器取得 metadata 中的 `resource` 識別碼（RFC 9728 §1.2 要求用於 metadata 探索的識別碼採 `https` scheme），再於後續授權與權杖請求中將該識別碼放入 RFC 8707 的 `resource` 參數。[RFC 9728 §7.4](https://www.rfc-editor.org/rfc/rfc9728#section-7.4) 明確<strong>建議（RECOMMENDED）</strong>使用受保護資源 Metadata 時一併採用 RFC 8707 與受眾受限存取權杖，防止惡意資源伺服器誘導用戶端申請可跨站重放的權杖。
+- **[MCP 授權](/ai/mcp/)**：Model Context Protocol 強制要求 MCP 用戶端在授權請求與權杖請求都帶上目標 MCP 伺服器的規範 URI 作為 `resource`，並規定 MCP 伺服器必須驗證權杖受眾為自己、嚴格禁止權杖透傳（Token Passthrough）。
+- **[權杖交換（RFC 8693）](/tokens/token-exchange/)**：RFC 8693 §2.1 同樣支援可重複的 `resource` 參數（絕對 URI、不得含 fragment），並另提供代表邏輯服務名稱的 `audience` 參數；無法核發目標權杖時同樣使用 `invalid_target` 錯誤碼。
+
+## 安全與隱私考量（RFC 8707 §3–§4）
+
+在實作與部署 Resource Indicators 時，應留意 [RFC 8707 §3](https://www.rfc-editor.org/rfc/rfc8707#section-3) 與 [§4](https://www.rfc-editor.org/rfc/rfc8707#section-4) 提出的五項重點：
+
+1. **多租戶環境務必包含租戶識別片段**：若同一台主機託管多個租戶或使用者內容，`resource` URI 應包含足以辨識租戶的區段（例如路徑元件 `https://api.example.com/tenants/acme/`），避免租戶 A 取得的有效權杖被拿來存取租戶 B 的資源。
+2. **權杖請求建議僅帶單一 `resource`**：雖然規範允許在單次權杖請求中重複帶入多個 `resource`，但 RFC 8707 §3 建議在權杖請求時只指定單一資源。一旦一張 Bearer 權杖同時具有多個受眾，這組資源伺服器中的任何一台都能拿該權杖去存取其他資源伺服器，前提是它們彼此高度互信；且授權伺服器本來就可能拒絕或無法簽發多受眾權杖。
+3. **優先使用網路可定址的 URI**：可行時，`resource` 應對應到受保護資源的實際網路位址（例如 `https://api.example.com/app/`），讓用戶端能驗證即將送出權杖的網路端點確實控制該位址，降低權杖遭惡意端點釣走的風險。若採用抽象識別碼，用戶端必須自行透過帶外方式確認目標網路端點是該識別碼的合法受眾。
+4. **資源伺服器務必嚴格驗證 `aud`**：僅由用戶端送出 `resource` 與授權伺服器寫入 `aud` 仍不足夠；依 [RFC 9700 §2.3](https://www.rfc-editor.org/rfc/rfc9700#section-2.3)，每個資源伺服器在處理每筆請求時都必須驗證權杖受眾包含自己，否則<strong>必須（MUST）</strong>拒絕服務。
+5. **隱私權衡（[§4](https://www.rfc-editor.org/rfc/rfc8707#section-4)）**：在未使用權杖內省的部署（例如資源伺服器本地驗簽 JWT 存取權杖）中，原本授權伺服器未必知道使用者每次實際呼叫了哪個細部資源；引入 `resource` 參數後，授權伺服器將能以更細的粒度觀察使用者與用戶端的存取對象，設計系統時應納入隱私評估。
+
+## 參考資料
+
+- [RFC 8707: Resource Indicators for OAuth 2.0](https://www.rfc-editor.org/rfc/rfc8707)
+- [RFC 3986: Uniform Resource Identifier (URI): Generic Syntax](https://www.rfc-editor.org/rfc/rfc3986)
+- [RFC 6749: The OAuth 2.0 Authorization Framework](https://www.rfc-editor.org/rfc/rfc6749)
+- [RFC 6750: The OAuth 2.0 Authorization Framework: Bearer Token Usage](https://www.rfc-editor.org/rfc/rfc6750)
+- [RFC 7519: JSON Web Token (JWT)](https://www.rfc-editor.org/rfc/rfc7519)
+- [RFC 7644: System for Cross-domain Identity Management: Protocol](https://www.rfc-editor.org/rfc/rfc7644)
+- [RFC 7662: OAuth 2.0 Token Introspection](https://www.rfc-editor.org/rfc/rfc7662)
+- [RFC 8693: OAuth 2.0 Token Exchange](https://www.rfc-editor.org/rfc/rfc8693)
+- [RFC 9068: JSON Web Token (JWT) Profile for OAuth 2.0 Access Tokens](https://www.rfc-editor.org/rfc/rfc9068)
+- [RFC 9101: The OAuth 2.0 Authorization Framework: JWT-Secured Authorization Request (JAR)](https://www.rfc-editor.org/rfc/rfc9101)
+- [RFC 9396: OAuth 2.0 Rich Authorization Requests](https://www.rfc-editor.org/rfc/rfc9396)
+- [RFC 9700: Best Current Practice for OAuth 2.0 Security](https://www.rfc-editor.org/rfc/rfc9700)
+- [RFC 9728: OAuth 2.0 Protected Resource Metadata](https://www.rfc-editor.org/rfc/rfc9728)
+- [The OAuth 2.1 Authorization Framework (`draft-ietf-oauth-v2-1-18`)](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-18)

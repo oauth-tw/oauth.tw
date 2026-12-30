@@ -63,6 +63,7 @@ sidebar:
 | Nested JWT                    | 巢狀 JWT                    | 先以 JWS 簽章、再以 JWE 加密的雙層 JWT                                                     |
 | JWK Set (JWKS)                | JWK Set（JWKS）             | 表示一組 JWK 的 JSON 格式，OP 用來發布公開金鑰                                             |
 | Resource Indicator            | 資源識別參數                | 用戶端以 `resource` 參數指定目標受保護資源的規範 URI，RFC 8707                             |
+| Downscoping                   | 縮減授權範圍                | 核發權杖時僅授予原始授權中的子集權限，例如依目標資源移除不相關的 scope，RFC 8707 §2.2      |
 | Token Passthrough             | 權杖透傳                    | 反模式：資源伺服器未驗證受眾便將收到的存取權杖直接轉傳給上游 API                           |
 | Step-Up Authorization         | 增量授權                    | 執行期權限不足時，透過擴大 scope 重新請求授權的流程                                        |
 | Confused Deputy               | 混淆代理人                  | 伺服器或代理誤用自身權限替未獲同意的請求執行操作                                           |
