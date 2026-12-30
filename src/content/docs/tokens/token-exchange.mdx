@@ -168,6 +168,7 @@ RFC 8693 §4 為 JWT（以及[權杖內省](/tokens/token-introspection/)回應�
 ## 使用情境
 
 - 微服務間的委派：服務 A 代表使用者呼叫服務 B（本文的範例）。
+- 信任網域內的呼叫鏈脈絡傳遞：[Transaction Tokens（Txn-Tokens）](/ai/transaction-tokens/)在信任網域邊界以 RFC 8693 將入站權杖換發為短效簽章 JWT，供內部微服務沿呼叫鏈驗證交易主體與參數。
 - 跨網域身分與授權鏈接（RFC 10092）與 [Cross-App Access（XAA）](/ai/cross-app-access/)：應用程式向企業 IdP 換取 ID-JAG，再跨信任網域向目標應用的授權伺服器兌換存取權杖。
 - 權杖格式轉換：以不透明權杖換 JWT，或換成不同受眾的權杖。
 - oauth.net 還列出原生 App 之間共享登入（Native SSO）；RFC 8693 本文沒有談這個用法，要實作請另外參考相關文件。
