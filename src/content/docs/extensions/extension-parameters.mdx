@@ -14,7 +14,7 @@ OAuth 2.0 刻意保留高度擴充性，讓後續規格能持續加入新的端�
 
 ## 主要子註冊表一覽與查詢方式
 
-所有 OAuth 相關註冊項目都集中在 [IANA OAuth Parameters](https://www.iana.org/assignments/oauth-parameters/oauth-parameters.xhtml) 頁面下，每個子表都有獨立錨點網址，並提供 CSV 與 XML 格式供自動化工具下載比對。查表時除了名稱外，也可直接看到「適用位置（Usage Location）」、「變更控制者（Change Controller）」與「定義規格文件」。
+所有 OAuth 相關註冊項目都集中在 [IANA OAuth Parameters](https://www.iana.org/assignments/oauth-parameters/oauth-parameters.xhtml) 頁面下，每個子表都有獨立錨點網址與各自的 CSV 下載檔，整份註冊表亦提供單一 XML 與純文字格式供自動化工具下載比對。查表時除條目名稱外，各子表主要列出「變更控制者（Change Controller）」與「參考規格（Reference）」等欄位；其中 `OAuth Parameters` 與 `OAuth Extensions Error Registry` 兩張子表還會標明「適用位置（Usage Location）」。
 
 下表整理開發者最常查詢的核心子註冊表：
 
@@ -36,7 +36,7 @@ OAuth 2.0 刻意保留高度擴充性，讓後續規格能持續加入新的端�
 隨著新規格發布，IANA 也會在同一頁面增設子表（例如狀態清單相關的 `OAuth Status Types`）。目前頁面下所有子表皆採用 [RFC 8126 §4.6](https://www.rfc-editor.org/rfc/rfc8126#section-4.6) 定義的 **Specification Required** 註冊政策：
 
 - **無須成為 IETF RFC**：只要有永久、公開可取得且足以達成互通實作的規格文件（例如 OpenID Foundation 規格或公開技術文件）即可申請。
-- **指定專家審查**：依 [RFC 6749 §11](https://www.rfc-editor.org/rfc/rfc6749#section-11)，申請須寄至 `oauth-ext-review@ietf.org` 郵件清單進行兩週公開審閱，由指定專家（Designated Expert）評估規格清晰度與衝突風險後通知 IANA 登錄。
+- **指定專家審查**：除 `OAuth URI` 外，主要子表（始於 [RFC 6749 §11](https://www.rfc-editor.org/rfc/rfc6749#section-11) 建立的四張子表，並為後續多數 OAuth 子表沿用）的申請須寄至 `oauth-ext-review@ietf.org` 郵件清單進行兩週公開審閱，由指定專家（Designated Expert）評估規格清晰度與衝突風險後通知 IANA 登錄；其餘子表（如 [RFC 6755 §2](https://www.rfc-editor.org/rfc/rfc6755#section-2) 建立的 `OAuth URI`）則依各自建立規格訂定的程序辦理專家審查。
 
 ## 自訂參數、錯誤碼與擴充的命名建議（RFC 6749 §8）
 
@@ -48,9 +48,9 @@ OAuth 2.0 刻意保留高度擴充性，讓後續規格能持續加入新的端�
   - 切勿修改標準參數既有語意。依 [RFC 6749 §3.1](https://www.rfc-editor.org/rfc/rfc6749#section-3.1) 與 [§3.2](https://www.rfc-editor.org/rfc/rfc6749#section-3.2)，授權伺服器<strong>必須（MUST）</strong>忽略不認識的請求參數、不帶值的參數<strong>必須（MUST）</strong>視同省略，且請求與回應參數都<strong>絕對不能（MUST NOT）</strong>重複出現超過一次。
 - **擴充錯誤碼（[§8.5](https://www.rfc-editor.org/rfc/rfc6749#section-8.5)）**：
   - 若錯誤碼搭配「已註冊的存取權杖類型、已註冊的端點參數或擴充授權類型」使用，<strong>必須（MUST）</strong>註冊於 `OAuth Extensions Error Registry`；搭配未註冊私有擴充的錯誤碼則<strong>可以（MAY）</strong>註冊。
-  - 錯誤碼<strong>必須（MUST）</strong>符合 `error` ABNF（ASCII `%x20-21 / %x23-5B / %x5D-7E`，即排除 `"` 與 `\`），並<strong>應該（SHOULD）</strong>以識別名稱作為前綴（例如針對擴充參數 `example` 的錯誤可命名為 `example_invalid`）。實務上私有錯誤碼也建議保留前綴並使用 `snake_case`，降低未來與新標準撞名風險。
+  - 錯誤碼<strong>必須（MUST）</strong>符合 `error` ABNF（ASCII `%x20-21 / %x23-5B / %x5D-7E`，即排除 `"` 與 `\`），且在可行時<strong>應該（SHOULD）</strong>以識別名稱作為前綴（例如針對擴充參數 `example` 的錯誤可命名為 `example_invalid`）。實務上私有錯誤碼也建議保留前綴並使用 `snake_case`，降低未來與新標準撞名風險。
 - **擴充授權類型（[§4.5](https://www.rfc-editor.org/rfc/rfc6749#section-4.5)、[§8.3](https://www.rfc-editor.org/rfc/rfc6749#section-8.3)）**：
-  - 定義新的授權類型（Grant Type），稱為擴充授權類型（Extension Grant），可直接使用**唯一的絕對 URI**（absolute URI）作為 `grant_type` 值，本身不需要註冊短名稱。企業或產品內部可直接以自有網域命名（例如 `https://api.example.com/oauth/grant-type/custom`）；IETF 規格則依 [RFC 6755 §4.1](https://www.rfc-editor.org/rfc/rfc6755#section-4.1) 在 `OAuth URI` 註冊表登錄 `urn:ietf:params:oauth:grant-type:...`。
+  - 定義新的授權類型（Grant Type），稱為擴充授權類型（Extension Grant），可直接使用**唯一的絕對 URI**（absolute URI）作為 `grant_type` 值，本身不需要註冊短名稱。企業或產品內部可直接以自有網域命名（例如 `https://api.example.com/oauth/grant-type/custom`）；IETF 規格則依 [RFC 6755 §2](https://www.rfc-editor.org/rfc/rfc6755#section-2) 在 `OAuth URI` 註冊表登錄 `urn:ietf:params:oauth:grant-type:...`。
   - 若該擴充授權類型需要額外的權杖端點參數，這些參數仍<strong>必須（MUST）</strong>向 `OAuth Parameters` 註冊（[§8.3](https://www.rfc-editor.org/rfc/rfc6749#section-8.3)）。
 - **存取權杖類型與回應類型（[§8.1](https://www.rfc-editor.org/rfc/rfc6749#section-8.1)、[§8.4](https://www.rfc-editor.org/rfc/rfc6749#section-8.4)）**：
   - 存取權杖類型可向 `OAuth Access Token Types` 註冊（名稱<strong>必須（MUST）</strong>符合 `type-name` ABNF，`example` 保留作範例用），或直接以唯一絕對 URI 命名；採 URI 命名的類型<strong>應該（SHOULD）</strong>限用於特定資源伺服器實作、不具普遍性的供應商專屬情境，其餘類型皆<strong>必須（MUST）</strong>註冊（[§8.1](https://www.rfc-editor.org/rfc/rfc6749#section-8.1)）。
@@ -58,7 +58,7 @@ OAuth 2.0 刻意保留高度擴充性，讓後續規格能持續加入新的端�
 
 <Aside type="tip" title="發明新參數前先查 IANA 註冊表">
 
-開始設計自訂參數、錯誤碼或 Metadata 欄位前，建議先搜尋 [IANA OAuth Parameters](https://www.iana.org/assignments/oauth-parameters/oauth-parameters.xhtml) 是否已有標準方案——例如指定目標資源應直接使用 [Resource Indicators](/extensions/resource-indicators/) 的 `resource`，宣告簽發者身分應使用 [Issuer 識別](/extensions/issuer-identification/) 的 `iss`。若是準備讓第三方實作或跨組織互通的公開擴充，建議儘早撰寫規格並向 IANA 送審，避免後續被迫更名破壞相容性。
+開始設計自訂參數、錯誤碼或 Metadata 欄位前，建議先搜尋 [IANA OAuth Parameters](https://www.iana.org/assignments/oauth-parameters/oauth-parameters.xhtml) 是否已有標準方案——例如指定目標資源應直接使用 [Resource Indicators](/extensions/resource-indicators/) 的 `resource`，宣告簽發者身分應使用 [Issuer 識別](/extensions/issuer-identification/)的 `iss`。若是準備讓第三方實作或跨組織互通的公開擴充，建議儘早撰寫規格並向 IANA 送審，避免後續被迫更名破壞相容性。
 
 </Aside>
 
