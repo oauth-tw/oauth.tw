@@ -6,17 +6,17 @@ sidebar:
   label: OIDC Discovery
 ---
 
-> 本文依據 OpenID Connect Discovery 1.0（incorporating errata set 2）、OpenID Connect Core 1.0（incorporating errata set 2）、RFC 8414、RFC 5785、RFC 7033、RFC 7565、RFC 6125、RFC 8996、RFC 9325 與 RFC 9700，內容查證於 2026 年 12 月。
+> 本文依據 OpenID Connect Discovery 1.0（incorporating errata set 2）、OpenID Connect Core 1.0（incorporating errata set 2）、RFC 8414、RFC 5785、RFC 8615、RFC 7033、RFC 7565、RFC 6125、RFC 8996、RFC 9325 與 RFC 9700，內容查證於 2026 年 12 月。
 
 在 [OpenID Connect Core](/oidc/core/) 中，依賴方（Relying Party，RP）需要知道 OpenID Provider（OP）的授權端點、權杖端點、UserInfo 端點、簽章公開金鑰位置（`jwks_uri`）以及支援的演算法與 `scope`。[**OpenID Connect Discovery 1.0**](https://openid.net/specs/openid-connect-discovery-1_0.html) 定義了一套標準探索機制，讓依賴方只需掌握 OP 的簽發者識別碼（Issuer Identifier），就能動態取得完整的伺服器設定，省去手動抄寫端點與同步金鑰輪替的維護負擔。
 
-這套機制後來也被一般化為 OAuth 2.0 的 [授權伺服器 Metadata（RFC 8414）](/discovery/authorization-server-metadata/)。兩者在欄位設計上高度相容，但在 **well-known URL 的組法、必填欄位與選用的 WebFinger 簽發者探索**上仍有實作時容易踩坑的差異。
+這套機制後來也被一般化為 OAuth 2.0 的[授權伺服器 Metadata（RFC 8414）](/discovery/authorization-server-metadata/)。兩者在欄位設計上高度相容，但在 **well-known URL 的組法、必填欄位與選用的 WebFinger 簽發者探索**上仍有實作時容易踩坑的差異。
 
 ## `/.well-known/openid-configuration` 網址組法
 
 根據 [OpenID Connect Discovery 1.0 §4](https://openid.net/specs/openid-connect-discovery-1_0.html#ProviderConfig) 與 [§4.1](https://openid.net/specs/openid-connect-discovery-1_0.html#ProviderConfigurationRequest)，支援 Discovery 的 OP <strong>必須（MUST）</strong>在固定路徑提供符合規範的 JSON 文件：
 
-1. **組合規則**：將字串 `/.well-known/openid-configuration` **直接附加（concatenate）在簽發者識別碼之後**（`.well-known` 語法原定義於 [RFC 5785](https://www.rfc-editor.org/rfc/rfc5785)）。
+1. **組合規則**：將字串 `/.well-known/openid-configuration` **直接附加（concatenate）在簽發者識別碼之後**（`.well-known` 語法原定義於 [RFC 5785](https://www.rfc-editor.org/rfc/rfc5785)，現已由 [RFC 8615](https://www.rfc-editor.org/rfc/rfc8615) 取代）。
 2. **移除尾端斜線**：若簽發者識別碼含有路徑元件（path component），在附加 `/.well-known/openid-configuration` 之前，<strong>必須（MUST）</strong>先移除結尾的 `/`（terminating `/`）。
 3. **請求方式與格式**：簽發者識別碼<strong>必須（MUST）</strong>使用 `https` scheme 且不含查詢字串與片段；依賴方<strong>必須（MUST）</strong>透過 HTTPS 以 HTTP `GET` 取得該文件，OP 回傳的 `Content-Type` <strong>必須（MUST）</strong>為 `application/json`。
 
@@ -49,7 +49,7 @@ RFC 8414 §3.1（插入在 host 與 path 之間）：
   https://op.example.com/.well-known/openid-configuration/tenant1
 ```
 
-在多租戶 OP（如企業身分平台或按租戶切分路徑的實作）中，這個差異特別容易導致 `404 Not Found`。依據 [RFC 8414 §5](https://www.rfc-editor.org/rfc/rfc8414#section-5) 的過渡建議：若用戶端使用 `openid-configuration` 後綴向含路徑的簽發者查詢，可先嘗試 RFC 8414 的插入位置，取得失敗時再退回嘗試 OIDC Discovery 1.0 的附加位置；對純 OIDC 依賴方而言，直接依 §4.1 附加在簽發者之後則是標準做法（完整對照見 [授權伺服器 Metadata（RFC 8414）](/discovery/authorization-server-metadata/)）。
+在多租戶 OP（如企業身分平台或按租戶切分路徑的實作）中，這個差異特別容易導致 `404 Not Found`。依據 [RFC 8414 §5](https://www.rfc-editor.org/rfc/rfc8414#section-5) 的過渡建議：若用戶端使用 `openid-configuration` 後綴向含路徑的簽發者查詢，可先嘗試 RFC 8414 的插入位置，取得失敗時再退回嘗試 OIDC Discovery 1.0 的附加位置；對純 OIDC 依賴方而言，直接依 §4.1 附加在簽發者之後則是標準做法（完整對照見[授權伺服器 Metadata（RFC 8414）](/discovery/authorization-server-metadata/)）。
 
 ## OpenID Provider Metadata 核心欄位
 
@@ -67,7 +67,6 @@ Content-Type: application/json
   "token_endpoint": "https://op.example.com/token",
   "userinfo_endpoint": "https://op.example.com/userinfo",
   "jwks_uri": "https://op.example.com/jwks.json",
-  "registration_endpoint": "https://op.example.com/register",
   "scopes_supported": [
     "openid",
     "profile",
@@ -148,7 +147,7 @@ Content-Type: application/json
 
 針對[瀏覽器應用程式（SPA）](/app-types/browser-based-apps/)等前端用戶端，[§3](https://openid.net/specs/openid-connect-discovery-1_0.html#ProviderMetadata) 與 [§4](https://openid.net/specs/openid-connect-discovery-1_0.html#ProviderConfig) 規定了不同端點的跨來源資源共用（CORS）原則：
 
-- **用戶端直接呼叫的端點**：`openid-configuration`、權杖端點、UserInfo 端點、`jwks_uri` 與動態用戶端註冊端點<strong>應該（SHOULD）</strong>支援 CORS（[RFC 9700 §2.6](https://www.rfc-editor.org/rfc/rfc9700#section-2.6) 則標為可以支援）。
+- **用戶端直接呼叫的端點**：`openid-configuration`、權杖端點、UserInfo 端點、`jwks_uri` 與動態用戶端註冊端點<strong>應該（SHOULD）</strong>支援 CORS（[RFC 9700 §2.6](https://www.rfc-editor.org/rfc/rfc9700#section-2.6) 對權杖端點、Metadata 端點、`jwks_uri` 與動態用戶端註冊端點標為可以支援）。
 - **授權端點**：OIDC Discovery 1.0 §3 標示為<strong>不建議（NOT RECOMMENDED）</strong>支援 CORS，因為用戶端是將瀏覽器重新導向至授權端點，而非以腳本直接讀取回應；現行 [RFC 9700 §2.6](https://www.rfc-editor.org/rfc/rfc9700#section-2.6) 更進一步升級為<strong>絕對不能（MUST NOT）</strong>在授權端點支援 CORS。
 
 ## 驗證與安全性
@@ -189,7 +188,7 @@ Content-Type: application/json
 透過 Discovery 取得 `jwks_uri` 的最大價值之一，是讓 OP 能在不通知所有依賴方手動換鑰的情況下完成非對稱金鑰輪替（[OpenID Connect Core 1.0 §10.1.1](https://openid.net/specs/openid-connect-core-1_0.html#RotateSigKeys)、[§10.2.1](https://openid.net/specs/openid-connect-core-1_0.html#RotateEncKeys)）：
 
 - **簽章金鑰輪替（§10.1.1）**：OP 在 `jwks_uri` 發布新公鑰，並在簽發的 JWT 標頭填入對應的 `kid`（Key ID）。依賴方應快取 JWK Set，當收到帶有未知 `kid` 的 JWT 時，再回頭重新抓取 `jwks_uri`；同時 OP <strong>應該（SHOULD）</strong>在 `jwks_uri` 中將剛退役的舊簽章金鑰保留一段合理時間，讓尚未過期的權杖順利完成驗證。
-- **防止未知 `kid` 觸發快取擊穿（實務防禦）**：依賴方在遇到未知 `kid` 而重抓 `jwks_uri` 時，應加上**速率限制或冷卻時間**（例如數十秒至數分鐘內最多重抓一次），避免攻擊者大量送出隨機 `kid` 迫使依賴方不斷對 OP 發起 HTTP 請求。
+- **避免未知 `kid` 觸發大量重複抓取（實務防禦）**：依賴方在遇到未知 `kid` 而重抓 `jwks_uri` 時，應加上**速率限制或冷卻時間**（例如數十秒至數分鐘內最多重抓一次），避免攻擊者大量送出隨機 `kid` 迫使依賴方不斷對 OP 發起 HTTP 請求。
 - **加密金鑰輪替（§10.2.1）**：加密由發送方主動選取收件者的公鑰，無法透過未知 `kid` 觸發更新。因此提供加密公鑰的 `jwks_uri` 回應<strong>應該（SHOULD）</strong>包含帶 `max-age` 的 `Cache-Control` 標頭，解密方<strong>應該（SHOULD）</strong>將退役金鑰從公開的 JWK Set 移除，但於內部保留一段與快取時間協調的過渡期，以便順利解密在快取期間內以舊公鑰加密的訊息。
 - **重抓時重新驗證**：metadata 快取過期並重新抓取時，依賴方同樣<strong>必須（MUST）</strong>重做 TLS 憑證檢查與 `issuer` 比對，驗證失敗則捨棄新回應、不可覆蓋快取。
 
@@ -211,12 +210,12 @@ Content-Type: application/json
 
 當使用者在表單輸入識別碼（依賴方的 Web 輸入表單<strong>必須（MUST）</strong>具備 CSRF 防護，見 [§2](https://openid.net/specs/openid-connect-discovery-1_0.html#IssuerDiscovery)），依賴方將輸入字串正規化為 WebFinger 的 `resource` 與 `host`：
 
-| 使用者輸入              | 規則說明                                                                                                                           | 正規化後的 `resource`      | WebFinger `host`   |
-| ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------- | -------------------------- | ------------------ |
-| `joe@example.com`       | 僅有 `userinfo@host`（無 scheme、port、path、query、fragment），補上 `acct:`（[RFC 7565](https://www.rfc-editor.org/rfc/rfc7565)） | `acct:joe@example.com`     | `example.com`      |
-| `example.com/joe`       | 其他無 scheme 的輸入，一律補上 `https://`                                                                                          | `https://example.com/joe`  | `example.com`      |
-| `example.com:8080`      | 含 port 且無 scheme，補上 `https://`                                                                                               | `https://example.com:8080` | `example.com:8080` |
-| `https://example.com#x` | 已有明確 scheme（如 `https` 或 `acct`）則不補前綴，但任何 `#fragment` <strong>必須（MUST）</strong>移除                            | `https://example.com`      | `example.com`      |
+| 使用者輸入              | 規則說明                                                                                                                           | 正規化後的 `resource`       | WebFinger `host`   |
+| ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------- | --------------------------- | ------------------ |
+| `joe@example.com`       | 僅有 `userinfo@host`（無 scheme、port、path、query、fragment），補上 `acct:`（[RFC 7565](https://www.rfc-editor.org/rfc/rfc7565)） | `acct:joe@example.com`      | `example.com`      |
+| `example.com/joe`       | 其他無 scheme 的輸入，一律補上 `https://`                                                                                          | `https://example.com/joe`   | `example.com`      |
+| `example.com:8080`      | 含 port 且無 scheme，補上 `https://`                                                                                               | `https://example.com:8080/` | `example.com:8080` |
+| `https://example.com#x` | 已有明確 scheme（如 `https` 或 `acct`）則不補前綴，但任何 `#fragment` <strong>必須（MUST）</strong>移除                            | `https://example.com`       | `example.com`      |
 
 （註：以 XRI 全域符號 `=`、`@`、`!` 開頭的輸入屬於保留範圍，不在本規範內，見 [§2.1.1](https://openid.net/specs/openid-connect-discovery-1_0.html#IdentifierTypes)。若 `acct:` 帳號的 `userinfo` 部分本身含有 `@`，則需將該 `@` 百分號編碼為 `%40`。）
 
@@ -258,6 +257,7 @@ Content-Type: application/jrd+json
 - [OpenID Connect Core 1.0 incorporating errata set 2（§10.1.1、§10.2.1）](https://openid.net/specs/openid-connect-core-1_0.html#RotateSigKeys)
 - [RFC 8414: OAuth 2.0 Authorization Server Metadata](https://www.rfc-editor.org/rfc/rfc8414)
 - [RFC 5785: Defining Well-Known Uniform Resource Identifiers (URIs)](https://www.rfc-editor.org/rfc/rfc5785)
+- [RFC 8615: Well-Known Uniform Resource Identifiers (URIs)](https://www.rfc-editor.org/rfc/rfc8615)
 - [RFC 7033: WebFinger](https://www.rfc-editor.org/rfc/rfc7033)
 - [RFC 7565: The 'acct' URI Scheme](https://www.rfc-editor.org/rfc/rfc7565)
 - [RFC 6125: Representation and Verification of Domain-Based Application Service Identity within Internet Public Key Infrastructure Using X.509 (PKIX) Certificates in the Context of Transport Layer Security (TLS)](https://www.rfc-editor.org/rfc/rfc6125)

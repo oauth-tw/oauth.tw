@@ -5,9 +5,9 @@ sidebar:
   order: 4
 ---
 
-> 本文依據 OpenID Connect Core 1.0（incorporating errata set 2）、RFC 6750、RFC 6125、RFC 7515、RFC 7516、RFC 7519 與 RFC 9700，內容查證於 2026 年 12 月。
+> 本文依據 OpenID Connect Core 1.0（incorporating errata set 2）、OpenID Connect Discovery 1.0（incorporating errata set 2）、OpenID Connect Dynamic Client Registration 1.0（incorporating errata set 2）、RFC 6750、RFC 6125、RFC 7515、RFC 7516、RFC 7519 與 RFC 9700，內容查證於 2026 年 12 月。
 
-完成 [OpenID Connect Core](/oidc/core/) 的登入流程後，依賴方（Relying Party，RP）除了取得代表驗證事件的 ID Token，通常也會拿到一把[存取權杖](/tokens/access-tokens/)。<strong>UserInfo 端點（UserInfo Endpoint）</strong>是定義於 [OpenID Connect Core 1.0 §5.3](https://openid.net/specs/openid-connect-core-1_0.html#UserInfo) 的標準化 OAuth 2.0 受保護資源，讓依賴方憑這把存取權杖向 OpenID Provider（OP）查詢已授權的終端使用者（End-User）聲明（Claims），例如姓名、頭像、Email 或郵寄地址。其端點位置通常透過 [OpenID Connect Discovery](/oidc/discovery/) 的 `userinfo_endpoint` 欄位取得。
+完成 [OpenID Connect Core](/oidc/core/) 的登入流程後，依賴方（Relying Party，RP）除了取得代表驗證事件的 [ID Token](/oidc/id-token/)，通常也會拿到一把[存取權杖](/tokens/access-tokens/)。<strong>UserInfo 端點（UserInfo Endpoint）</strong>是定義於 [OpenID Connect Core 1.0 §5.3](https://openid.net/specs/openid-connect-core-1_0.html#UserInfo) 的標準化 OAuth 2.0 受保護資源，讓依賴方憑這把存取權杖向 OpenID Provider（OP）查詢已授權的終端使用者（End-User）聲明（Claims），例如姓名、頭像、Email 或郵寄地址。其端點位置通常透過 [OpenID Connect Discovery](/oidc/discovery/) 的 `userinfo_endpoint` 欄位取得。
 
 ## 與 ID Token 的職責分工
 
@@ -94,7 +94,7 @@ Content-Type: application/json
 
 ### 進階格式：`application/jwt`（簽章與加密）
 
-在需要不可否認性（例如跨單位傳遞經 OP 簽署的身分資料）或端對端機密性（避免中介閘道看到個人資料）的情境中，用戶端可在註冊時指定 `userinfo_signed_response_alg` 或 `userinfo_encrypted_response_alg`（支援的演算法可由 [OIDC Discovery](/oidc/discovery/) 的 `userinfo_signing_alg_values_supported` 與 `userinfo_encryption_*` 欄位查得）。此時回應的 `Content-Type` <strong>必須（MUST）</strong>為 `application/jwt`，且遵循以下規則（[§5.3.2](https://openid.net/specs/openid-connect-core-1_0.html#UserInfoResponse)）：
+在需要不可否認性（例如跨單位傳遞經 OP 簽署的身分資料）或端對端機密性（避免中介閘道看到個人資料）的情境中，用戶端可在註冊時指定 `userinfo_signed_response_alg` 或 `userinfo_encrypted_response_alg`（定義於 [OpenID Connect Dynamic Client Registration 1.0 §2](https://openid.net/specs/openid-connect-registration-1_0.html#ClientMetadata)；OP 支援的演算法可由 [OIDC Discovery](/oidc/discovery/) 的 `userinfo_signing_alg_values_supported` 與 `userinfo_encryption_*` 欄位查得）。此時回應的 `Content-Type` <strong>必須（MUST）</strong>為 `application/jwt`，且遵循以下規則（[§5.3.2](https://openid.net/specs/openid-connect-core-1_0.html#UserInfoResponse)）：
 
 | 回應組態        | `Content-Type`     | 規範重點                                                                                                                                                                           |
 | --------------- | ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -110,19 +110,17 @@ Content-Type: application/json
 <Aside type="caution" title="必須驗證 UserInfo 的 sub 與 ID Token 完全相符">
   因為存在**權杖替換攻擊**（Token Substitution
   Attack，[§16.11](https://openid.net/specs/openid-connect-core-1_0.html#TokenSubstitution)）的風險（例如攻擊者將另一筆工作階段的存取權杖替換進目前的流程），UserInfo
-  回應並不保證一定屬於 ID Token 中 `sub` 所指的同一位終端使用者。 [OpenID
-  Connect Core 1.0
-  §5.3.2](https://openid.net/specs/openid-connect-core-1_0.html#UserInfoResponse)
-  明確要求：用戶端<strong>必須（MUST）</strong>驗證 UserInfo 回應中的 `sub`
-  聲明與 ID Token 中的 `sub` 聲明完全相符；若兩者不符，用戶端
-  <strong>絕對不能（MUST NOT）</strong>使用這份 UserInfo 回應中的任何值。
+  回應並不保證一定屬於 ID Token 中 `sub` 所指的同一位終端使用者。
+
+[OpenID Connect Core 1.0 §5.3.2](https://openid.net/specs/openid-connect-core-1_0.html#UserInfoResponse) 明確要求：用戶端<strong>必須（MUST）</strong>驗證 UserInfo 回應中的 `sub` 聲明與 ID Token 中的 `sub` 聲明完全相符；若不符，用戶端<strong>絕對不能（MUST NOT）</strong>使用這份 UserInfo 回應中的任何值。
+
 </Aside>
 
 完整驗證流程整合了 [§5.3.4（UserInfo Response Validation）](https://openid.net/specs/openid-connect-core-1_0.html#UserInfoResponseValidation) 與 [§5.3.2](https://openid.net/specs/openid-connect-core-1_0.html#UserInfoResponse)：
 
 1. **TLS 伺服器憑證驗證（MUST，§5.3.4）**：依 [RFC 6125](https://www.rfc-editor.org/rfc/rfc6125) 執行 TLS 伺服器憑證檢查，確認回應確實來自預期的 OP，而非中間人或冒用主機。
-2. **解密 JWE（若註冊時有設定，MUST，§5.3.4）**：若用戶端於註冊時提供了 `userinfo_encrypted_response_alg`，<strong>必須（MUST）</strong>使用註冊時指定的私鑰解密回應；若無法解密則捨棄。
-3. **驗證 JWS 簽章（若回應有簽章，SHOULD，§5.3.4）**：若回應經過簽章，用戶端<strong>應該（SHOULD）</strong>依 [JWS（RFC 7515）](https://www.rfc-editor.org/rfc/rfc7515) 透過 OP 的 `jwks_uri` 公鑰驗證簽章，並確認 `iss` 為預期的 OP、`aud` 包含自身 `client_id`（雖然規範考量到已做 TLS 伺服器驗證而列為 SHOULD，實務上只要啟用了簽章回應，一律應驗證簽章）。
+2. **解密 JWE（若註冊時有設定，MUST，§5.3.4）**：若用戶端於註冊時提供了 `userinfo_encrypted_response_alg`，<strong>必須（MUST）</strong>以註冊時指定的金鑰（非對稱加密為與所註冊公鑰配對的私鑰，對稱加密則由 `client_secret` 衍生）解密回應；若無法解密則捨棄。
+3. **驗證 JWS 簽章（若回應有簽章，SHOULD，§5.3.4）**：若回應經過簽章，用戶端<strong>應該（SHOULD）</strong>依 [JWS（RFC 7515）](https://www.rfc-editor.org/rfc/rfc7515) 驗證簽章（非對稱簽章使用 OP 的 `jwks_uri` 公鑰，HMAC 則使用 `client_secret`），並確認 `iss` 為預期的 OP、`aud` 包含自身 `client_id`（雖然規範考量到已做 TLS 伺服器驗證而列為 SHOULD，實務上只要啟用了簽章回應，一律應驗證簽章）。
 4. **比對 `sub`（MUST，§5.3.2）**：確認 UserInfo 回應的 `sub` 與對應 ID Token 的 `sub` 完全相同；有任何不符或缺少 `sub` 時，立即捨棄整份回應。
 
 ## 錯誤回應
@@ -135,11 +133,11 @@ WWW-Authenticate: Bearer error="invalid_token",
   error_description="The Access Token expired"
 ```
 
-| 錯誤碼               | 對應 HTTP 狀態碼   | 常見原因                                                         | 依賴方建議處理方式                                                              |
-| -------------------- | ------------------ | ---------------------------------------------------------------- | ------------------------------------------------------------------------------- |
-| `invalid_request`    | `400 Bad Request`  | 請求缺少必要參數、同時用多種方式傳遞權杖或格式錯誤               | 檢查 HTTP 請求格式，改用單一 `Authorization` 標頭重送                           |
-| `invalid_token`      | `401 Unauthorized` | 存取權杖已過期、遭撤銷、格式毀損，或非該 UserInfo 端點核發       | 若持有[更新權杖](/tokens/refresh-tokens/)可先換新權杖，否則重新導引使用者登入   |
-| `insufficient_scope` | `403 Forbidden`    | 存取權杖的授權範圍不足（例如當初未請求 `openid` 或對應 `scope`） | 依需要的 `scope` 重新發起授權請求（詳見 [Bearer 權杖](/tokens/bearer-tokens/)） |
+| 錯誤碼               | 對應 HTTP 狀態碼   | 常見原因                                                                   | 依賴方建議處理方式                                                              |
+| -------------------- | ------------------ | -------------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
+| `invalid_request`    | `400 Bad Request`  | 請求缺少必要參數、同時用多種方式傳遞權杖或格式錯誤                         | 檢查 HTTP 請求格式，改用單一 `Authorization` 標頭重送                           |
+| `invalid_token`      | `401 Unauthorized` | 存取權杖已過期、遭撤銷、格式毀損、非該 OP 核發，或不適用於此 UserInfo 端點 | 若持有[更新權杖](/tokens/refresh-tokens/)可先換新權杖，否則重新導引使用者登入   |
+| `insufficient_scope` | `403 Forbidden`    | 存取權杖的授權範圍不足（例如當初未請求 `openid` 或對應 `scope`）           | 依需要的 `scope` 重新發起授權請求（詳見 [Bearer 權杖](/tokens/bearer-tokens/)） |
 
 ## 透過 Scope 與 `claims` 參數控制回傳聲明
 
@@ -157,6 +155,8 @@ WWW-Authenticate: Bearer error="invalid_token",
 ## 參考資料
 
 - [OpenID Connect Core 1.0 incorporating errata set 2（§5.3–§5.5、§5.7、§16.11）](https://openid.net/specs/openid-connect-core-1_0.html#UserInfo)
+- [OpenID Connect Discovery 1.0 incorporating errata set 2](https://openid.net/specs/openid-connect-discovery-1_0.html)
+- [OpenID Connect Dynamic Client Registration 1.0 incorporating errata set 2](https://openid.net/specs/openid-connect-registration-1_0.html)
 - [RFC 6750: The OAuth 2.0 Authorization Framework: Bearer Token Usage](https://www.rfc-editor.org/rfc/rfc6750)
 - [RFC 6125: Representation and Verification of Domain-Based Application Service Identity within Internet Public Key Infrastructure Using X.509 (PKIX) Certificates in the Context of Transport Layer Security (TLS)](https://www.rfc-editor.org/rfc/rfc6125)
 - [RFC 7515: JSON Web Signature (JWS)](https://www.rfc-editor.org/rfc/rfc7515)
