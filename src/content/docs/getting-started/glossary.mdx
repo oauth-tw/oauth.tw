@@ -37,6 +37,11 @@ sidebar:
 | Reference Token               | 參考型權杖          | 指向授權資料的不透明字串                                               |
 | Self-encoded Token            | 自含型權杖          | 權杖本身帶有授權資料                                                   |
 | Refresh Token Rotation        | 更新權杖輪替        | 每次換發都核發新的更新權杖                                             |
+| Open Redirector               | 開放重新導向器      | 依查詢參數將瀏覽器導向任意 URI 的端點，RFC 9700 §1.2                   |
+| Mix-Up Attack                 | 混淆攻擊            | 對接多個授權伺服器時，遭誘騙將誠實伺服器的授權碼或權杖送給攻擊者       |
+| Authorization Code Injection  | 授權碼注入攻擊      | 攻擊者將竊得的授權碼注入自己在合法用戶端的工作階段，RFC 9700 §4.5      |
+| Audience Restriction          | 受眾限制            | 將存取權杖限縮於特定資源伺服器並於請求時驗證受眾，RFC 9700 §2.3        |
+| Issuer                        | 簽發者              | 授權伺服器的識別身分，常以 `iss` 參數或中繼資料中的 `issuer` 表示      |
 | Issuer Identifier             | 簽發者識別碼        | 辨識授權伺服器的 `https` URL，不含查詢字串與片段，對應 `issuer`／`iss` |
 | Authorization Server Metadata | 授權伺服器 Metadata | 描述授權伺服器端點與支援能力的標準 JSON 文件，RFC 8414                 |
 | Well-Known URI                | well-known URI      | 以 `/.well-known/` 開頭的標準路徑，用於探索伺服器設定，RFC 8615        |
