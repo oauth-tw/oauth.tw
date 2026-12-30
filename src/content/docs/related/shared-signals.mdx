@@ -1,0 +1,219 @@
+---
+title: Shared Signals Framework（SSF）、CAEP、RISC 與 SET
+description: OpenID Shared Signals Framework（SSF）1.0、CAEP 1.0、RISC 1.0 與 IETF Security Event Token（SET，RFC 8417／8935／8936／9493）架構、Push／Poll 傳遞模式、事件類型，以及與 IPSIE 和權杖撤銷的關係
+sidebar:
+  order: 10
+  label: Shared Signals（SSF／CAEP）
+---
+
+> 本文依據 OpenID Foundation **Shared Signals Framework Specification 1.0**（Final，2025 年 8 月 29 日）、**Continuous Access Evaluation Profile 1.0**（Final，2025 年 8 月 29 日）、**RISC Profile Specification 1.0**（Final，2025 年 8 月 29 日）、**OpenID Connect Back-Channel Logout 1.0**（Final，2023 年 12 月 15 日），以及 IETF RFC 7009、RFC 8417、RFC 8935、RFC 8936 與 RFC 9493，內容查證於 2026 年 12 月。
+
+在傳統的 OAuth 2.0 與 OpenID Connect 流程中，認證與授權發生在「核發權杖的那一刻」。一旦[存取權杖（Access Token）](/tokens/access-tokens/)（特別是無狀態的自含型 [JWT 存取權杖](/tokens/jwt-access-tokens/)）或 [ID Token](/oidc/id-token/) 交給應用程式並建立本地工作階段，當使用者密碼遭外洩、裝置失去合規狀態、員工離職停權或帳號遭劫持時，身分提供者（Identity Provider，IdP）與各安全系統之間往往缺乏標準化的即時通報管道。
+
+即使縮短權杖效期並搭配[更新權杖（Refresh Token）](/tokens/refresh-tokens/)，仍只能限縮風險暴露的空窗期，無法做到即時反應；而[權杖撤銷（Token Revocation，RFC 7009）](/tokens/token-revocation/)設計為由用戶端主動向授權伺服器提交，並未標準化由 IdP 或授權伺服器主動通知資源伺服器與下游依賴方（Relying Party，RP）的機制。
+
+為了解決這項斷層，IETF 與 OpenID Foundation 共同建立了一套三層式的<strong>共享訊號（Shared Signals）</strong>標準體系：
+
+- **底層事件格式與傳遞協定（IETF）**：定義 **Security Event Token（SET，[RFC 8417](https://www.rfc-editor.org/rfc/rfc8417)）**、結構化主體識別碼（[RFC 9493](https://www.rfc-editor.org/rfc/rfc9493)），以及基於 HTTP 的 Push（[RFC 8935](https://www.rfc-editor.org/rfc/rfc8935)）與 Poll（[RFC 8936](https://www.rfc-editor.org/rfc/rfc8936)）傳遞機制。
+- **事件串流與管理框架（OpenID）**：**[Shared Signals Framework（SSF）1.0](https://openid.net/specs/openid-sharedsignals-framework-1_0-final.html)** 在上述 RFC 之上定義傳送者、接收者、組態探索、串流管理 API、複雜主體格式與 SET 安全約束。
+- **領域事件設定檔（OpenID）**：**[CAEP 1.0](https://openid.net/specs/openid-caep-1_0-final.html)**（Continuous Access Evaluation Profile）定義企業內部的持續存取評估事件；**[RISC 1.0](https://openid.net/specs/openid-risc-1_0-final.html)**（Risk Incident Sharing and Coordination）則定義跨組織的帳號風險與安全事件。
+
+依 [RFC 8417 §1](https://www.rfc-editor.org/rfc/rfc8417#section-1)，安全事件本質上是簽發者針對特定主體發出的**事實陳述（statement of fact）**，而非直接對另一方下達的命令；接收端可依部署政策將訊號用於記錄、輔助風控，或強制執行工作階段終止與重新驗證（[SSF §4.1.5](https://openid.net/specs/openid-sharedsignals-framework-1_0-final.html#section-4.1.5)）。
+
+## 核心底層格式：SET（RFC 8417）與 Subject Identifiers（RFC 9493）
+
+在資料格式層面，<strong>Security Event Token（SET）</strong>建構於 [JWT](/tokens/jwt/) 之上，透過 JWS 簽章確保真實性與完整性，必要時可搭配 JWE 加密（[RFC 8417 §1](https://www.rfc-editor.org/rfc/rfc8417#section-1)、[§5.1](https://www.rfc-editor.org/rfc/rfc8417#section-5.1)）。其核心聲明如下（[RFC 8417 §2.2](https://www.rfc-editor.org/rfc/rfc8417#section-2.2)、[SSF §4.1–§4.2](https://openid.net/specs/openid-sharedsignals-framework-1_0-final.html#section-4.1)）：
+
+| 聲明     | 狀態（RFC 8417／SSF 1.0） | 說明                                                                                                                                                                                                                                                                                                                     |
+| -------- | ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `iss`    | **REQUIRED**              | 發布 SET 的簽發者識別碼；SSF [§4.1.6](https://openid.net/specs/openid-sharedsignals-framework-1_0-final.html#section-4.1.6) 規定接收者<strong>必須（MUST）</strong>驗證其與串流設定及組態探索的 `issuer` 一致                                                                                                            |
+| `iat`    | **REQUIRED**              | SET 的簽發時間（Unix 時間戳記）                                                                                                                                                                                                                                                                                          |
+| `jti`    | **REQUIRED**              | 在單一事件串流內唯一的 SET 識別碼，用於去重與 Poll 模式的已讀確認（`ack`）                                                                                                                                                                                                                                               |
+| `aud`    | RECOMMENDED               | SET 的預期接收者（單一字串或字串陣列，[SSF §4.1.8](https://openid.net/specs/openid-sharedsignals-framework-1_0-final.html#section-4.1.8)）                                                                                                                                                                               |
+| `events` | **REQUIRED**              | JSON 物件，鍵為穩定的事件類型 URI、值為事件資料 JSON 物件；<strong>不得（MUST NOT）</strong>用於表達多個彼此獨立的邏輯事件（[RFC 8417 §2.2](https://www.rfc-editor.org/rfc/rfc8417#section-2.2)），SSF [§4.2.1](https://openid.net/specs/openid-sharedsignals-framework-1_0-final.html#section-4.2.1) 亦建議只含單一事件 |
+| `sub_id` | SSF 事件主體              | 依 [RFC 9493 §4.1](https://www.rfc-editor.org/rfc/rfc9493#section-4.1) 定義的結構化主體識別碼物件（JSON 物件）                                                                                                                                                                                                           |
+| `txn`    | OPTIONAL                  | 跨多個相關事件串聯同一筆交易或流程的識別碼（[RFC 8417 §2.2](https://www.rfc-editor.org/rfc/rfc8417#section-2.2)）                                                                                                                                                                                                        |
+
+### 結構化主體識別碼（RFC 9493 與 SSF 擴充）
+
+由於不同安全事件可能關聯使用者電子郵件、電話號碼、OIDC `iss`＋`sub`、裝置、工作階段或特定權杖，傳統 JWT 字串型態的 `sub` 不足表達語意。[RFC 9493](https://www.rfc-editor.org/rfc/rfc9493) 因此定義了包含 `format` 欄位的 JSON 物件（Subject Identifier）與頂層 `sub_id` 聲明，並於 [§3.2](https://www.rfc-editor.org/rfc/rfc9493#section-3.2) 與 [§8.1.2](https://www.rfc-editor.org/rfc/rfc9493#section-8.1.2) 註冊了 8 種基礎格式：`account`、`email`、`iss_sub`、`opaque`、`phone_number`、`did`、`uri` 與 `aliases`（用於組合同一主體的多個識別碼）。
+
+SSF 1.0 在此基礎上再補齊企業場景所需的兩種延伸：
+
+- **複雜主體成員（Complex Subject Members，[SSF §3.3](https://openid.net/specs/openid-sharedsignals-framework-1_0-final.html#section-3.3)）**：以 `"format": "complex"` 同時攜帶多個簡單主體成員（如 `user`、`device`、`session`、`application`、`tenant`、`org_unit`），精準鎖定「某位使用者在特定裝置上的特定工作階段」。
+- **額外格式（[SSF §3.5](https://openid.net/specs/openid-sharedsignals-framework-1_0-final.html#section-3.5)）**：新增 `jwt_id`（`iss`＋`jti`）、`saml_assertion_id`（`issuer`＋`assertion_id`）與 `ip_address`。
+
+以下為一則符合 SSF 1.0 與 CAEP 1.0 的 `session-revoked` SET 範例。JOSE 標頭如下：
+
+```json
+{
+  "typ": "secevent+jwt",
+  "alg": "ES256",
+  "kid": "ssf-signing-key-1"
+}
+```
+
+JWT Claims Set 如下：
+
+```json
+{
+  "iss": "https://idp.example.com",
+  "jti": "9b4f8c12-6e1a-4b8d-a210-3d7f5e1c8a90",
+  "iat": 1893452418,
+  "aud": "https://app.example.com",
+  "sub_id": {
+    "format": "complex",
+    "user": {
+      "format": "email",
+      "email": "alice@example.com"
+    },
+    "session": {
+      "format": "opaque",
+      "id": "sess-7f3a91c2"
+    }
+  },
+  "events": {
+    "https://schemas.openid.net/secevent/caep/event-type/session-revoked": {
+      "event_timestamp": 1893452415,
+      "initiating_entity": "admin",
+      "reason_admin": {
+        "en": "Suspected session hijacking"
+      }
+    }
+  }
+}
+```
+
+<Aside type="caution" title="禁止將 SET 誤用或混淆為 ID Token 與存取權杖">
+
+JWT 驗證器預設會忽略看不懂的聲明，因此若未做好隔離，攻擊者可能把同一個簽發者簽出的 SET 重放到需要 [ID Token](/oidc/id-token/) 或 JWT 存取權杖的端點。為防範跨 JWT 混淆，[RFC 8417 §4](https://www.rfc-editor.org/rfc/rfc8417#section-4) 與 [SSF §4.1.1–§4.1.3](https://openid.net/specs/openid-sharedsignals-framework-1_0-final.html#section-4.1.1) 建立多層防線：
+
+- **禁止包含 `exp`**：SET 描述已發生的歷史事實，[RFC 8417 §2.2](https://www.rfc-editor.org/rfc/rfc8417#section-2.2) 不建議使用 `exp`，[§4.1](https://www.rfc-editor.org/rfc/rfc8417#section-4.1) 要求可能與 ID Token 混淆的設定檔<strong>必須（MUST）</strong>禁止 `exp`；[SSF §4.1.7](https://openid.net/specs/openid-sharedsignals-framework-1_0-final.html#section-4.1.7) 直接規定 SSF SET <strong>不得（MUST NOT）</strong>包含 `exp`，使合規的 ID Token 驗證器自動拒收。
+- **SSF 禁止頂層 `sub`**：[SSF §4.1.2](https://openid.net/specs/openid-sharedsignals-framework-1_0-final.html#section-4.1.2) 規定任何含 SSF 事件的 SET <strong>不得（MUST NOT）</strong>出現 JWT 頂層 `sub` 聲明，主體資訊改由 `sub_id`（RFC 9493）承載。
+- **強制顯式型別 `typ: secevent+jwt`**：[RFC 8417 §2.3](https://www.rfc-editor.org/rfc/rfc8417#section-2.3) 註冊 `application/secevent+jwt` 並建議於 `typ` 填入 `secevent+jwt`；[SSF §4.1.1](https://openid.net/specs/openid-sharedsignals-framework-1_0-final.html#section-4.1.1) 要求 SSF 事件<strong>必須（MUST）</strong>顯式標記 `typ`（因既有 ID Token 驗證器未必檢核 `typ`，須與禁用 `exp`、`sub` 共同構成縱深防禦）。
+- **簽章與傳輸保護**：依 [RFC 8417 §5.1](https://www.rfc-editor.org/rfc/rfc8417#section-5.1)，除非另有完整性保障，SET <strong>必須（MUST）</strong>經由可信簽發者以 JWS 簽章；若經第三方轉傳或含個人識別資訊（PII），<strong>必須（MUST）</strong>以 JWE 加密或採其他機密性保護，且傳輸雙方<strong>必須（MUST）</strong>支援 TLS 1.2 以上。
+
+</Aside>
+
+## SSF 1.0 架構、組態探索與事件傳遞
+
+**Shared Signals Framework（SSF）1.0** 定義了兩個核心角色透過<strong>事件串流（Event Stream）</strong>交換 SET：
+
+- **事件傳送者（Event Transmitter）**：偵測主體狀態或風險變化、簽發並遞送 SET 的系統（如企業 IdP、端點管理平台 MDM、偵測引擎或 SaaS 服務）。
+- **事件接收者（Event Receiver）**：訂閱特定主體與事件類型、驗證 SET 並依自身安全政策處置的系統。
+
+同一系統在企業架構中常同時兼任傳送者與接收者——例如 IdP 接收來自 MDM 的裝置不合規訊號，同時向各 SaaS 應用推送工作階段撤銷訊號。
+
+### 傳送者組態探索與 Stream Management API
+
+接收者先透過 `GET /.well-known/ssf-configuration` 取得傳送者組態中繼資料（[SSF §7](https://openid.net/specs/openid-sharedsignals-framework-1_0-final.html#section-7)）。若 `issuer` 包含路徑元件（例如 `https://tr.example.com/issuer1`），須移除結尾斜線並將 `/.well-known/ssf-configuration` 插入主機與路徑之間，即 `GET /.well-known/ssf-configuration/issuer1`（[§7.2.1](https://openid.net/specs/openid-sharedsignals-framework-1_0-final.html#section-7.2.1)）。回傳 JSON 包含 `spec_version`（Final 1.0 為 `"1_0"`）、`issuer`、`jwks_uri`、`delivery_methods_supported` 及管理 API 端點；既有 RISC 傳送者可相容保留 `/.well-known/risc-configuration`，但新服務<strong>不應（SHOULD NOT）</strong>再使用舊路徑（[§7.2.2](https://openid.net/specs/openid-sharedsignals-framework-1_0-final.html#section-7.2.2)）。
+
+為了自動化串流維運，[SSF §8](https://openid.net/specs/openid-sharedsignals-framework-1_0-final.html#section-8) 定義選用但建議實作的 **Event Stream Management API**（所有端點均<strong>必須（MUST）</strong>使用標準 HTTP 認證與授權，並將接收者綁定至授權的 `stream_id` 與 `aud`）：
+
+- **串流設定（Stream Configuration，[§8.1.1](https://openid.net/specs/openid-sharedsignals-framework-1_0-final.html#section-8.1.1)）**：建立、查詢、更新、取代與刪除事件串流，協商傳遞模式（Push／Poll）、訂閱事件類型（`events_requested`／`events_delivered`）與回呼端點。
+- **串流狀態（Stream Status，[§8.1.2](https://openid.net/specs/openid-sharedsignals-framework-1_0-final.html#section-8.1.2)）**：讀取或切換狀態（`enabled`、`paused`、`disabled`）。若傳送者主動將串流停用、暫停或重新啟用，<strong>必須（MUST）</strong>送出 `stream-updated` 事件（`https://schemas.openid.net/secevent/ssf/event-type/stream-updated`，[§8.1.5](https://openid.net/specs/openid-sharedsignals-framework-1_0-final.html#section-8.1.5)）。
+- **主體管理（Subjects，[§8.1.3](https://openid.net/specs/openid-sharedsignals-framework-1_0-final.html#section-8.1.3)）**：新增或移除此串流關注的主體。
+- **端對端驗證（Verification，[§8.1.4](https://openid.net/specs/openid-sharedsignals-framework-1_0-final.html#section-8.1.4)）**：真實安全事件可能相隔甚久才出現，接收者可透過 `POST` 呼叫驗證端點（傳送者回覆 `204 No Content`）要求在串流中送出一則帶 `state` 的 `verification` 事件（`https://schemas.openid.net/secevent/ssf/event-type/verification`），藉此確認連線、金鑰與簽章驗證皆正常運作。
+
+### Push（RFC 8935）與 Poll（RFC 8936）傳遞模式
+
+[SSF §6.1](https://openid.net/specs/openid-sharedsignals-framework-1_0-final.html#section-6.1) 支援兩種標準 HTTP 傳遞方式：
+
+| 比較面向           | Push 模式（[RFC 8935](https://www.rfc-editor.org/rfc/rfc8935)）                                                                  | Poll 模式（[RFC 8936](https://www.rfc-editor.org/rfc/rfc8936)）                                                           |
+| ------------------ | -------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| SSF `method` URI   | `urn:ietf:rfc:8935`（[SSF §6.1.1](https://openid.net/specs/openid-sharedsignals-framework-1_0-final.html#section-6.1.1)）        | `urn:ietf:rfc:8936`（[SSF §6.1.2](https://openid.net/specs/openid-sharedsignals-framework-1_0-final.html#section-6.1.2)） |
+| 請求發起方與端點   | 傳送者 `POST` 至**接收者**提供的 `endpoint_url`                                                                                  | 接收者 `POST` 至**傳送者**提供的 `endpoint_url`                                                                           |
+| HTTP Content-Type  | 請求為 `application/secevent+jwt`，`Accept` 為 `application/json`（[§2.1](https://www.rfc-editor.org/rfc/rfc8935#section-2.1)）  | 請求與回應皆為 `application/json`（[§2.2–§2.3](https://www.rfc-editor.org/rfc/rfc8936#section-2.2)）                      |
+| 批次與確認機制     | 單筆傳送；驗證通過回傳空主體 `202 Accepted`（[§2.2](https://www.rfc-editor.org/rfc/rfc8935#section-2.2)），錯誤回 `400` 錯誤物件 | 回應以 `sets` 物件（鍵為 `jti`）與 `moreAvailable` 批次傳送；下次輪詢以 `ack`／`setErrs` 確認                             |
+| 延遲與網路部署特性 | 低延遲即時送達，但接收者須開放可連線的 HTTPS 端點                                                                                | 適合位於防火牆或 NAT 後方的接收者；支援短輪詢（`returnImmediately: true`）與長輪詢（預設 `false`）                        |
+
+在 Push 模式下，[RFC 8935 §2](https://www.rfc-editor.org/rfc/rfc8935#section-2) 建議接收者在完成解析、簽章／受眾驗證並妥善保存 SET 後**立即回傳 `202 Accepted`**，將耗時的下游處置改以非同步執行，並對傳送者可能重送的相同 SET 保持冪等回應。在 Poll 模式下，接收者可透過 `maxEvents` 限制單次取回筆數（傳 `0` 代表純確認不取新事件），確認後的 SET 傳送者即無義務再保留（[RFC 8936 §2.2](https://www.rfc-editor.org/rfc/rfc8936#section-2.2)）。
+
+```mermaid
+sequenceDiagram
+  participant T as 傳送者<br/>(Transmitter)
+  participant R as 接收者<br/>(Receiver)
+  R->>T: (1) GET /.well-known/<br/>ssf-configuration
+  T-->>R: (2) 200 OK（jwks_uri<br/>與管理端點）
+  R->>T: (3) POST /streams<br/>建立串流與訂閱事件
+  T-->>R: (4) 201 stream_id
+  alt Push 模式（RFC 8935）
+    T->>R: (5) POST /events<br/>application/secevent+jwt
+    Note over R: 驗證簽章、iss、aud<br/>並持久化 SET
+    R-->>T: (6) 202 Accepted<br/>（後續非同步處置）
+  else Poll 模式（RFC 8936）
+    R->>T: (7) POST /poll<br/>ack、maxEvents
+    T-->>R: (8) 200 OK<br/>sets、moreAvailable
+    Note over R: 驗證並處置 SET<br/>下次輪詢帶 jti ack
+  end
+```
+
+## CAEP 1.0 與 RISC 1.0 事件設定檔
+
+SSF 1.0 只負責「怎麼傳」與「SET 的基本外殼」，具體的「事件語意」則由上層設定檔定義。OpenID Foundation 於 2025 年 8 月 29 日同步將 **CAEP 1.0** 與 **RISC 1.0** 推進為 Final Specification，兩者共用同一套 SSF 1.0 基礎設施，但在信任邊界與事件聚焦上各司其職。
+
+### CAEP 1.0：企業內部持續存取評估
+
+**[OpenID Continuous Access Evaluation Profile（CAEP）1.0](https://openid.net/specs/openid-caep-1_0-final.html)** 專為**同一企業或合作服務網路內**的持續存取評估（Continuous Access Evaluation）設計，讓 IdP、端點管理系統與 SaaS 應用能即時同步工作階段、驗證強度、裝置合規與風險態勢。所有 CAEP 事件都可選填共用聲明：`event_timestamp`、`initiating_entity`（`admin`、`user`、`policy`、`system`）、`reason_admin` 與 `reason_user`（[CAEP §2](https://openid.net/specs/openid-caep-1_0-final.html#section-2)）。
+
+CAEP 1.0 Final 定義了 8 種事件類型（URI 前綴皆為 `https://schemas.openid.net/secevent/caep/event-type/`）：
+
+| 事件名稱（URI 尾段）       | 規格章節                                                                | 語意與典型場景                                                                             |
+| -------------------------- | ----------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| `session-revoked`          | [§3.1](https://openid.net/specs/openid-caep-1_0-final.html#section-3.1) | 指定主體或工作階段已遭撤銷（如管理員強制登出、離職停權）                                   |
+| `token-claims-change`      | [§3.2](https://openid.net/specs/openid-caep-1_0-final.html#section-3.2) | 權杖中的聲明值已異動（必填 `claims` 物件，如角色、群組或權限變更）                         |
+| `credential-change`        | [§3.3](https://openid.net/specs/openid-caep-1_0-final.html#section-3.3) | 憑證建立、變更、撤銷或刪除（密碼／PIN、X.509 憑證、FIDO2／OTP 等第二因素）                 |
+| `assurance-level-change`   | [§3.4](https://openid.net/specs/openid-caep-1_0-final.html#section-3.4) | 使用者自初次登入後的驗證強度（assurance level）提升或下降                                  |
+| `device-compliance-change` | [§3.5](https://openid.net/specs/openid-caep-1_0-final.html#section-3.5) | 裝置合規狀態變更（必填 `previous_status` 與 `current_status`，例如失去磁碟加密或偵測越獄） |
+| `session-established`      | [§3.6](https://openid.net/specs/openid-caep-1_0-final.html#section-3.6) | 傳送者為該主體建立了新的工作階段（供應用端回報給 IdP 閉環追蹤、偵測非預期登入）            |
+| `session-presented`        | [§3.7](https://openid.net/specs/openid-caep-1_0-final.html#section-3.7) | 傳送者於 `event_timestamp` 觀測到該工作階段活躍出現（協助建立活躍工作階段盤點與異常偵測）  |
+| `risk-level-change`        | [§3.8](https://openid.net/specs/openid-caep-1_0-final.html#section-3.8) | 風險引擎分析多元訊號後，判定使用者或裝置的抽象風險等級發生變化                             |
+
+### RISC 1.0：跨組織風險事件共享與協調
+
+**[OpenID RISC Profile Specification 1.0](https://openid.net/specs/openid-risc-1_0-final.html)** 聚焦於**跨組織帳號安全事件**的共享與聯防（例如公開 IdP、電子郵件服務商與外部 SaaS 依賴方之間，通報帳號遭入侵、密碼外洩或信箱已回收給新使用者）。為兼顧跨組織資料共享的隱私權，[RISC §2.8](https://openid.net/specs/openid-risc-1_0-final.html#section-2.8) 規定系統<strong>應該（SHOULD）</strong>允許終端使用者選擇加入或退出 RISC 事件交換，並透過 `opt-out-initiated` 緩衝期防止劫持者在入侵當下立即關閉安全通報。
+
+RISC 1.0 Final 定義的核心事件類型（URI 前綴為 `https://schemas.openid.net/secevent/risc/event-type/`）包含：
+
+| 事件名稱（URI 尾段）                                                    | 規格章節                                                                                                                                           | 語意與典型場景                                                                             |
+| ----------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| `credential-compromise`                                                 | [§2.7](https://openid.net/specs/openid-risc-1_0-final.html#section-2.7)                                                                            | 發現主體的特定憑證遭外洩（必填 `credential_type`，沿用 CAEP 憑證類型定義）                 |
+| `account-credential-change-required`                                    | [§2.1](https://openid.net/specs/openid-risc-1_0-final.html#section-2.1)                                                                            | 帳號遭強制要求變更憑證（例如強制重設密碼）                                                 |
+| `account-disabled`／`account-enabled`                                   | [§2.3](https://openid.net/specs/openid-risc-1_0-final.html#section-2.3)／[§2.4](https://openid.net/specs/openid-risc-1_0-final.html#section-2.4)   | 帳號暫時停用（可帶 `reason`：`hijacking` 或 `bulk-account`）或重新啟用                     |
+| `account-purged`                                                        | [§2.2](https://openid.net/specs/openid-risc-1_0-final.html#section-2.2)                                                                            | 帳號已永久刪除，無法復原                                                                   |
+| `identifier-changed`／`identifier-recycled`                             | [§2.5](https://openid.net/specs/openid-risc-1_0-final.html#section-2.5)／[§2.6](https://openid.net/specs/openid-risc-1_0-final.html#section-2.6)   | 帳號的 `email` 或 `phone` 識別碼已更改，或已回收並重新指派給另一位新使用者（防範帳號接管） |
+| `recovery-activated`／`recovery-information-changed`                    | [§2.9](https://openid.net/specs/openid-risc-1_0-final.html#section-2.9)／[§2.10](https://openid.net/specs/openid-risc-1_0-final.html#section-2.10) | 帳號啟動了復原流程，或修改了復原管道（如備援信箱）                                         |
+| `opt-in`／`opt-out-initiated`／`opt-out-cancelled`／`opt-out-effective` | [§2.8](https://openid.net/specs/openid-risc-1_0-final.html#section-2.8)                                                                            | 使用者加入或退出跨組織 RISC 事件交換的狀態轉換                                             |
+
+> **不建議使用**：RISC 1.0 [§2.11](https://openid.net/specs/openid-risc-1_0-final.html#section-2.11) 所列的 `sessions-revoked` 事件已標記為棄用（deprecated）；規格要求新實作<strong>必須（MUST）</strong>改用 CAEP 1.0 的 `session-revoked`（[CAEP §3.1](https://openid.net/specs/openid-caep-1_0-final.html#section-3.1)）。
+
+### CAEP 與 RISC 定位比較
+
+- **信任邊界**：CAEP 針對共享企業治理邊界內的合作服務（IdP、SaaS、MDM、EDR），強調即時的工作階段與存取政策動態調整；RISC 針對無共同集中管理的跨組織服務商（例如聯邦登入提供者與獨立網站），強調帳號層級威脅情報通報。
+- **主體粒度**：CAEP 常使用 `complex` 主體精準對應單一裝置、單一工作階段或權杖；RISC 則多以帳號層級識別碼（`iss_sub`、`email`、`phone_number`）為主，並納入使用者 `opt-out` 隱私控制。
+
+## 與 IPSIE、權杖撤銷及 OIDC Logout 的關係
+
+共享訊號並非用來取代既有的權杖撤銷或登出協定，而是補齊跨系統即時事件傳播的關鍵拼圖：
+
+| 機制                                                                                             | 訊號方向與範圍                            | 解決的問題與限制                                                                                                                                                                                                                                                                             |
+| ------------------------------------------------------------------------------------------------ | ----------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **[權杖撤銷（RFC 7009）](/tokens/token-revocation/)**                                            | 用戶端 → 授權伺服器（針對單一權杖）       | 讓用戶端通知授權伺服器作廢特定更新權杖或存取權杖；不負責將狀態變更主動推送給其他依賴方或採無狀態 JWT 的資源伺服器                                                                                                                                                                            |
+| **[OIDC Back-Channel Logout 1.0](https://openid.net/specs/openid-connect-backchannel-1_0.html)** | OP → 各依賴方 RP（後端單向推送）          | OP 以 `Logout Token`（與 SET 相容，但使用專屬 `typ: logout+jwt` 與事件 `http://schemas.openid.net/event/backchannel-logout`，[§2.4](https://openid.net/specs/openid-connect-backchannel-1_0.html#LogoutToken)）通知 RP 登出；專注於單一登出，未涵蓋裝置合規、權限變更、Poll 模式或跨組織風險 |
+| **SSF 1.0 ＋ CAEP 1.0／RISC 1.0**                                                                | 傳送者 ↔ 接收者（可雙向、多對多事件串流） | 統一事件探索、串流管理、Push／Poll 傳遞與端對端驗證，支援工作階段撤銷、裝置合規、驗證強度、風險等級與跨組織帳號外洩等多樣化訊號                                                                                                                                                              |
+| **[IPSIE](/related/ipsie/)**                                                                     | 企業 IdP ↔ SaaS 應用上層互通設定檔        | 將既有標準收斂為分級企業基線：OIDC 負責 SSO（`SL1`）、SCIM 負責帳號生命週期（`AL1–AL3`），而 SSF／CAEP 則對應 `SL2`（即時終止與強制重新驗證）與 `SL3`（雙向持續風險訊號）                                                                                                                    |
+
+導入 SSF 時亦須留意安全與隱私邊界：依 [SSF §9–§10](https://openid.net/specs/openid-sharedsignals-framework-1_0-final.html#section-9)，管理 API 必須防止惡意接收者透過新增主體探測帳號是否存在（Subject Probing）或過度蒐集資訊，且傳送端應遵循資料最小化原則；此外，[RFC 8417 §5.3](https://www.rfc-editor.org/rfc/rfc8417#section-5.3) 明言 SET 本身**不保證多個事件的嚴格到達順序**，接收端實作狀態轉換時應參考 `event_timestamp`／`iat` 並妥善處理亂序與重複送達。
+
+## 參考資料
+
+- [OpenID Foundation: Shared Signals Working Group Specifications](https://openid.net/wg/sharedsignals/specifications/)
+- [OpenID Foundation: OpenID Shared Signals Framework Specification 1.0 (Final, 29 August 2025)](https://openid.net/specs/openid-sharedsignals-framework-1_0-final.html)
+- [OpenID Foundation: OpenID Continuous Access Evaluation Profile 1.0 (Final, 29 August 2025)](https://openid.net/specs/openid-caep-1_0-final.html)
+- [OpenID Foundation: OpenID RISC Profile Specification 1.0 (Final, 29 August 2025)](https://openid.net/specs/openid-risc-1_0-final.html)
+- [OpenID Foundation: OpenID Connect Back-Channel Logout 1.0 incorporating errata set 1 (Final, 15 December 2023)](https://openid.net/specs/openid-connect-backchannel-1_0.html)
+- [RFC 7009: OAuth 2.0 Token Revocation](https://www.rfc-editor.org/rfc/rfc7009)
+- [RFC 8417: Security Event Token (SET)](https://www.rfc-editor.org/rfc/rfc8417)
+- [RFC 8935: Push-Based Security Event Token (SET) Delivery Using HTTP](https://www.rfc-editor.org/rfc/rfc8935)
+- [RFC 8936: Poll-Based Security Event Token (SET) Delivery Using HTTP](https://www.rfc-editor.org/rfc/rfc8936)
+- [RFC 9493: Subject Identifiers for Security Event Tokens](https://www.rfc-editor.org/rfc/rfc9493)
