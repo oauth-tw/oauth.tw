@@ -15,7 +15,7 @@ sidebar:
 
 </Aside>
 
-實作 OAuth 2.0 與 OpenID Connect（OIDC）涉及大量容易出錯的細節——包含重新導向 URI（Redirect URI）精確比對、`state`／`nonce` 綁定、PKCE 雜湊驗證、JWT 簽章演算法白名單與 JWK Set（JWKS）金鑰輪替。除非有明確的協定實作需求，一般應用程式應直接採用社群長期維護的函式庫或成熟的授權伺服器（Authorization Server），避免從零自行拼裝授權流程與權杖（Token）驗證邏輯。
+實作 OAuth 2.0 與 OpenID Connect（OIDC）涉及大量容易出錯的細節——包含重新導向 URI（Redirect URI）精確比對、`state`／`nonce` 綁定、PKCE 雜湊驗證、JWT 簽章演算法白名單與 JWK Set（JWKS）金鑰輪替。除非有明確的協定實作需求，一般應用程式應直接採用社群長期維護的函式庫或成熟的授權伺服器（Authorization Server），避免從零自行拼裝授權流程與權杖（Token）驗證邏輯。若需先查詢各項擴充規格的 RFC 編號與現行狀態，可先對照 [RFC 與草案對照表](/specs/rfcs/)。
 
 ## 挑選函式庫與授權伺服器的基本檢核點
 
