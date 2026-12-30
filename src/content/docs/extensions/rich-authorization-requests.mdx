@@ -1,0 +1,226 @@
+---
+title: Rich Authorization Requests（RFC 9396）
+description: 以 JSON 結構化的 authorization_details 參數表達細粒度授權：通用欄位、搭配 PAR 與 scope／resource 分工、權杖回應充實、縮減權限、資源伺服器驗證與安全隱私考量
+sidebar:
+  order: 4
+  label: Rich Authorization Requests
+---
+
+> 本文主要依據 RFC 9396，另引用 RFC 6749、RFC 7519、RFC 7591、RFC 7662、RFC 8259、RFC 8414、RFC 8628、RFC 8707、RFC 9068、RFC 9101 與 RFC 9126，內容查證於 2026 年 12 月。
+
+在 OAuth 2.0 中，[`scope`](/getting-started/scope/) 參數適合表達靜態、粗粒度的存取權限（例如「讀取聯絡人清單」），但一旦進入開放銀行轉帳、電子簽章或細粒度檔案存取等需要攜帶**動態交易條件與資源邊界**的情境，單純以空白分隔的字串清單便難以勝任（[RFC 9396 §1](https://www.rfc-editor.org/rfc/rfc9396#section-1)）。
+
+定義於 [RFC 9396](https://www.rfc-editor.org/rfc/rfc9396)（Standards Track）的 <strong>Rich Authorization Requests（RAR）</strong>引入 JSON（[RFC 8259](https://www.rfc-editor.org/rfc/rfc8259)）結構化請求參數 `authorization_details`，讓用戶端（Client）能清楚描述每一項細粒度授權需求，交由授權伺服器（Authorization Server）在同意畫面（Consent Screen）向資源擁有者（Resource Owner）取得明確同意，並由資源伺服器（Resource Server）強制執行。
+
+## 為什麼傳統 `scope` 不夠用？
+
+[RFC 6749 §3.3](https://www.rfc-editor.org/rfc/rfc6749#section-3.3) 定義的 `scope` 是平面的字串集合，在複雜 API 場景下常見兩類瓶頸：
+
+- **無法表達動態交易上下文**：例如「允許將 123.50 歐元轉帳給商戶 A」或「僅對指定雜湊值的兩份合約進行電子簽章」，收款人、金額與文件雜湊每次都不同，無法靠預先列舉靜態 `scope` 涵蓋；若各自發明私有字串拼接語法，又會破壞標準互通性。
+- **跨資源與多條件容易產生歧義**：當同一張存取權杖（Access Token）需要「唯讀目錄 A、可讀寫檔案 X」或跨多個資源伺服器操作時，平面 `scope` 容易出現「`read` 到底套用到郵件還是雲端硬碟」的權限擴張問題（[RFC 9396 §1](https://www.rfc-editor.org/rfc/rfc9396#section-1)、[§12](https://www.rfc-editor.org/rfc/rfc9396#section-12)）。
+
+## `authorization_details` 結構、`type` 與通用欄位（RFC 9396 §2）
+
+`authorization_details` 參數的值是一個 **JSON 陣列**，陣列中每個元素都是描述單一資源或存取需求的 JSON 物件（[RFC 9396 §2](https://www.rfc-editor.org/rfc/rfc9396#section-2)）：
+
+- **必填欄位 `type`（REQUIRED）**：字串識別碼，決定該物件允許包含哪些欄位，在該授權伺服器的脈絡下對所描述的 API 唯一。同一個 `authorization_details` 陣列<strong>可以（MAY）</strong>包含多個相同 `type` 的物件。
+- **`type` 的命名建議（[§2.1](https://www.rfc-editor.org/rfc/rfc9396#section-2.1)）**：API 設計者<strong>建議（RECOMMENDED）</strong>選用不易混淆、容易複製的名稱（例如限用 ASCII 字元）。若該 API 預計部署於多台不同伺服器或作為公開標準，<strong>建議（RECOMMENDED）</strong>使用受設計者控管的防碰撞命名空間（例如自有網域 URI `https://scheme.example.com/payment_initiation`）。需留意，即使以 URI（如 JSON Schema URI）作為 `type`，規範並未假設任何一方會自動反抓或解析該 URI 內容（[§11.3](https://www.rfc-editor.org/rfc/rfc9396#section-11.3)）。
+
+### 五個可重用的通用欄位（RFC 9396 §2.2）
+
+[RFC 9396 §2.2](https://www.rfc-editor.org/rfc/rfc9396#section-2.2) 定義了五個跨 API 通用欄位供設計者選用（非強制要求）；各 API 亦<strong>可以（MAY）</strong>依 `type` 自行擴充專屬欄位（例如轉帳金額 `instructedAmount` 或收款人 `creditorName`）：
+
+| 欄位名稱     | 型別     | 用途說明                                                                                                                                   |
+| ------------ | -------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| `locations`  | 字串陣列 | 資源或資源伺服器位置（通常為 URI），可用來明確指定目標資源伺服器以落實受眾限制（[§12](https://www.rfc-editor.org/rfc/rfc9396#section-12)） |
+| `actions`    | 字串陣列 | 要在資源上執行的操作類型（如 `read`、`write`、`initiate`）                                                                                 |
+| `datatypes`  | 字串陣列 | 請求存取的資料類型（如 `contacts`、`photos`）                                                                                              |
+| `identifier` | 字串     | 指向該 API 下某個特定資源的識別碼（如帳戶或病歷編號）                                                                                      |
+| `privileges` | 字串陣列 | 請求的權限類型或等級（如 `admin`）                                                                                                         |
+
+### 組合語意：單一物件為乘積、多物件為聯集
+
+在同一個物件內並用多個通用欄位時，代表用戶端請求的是所有欄位值的**乘積（所有組合）**（[§2.2](https://www.rfc-editor.org/rfc/rfc9396#section-2.2)）：例如同物件內寫 `actions: ["read", "write"]` 與 `datatypes: ["contacts", "photos"]`，即表示對聯絡人與相片皆請求讀寫權限。若只需「唯讀聯絡人、可寫相片」，應拆成**兩個**同 `type` 的物件放入陣列；核准後的權杖權限則為各物件所代表權限的**聯集**。
+
+### 複合授權範例（開放銀行查詢與轉帳）
+
+以下範例同時請求「讀取帳戶資訊」與「發起單筆 123.50 歐元轉帳」（改編自 [RFC 9396 §2](https://www.rfc-editor.org/rfc/rfc9396#section-2)）：
+
+```json
+[
+  {
+    "type": "account_information",
+    "actions": ["list_accounts", "read_balances", "read_transactions"],
+    "locations": ["https://api.example.com/accounts"]
+  },
+  {
+    "type": "payment_initiation",
+    "actions": ["initiate", "status", "cancel"],
+    "locations": ["https://api.example.com/payments"],
+    "instructedAmount": {
+      "currency": "EUR",
+      "amount": "123.50"
+    },
+    "creditorName": "Merchant A",
+    "creditorAccount": {
+      "iban": "DE02100100109307118603"
+    },
+    "remittanceInformationUnstructured": "Ref Number Merchant"
+  }
+]
+```
+
+## 授權請求：搭配 PAR 與 `scope`／`resource` 分工（RFC 9396 §3–§4、§11.4）
+
+`authorization_details` 可用於所有原本以 `scope` 指定授權需求的流程，包括 [RFC 6749](https://www.rfc-editor.org/rfc/rfc6749) 授權請求、[裝置授權流程（RFC 8628）](/grant-types/device-code/)與後端通道驗證請求（[RFC 9396 §3](https://www.rfc-editor.org/rfc/rfc9396#section-3)）。授權回應本身則未定義任何擴充，仍按原流程回傳授權碼（Authorization Code）與 `state` 等參數（[§4](https://www.rfc-editor.org/rfc/rfc9396#section-4)）。
+
+### 搭配 PAR 傳遞大型結構化請求
+
+若直接將 JSON 序列化並做 `application/x-www-form-urlencoded` 編碼放進瀏覽器 `GET /authorize` 查詢字串，除了容易超出 URL 長度限制，也會讓交易細節暴露於網址列、日誌與 `Referer` 標頭，且易遭前端篡改。因此實作者<strong>可以（MAY）</strong>使用 [Pushed Authorization Requests（PAR，RFC 9126）](/security/pushed-authorization-requests/)搭配 `request_uri`（[RFC 9101](https://www.rfc-editor.org/rfc/rfc9101)），先透過後端 HTTPS `POST` 將 `authorization_details` 推送至授權伺服器（[§3](https://www.rfc-editor.org/rfc/rfc9396#section-3)、[§11.4](https://www.rfc-editor.org/rfc/rfc9396#section-11.4)，表單換行僅為排版便於閱讀）：
+
+```http
+POST /as/par HTTP/1.1
+Host: as.example.com
+Authorization: Basic ZXhhbXBsZS1hcHA6czNjcjN0
+Content-Type: application/x-www-form-urlencoded
+
+response_type=code
+&client_id=example-app
+&redirect_uri=https%3A%2F%2Fapp.example.com%2Fcallback
+&state=af0ifjsldkj
+&code_challenge=E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM
+&code_challenge_method=S256
+&authorization_details=%5B%7B%22type%22%3A%22payment_initiation%22%2C
+  %22actions%22%3A%5B%22initiate%22%2C%22status%22%5D%2C
+  %22locations%22%3A%5B%22https%3A%2F%2Fapi.example.com%2Fpayments%22%5D%2C
+  %22instructedAmount%22%3A%7B%22currency%22%3A%22EUR%22%2C%22amount%22%3A%22123.50%22%7D%7D%5D
+```
+
+### 與 `scope` 和 `resource` 參數的關係
+
+- **與 `scope` 併用（[§3.1](https://www.rfc-editor.org/rfc/rfc9396#section-3.1)）**：`authorization_details` 與 [`scope`](/getting-started/scope/) 可同時出現在同一授權請求中，各自承載獨立的授權需求，以利既有系統逐步遷移；不過規範<strong>建議（RECOMMENDED）</strong>單一 API 只採用其中一種方式。當兩者並存時，授權伺服器<strong>必須（MUST）</strong>合併處理兩組需求，並在同意畫面<strong>必須（MUST）</strong>呈現合併後的完整授權內容。
+- **與 `resource` 參數無關（[§3.2](https://www.rfc-editor.org/rfc/rfc9396#section-3.2)）**：[Resource Indicators（RFC 8707）](/extensions/resource-indicators/)的 `resource` 參數用於進一步界定 `scope` 適用的資源伺服器，但 **`resource` 參數對授權伺服器如何處理 `authorization_details` 沒有任何影響**。在 RAR 中應直接透過 `locations`（或類型專屬欄位）指定目標資源伺服器。
+
+## 同意畫面、權杖回應充實與縮減權限（RFC 9396 §6–§7）
+
+### 權杖回應與授權細節充實（RFC 9396 §7、§7.1）
+
+授權完成後，除了 RFC 6749 原有的權杖回應欄位，授權伺服器<strong>必須（MUST）</strong>在權杖回應中回傳資源擁有者核准並指派給該存取權杖的 `authorization_details`；授權伺服器亦<strong>可以（MAY）</strong>依政策省略部分值。若用戶端在權杖請求中未帶 `authorization_details`，則由授權伺服器依裁量決定指派內容（[§7](https://www.rfc-editor.org/rfc/rfc9396#section-7)）。
+
+實際指派給存取權杖的 `authorization_details` <strong>可以（MAY）</strong>與當初請求不同（[§7.1](https://www.rfc-editor.org/rfc/rfc9396#section-7.1)）：
+
+- **核准子集**：資源擁有者在同意畫面可能只同意部分項目或操作。
+- **授權細節充實（Enrichment）**：當用戶端在請求階段還不知道具體資源識別碼時（例如僅申請「存取帳戶資訊」或「讀取病歷」），使用者可在授權伺服器的同意畫面親自挑選要分享的特定帳戶或病歷，授權伺服器再將選定結果（如 `identifier`、`locations` 或帳戶編號）補入 `authorization_details` 並隨權杖回應傳回給用戶端。是否允許充實由該 `type` 的規格定義決定。
+
+```http
+HTTP/1.1 200 OK
+Content-Type: application/json
+Cache-Control: no-store
+
+{
+  "access_token": "2YotnFZFEjr1zCsicMWpAA",
+  "token_type": "Bearer",
+  "expires_in": 3600,
+  "refresh_token": "tGzv3JOkF0XG5Qx2TlKWIA",
+  "authorization_details": [
+    {
+      "type": "medical_record",
+      "actions": ["read"],
+      "datatypes": ["Patient", "Observation"],
+      "identifier": "patient-541235",
+      "locations": ["https://records.example.com/"]
+    }
+  ]
+}
+```
+
+### 權杖端點縮減權限與比較規則（RFC 9396 §6、§6.1）
+
+在權杖請求中（包含 `authorization_code`、`refresh_token` 與 `client_credentials`），用戶端可附上 `authorization_details` 指定希望核發給本次存取權杖的權限（[§6](https://www.rfc-editor.org/rfc/rfc9396#section-6)）：
+
+- **換取縮減權限的存取權杖**：例如使用者在授權階段同時同意了 `account_information` 與 `payment_initiation`，用戶端可在以授權碼或更新權杖（Refresh Token）換取存取權杖時，只要求單一 `locations`（如 `https://api.example.com/accounts`）或較少的 `actions`（如僅 `list_accounts`），取得受眾限縮、權限更小的存取權杖；此操作**不會改變**資源擁有者先前核准的完整授權（[§6.1](https://www.rfc-editor.org/rfc/rfc9396#section-6.1)）。
+- **驗證底層授權或用戶端政策**：授權伺服器須確認底層授權許可（或 `client_credentials` 的用戶端政策）涵蓋所請求的 `authorization_details`，若超出範圍則以 `invalid_authorization_details` 拒絕（[§6](https://www.rfc-editor.org/rfc/rfc9396#section-6)）。
+- **沒有通用的物件比對演算法（[§6.1](https://www.rfc-editor.org/rfc/rfc9396#section-6.1)）**：由於各 `type` 的欄位語意取決於個別 API 設計（例如某 API 的 `write` 可能隱含 `read`，或 `privileges: ["admin"]` 涵蓋所有讀寫權限），授權伺服器不應僅靠單純的字面 JSON 比對，而應依各 `type` 定義的領域規則判定新請求是否屬於原授權的子集。
+
+## 資源伺服器驗證、錯誤處理與 Metadata（RFC 9396 §5、§8–§10）
+
+### 資源伺服器如何取得 `authorization_details`（RFC 9396 §9）
+
+為讓資源伺服器強制執行使用者同意的細粒度權限，授權伺服器<strong>必須（MUST）</strong>將核准後的 `authorization_details` 提供給資源伺服器，並<strong>可以（MAY）</strong>採用以下兩種標準方式（[§9](https://www.rfc-editor.org/rfc/rfc9396#section-9)）：
+
+- **JWT 存取權杖（[§9.1](https://www.rfc-editor.org/rfc/rfc9396#section-9.1)、[§14.2](https://www.rfc-editor.org/rfc/rfc9396#section-14.2)）**：當存取權杖採用 [JWT（RFC 7519）](/tokens/jwt/)格式（如 [JWT 格式存取權杖（RFC 9068）](/tokens/jwt-access-tokens/)）時，授權伺服器<strong>建議（RECOMMENDED）</strong>將依目標受眾過濾後的 `authorization_details` 作為頂層聲明寫入權杖中，並視資源伺服器需要一併加入 `sub`、交易追蹤碼等聲明。
+- **權杖內省回應（[§9.2](https://www.rfc-editor.org/rfc/rfc9396#section-9.2)、[§14.3](https://www.rfc-editor.org/rfc/rfc9396#section-14.3)）**：若採用不透明權杖搭配[權杖內省（RFC 7662）](/tokens/token-introspection/)，當回應包含授權細節時，<strong>必須（MUST）</strong>以頂層成員 `authorization_details` 傳遞，且其結構<strong>必須（MUST）</strong>與 §2 定義相同（可依發起內省的資源伺服器過濾或擴充）。
+
+以下為內省回應攜帶 `authorization_details` 的範例（JWT 存取權杖酬載亦採用相同的頂層 `authorization_details` 聲明結構）：
+
+```json
+{
+  "active": true,
+  "iss": "https://as.example.com",
+  "sub": "user-24400320",
+  "aud": "https://api.example.com/payments",
+  "exp": 1798621800,
+  "authorization_details": [
+    {
+      "type": "payment_initiation",
+      "actions": ["initiate", "status", "cancel"],
+      "locations": ["https://api.example.com/payments"],
+      "instructedAmount": {
+        "currency": "EUR",
+        "amount": "123.50"
+      },
+      "creditorName": "Merchant A",
+      "creditorAccount": {
+        "iban": "DE02100100109307118603"
+      }
+    }
+  ]
+}
+```
+
+### 錯誤碼：`invalid_authorization_details`（RFC 9396 §5、§8）
+
+授權伺服器<strong>必須（MUST）</strong>拒絕處理未知的 `type` 或不合規的 `authorization_details`。只要陣列內有任何物件符合以下任一條件，授權伺服器<strong>必須（MUST）</strong>中止處理並回傳 `invalid_authorization_details`（[§5](https://www.rfc-editor.org/rfc/rfc9396#section-5)、[§14.6](https://www.rfc-editor.org/rfc/rfc9396#section-14.6)）；權杖端點錯誤回應亦<strong>必須（MUST）</strong>遵循相同規則（[§8](https://www.rfc-editor.org/rfc/rfc9396#section-8)）：
+
+- 包含未知的 `type` 值；
+- `type` 已知但包含該類型未定義的未知欄位；
+- 欄位資料型別不符該 `type` 定義；
+- 欄位值不合法；
+- 缺少該 `type` 的必填欄位。
+
+### Metadata 探索與用戶端宣告（RFC 9396 §10）
+
+- **授權伺服器 Metadata（[RFC 8414](/discovery/authorization-server-metadata/)、[§10](https://www.rfc-editor.org/rfc/rfc9396#section-10)、[§14.4](https://www.rfc-editor.org/rfc/rfc9396#section-14.4)）**：以 JSON 陣列欄位 `authorization_details_types_supported` 宣告伺服器支援哪些 `type`，例如 `["payment_initiation", "account_information"]`。
+- **動態用戶端註冊 Metadata（[RFC 7591](/discovery/dynamic-client-registration/)、[§10](https://www.rfc-editor.org/rfc/rfc9396#section-10)、[§14.5](https://www.rfc-editor.org/rfc/rfc9396#section-14.5)）**：用戶端<strong>可以（MAY）</strong>在註冊時以 JSON 陣列欄位 `authorization_details_types` 聲明自己打算請求的 `type` 清單。
+
+## 安全與隱私考量（RFC 9396 §12–§13）
+
+導入 RAR 時，因請求攜帶高度具體的業務與個人資訊，務必落實 [RFC 9396 §12](https://www.rfc-editor.org/rfc/rfc9396#section-12) 與 [§13](https://www.rfc-editor.org/rfc/rfc9396#section-13) 的防護重點：
+
+- **保護請求免於前端篡改與調換（[§12](https://www.rfc-editor.org/rfc/rfc9396#section-12)）**：走使用者代理的授權請求容易被使用者或中介篡改。只要 `authorization_details` 的完整性攸關安全（如金額或收款帳號），用戶端<strong>必須（MUST）</strong>加以保護——透過簽章 Request Object（[RFC 9101](https://www.rfc-editor.org/rfc/rfc9101)）或搭配 [PAR（RFC 9126）](/security/pushed-authorization-requests/)以 `request_uri` 傳遞。
+- **嚴格 JSON 字串比對與輸入清理（[§12](https://www.rfc-editor.org/rfc/rfc9396#section-12)）**：所有字串相等比對須依 [RFC 8259](https://www.rfc-editor.org/rfc/rfc8259) 進行，不可套用額外轉換或正規化；授權伺服器亦<strong>必須（MUST）</strong>妥善清理與處理傳入的 `authorization_details` 資料，防止同意畫面 XSS 或後端注入攻擊。
+- **善用 `locations` 達成多資源受眾限制（[§12](https://www.rfc-editor.org/rfc/rfc9396#section-12)）**：在多資源伺服器環境下，明確以 `locations` 綁定各權限歸屬的資源伺服器，並在核發 JWT 存取權杖或回應內省時依受眾過濾，避免寬鬆權限遭誤用於其他 API。
+- **防止敏感個資外洩（[§13](https://www.rfc-editor.org/rfc/rfc9396#section-13)）**：若 `authorization_details` 含有敏感個人資料，須避免經瀏覽器網址列、紀錄或 `Referer` 標頭外洩，應採用加密 Request Object（[RFC 9101](https://www.rfc-editor.org/rfc/rfc9101)）或經端對端加密後端通道傳送的 [PAR（RFC 9126）](/security/pushed-authorization-requests/)。
+- **留意同意畫面解密外洩與最小知悉原則（[§13](https://www.rfc-editor.org/rfc/rfc9396#section-13)）**：即使請求經過加密，攻擊者仍可能將截獲的加密請求注入自控裝置，利用授權伺服器的同意畫面把解密後的個資明文呈現出來；實作時應考量此風險（例如部分遮罩敏感資訊，或於使用者驗證後確認工作階段脈絡一致）。此外，授權伺服器應依本地政策以最小知悉原則（need to know）將 `authorization_details` 分享給用戶端與各資源伺服器。
+
+<Aside type="tip" title="在系統中落地 RAR 的實務步驟">
+
+依 [RFC 9396 §11.1–§11.2](https://www.rfc-editor.org/rfc/rfc9396#section-11.1)，部署 RAR 通常依序完成：（1）定義 API 的 `type` 與欄位結構並公布於 `authorization_details_types_supported`；（2）搭配 PAR 接收與嚴格驗證 `authorization_details`；（3）為每種 `type` 客製化同意畫面呈現與必要的充實邏輯，並將核准結果隨授權持久化；（4）依受眾過濾後寫入存取權杖或內省回應，由資源伺服器逐項核對後放行。
+
+</Aside>
+
+## 參考資料
+
+- [RFC 9396: OAuth 2.0 Rich Authorization Requests](https://www.rfc-editor.org/rfc/rfc9396)
+- [RFC 6749: The OAuth 2.0 Authorization Framework](https://www.rfc-editor.org/rfc/rfc6749)
+- [RFC 7519: JSON Web Token (JWT)](https://www.rfc-editor.org/rfc/rfc7519)
+- [RFC 7591: OAuth 2.0 Dynamic Client Registration Protocol](https://www.rfc-editor.org/rfc/rfc7591)
+- [RFC 7662: OAuth 2.0 Token Introspection](https://www.rfc-editor.org/rfc/rfc7662)
+- [RFC 8259: The JavaScript Object Notation (JSON) Data Interchange Format](https://www.rfc-editor.org/rfc/rfc8259)
+- [RFC 8414: OAuth 2.0 Authorization Server Metadata](https://www.rfc-editor.org/rfc/rfc8414)
+- [RFC 8628: OAuth 2.0 Device Authorization Grant](https://www.rfc-editor.org/rfc/rfc8628)
+- [RFC 8707: Resource Indicators for OAuth 2.0](https://www.rfc-editor.org/rfc/rfc8707)
+- [RFC 9068: JSON Web Token (JWT) Profile for OAuth 2.0 Access Tokens](https://www.rfc-editor.org/rfc/rfc9068)
+- [RFC 9101: The OAuth 2.0 Authorization Framework: JWT-Secured Authorization Request (JAR)](https://www.rfc-editor.org/rfc/rfc9101)
+- [RFC 9126: OAuth 2.0 Pushed Authorization Requests](https://www.rfc-editor.org/rfc/rfc9126)
+- [OAuth.net: Rich Authorization Requests](https://oauth.net/2/rich-authorization-requests/)

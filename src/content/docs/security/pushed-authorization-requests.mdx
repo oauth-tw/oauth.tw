@@ -17,7 +17,7 @@ sidebar:
 
 - 缺乏完整性與來源驗證：URL 查詢參數未受密碼學保護，攻擊者或終端使用者可在瀏覽器端任意篡改 `scope` 或交易參數（例如調換付款上下文）。雖然事後檢查能偵測部分異動，但在授權開始前就杜絕篡改更為可靠。
 - 缺乏機密性與意外外洩風險：即使授權端點強制使用 HTTPS，請求參數仍以明文經過瀏覽器網址列，容易寫入網頁伺服器日誌、瀏覽器歷史紀錄，或透過 `Referer` 標頭外洩給第三方網站；當請求包含個人識別資訊（PII）或開放銀行、電子身分等受監管資料時，風險尤為顯著。
-- URL 長度限制：隨著精細授權資料（如 Rich Authorization Requests 或複雜的 OpenID Connect 請求）普及，查詢字串動輒膨脹到數千字元，容易超出瀏覽器、代理伺服器或行動平台可接受的 URL 上限而導致請求失敗。
+- URL 長度限制：隨著精細授權資料（如 [Rich Authorization Requests](/extensions/rich-authorization-requests/) 或複雜的 OpenID Connect 請求）普及，查詢字串動輒膨脹到數千字元，容易超出瀏覽器、代理伺服器或行動平台可接受的 URL 上限而導致請求失敗。
 
 此外，PAR 還帶來一項額外效益：傳統流程直到權杖端點才驗證用戶端，而 PAR 讓授權伺服器在任何使用者登入或同意互動開始前，就能先透過後端請求完成機密[用戶端認證](/getting-started/client-authentication/)並驗證請求參數，從而更早拒絕偽冒用戶端、篡改或濫用授權請求的行為（[RFC 9126 §1](https://www.rfc-editor.org/rfc/rfc9126#section-1)）。
 
