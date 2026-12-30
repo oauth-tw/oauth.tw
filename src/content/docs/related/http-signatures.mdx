@@ -1,0 +1,205 @@
+---
+title: HTTP Message Signatures（RFC 9421）
+description: 依據 RFC 9421 與 RFC 9530 說明 HTTP 訊息簽章的運作原理、簽章基底（Signature Base）、Signature-Input 與 Signature 標頭、Content-Digest 主體完整性保護，以及與 DPoP 和 Mutual TLS 的比較。
+sidebar:
+  order: 5
+  label: HTTP Message Signatures
+---
+
+> 本文依據 [RFC 9421](https://www.rfc-editor.org/rfc/rfc9421)（_HTTP Message Signatures_，2024 年 2 月）與 [RFC 9530](https://www.rfc-editor.org/rfc/rfc9530)（_Digest Fields_，2024 年 2 月），並參考 [RFC 7239](https://www.rfc-editor.org/rfc/rfc7239)、[RFC 8941](https://www.rfc-editor.org/rfc/rfc8941)（後由 [RFC 9651](https://www.rfc-editor.org/rfc/rfc9651) 於 2024 年 9 月取代）、[RFC 9110](https://www.rfc-editor.org/rfc/rfc9110)、[RFC 8705](https://www.rfc-editor.org/rfc/rfc8705)、[RFC 9440](https://www.rfc-editor.org/rfc/rfc9440)、[RFC 9449](https://www.rfc-editor.org/rfc/rfc9449)、[RFC 9635](https://www.rfc-editor.org/rfc/rfc9635) 與歷史草案 [`draft-cavage-http-signatures-12`](https://datatracker.ietf.org/doc/html/draft-cavage-http-signatures-12)（已過期），內容查證於 2026 年 12 月。
+
+**[RFC 9421](https://www.rfc-editor.org/rfc/rfc9421)**（2024 年 2 月由 IETF HTTPBIS 工作小組發布）定義了一套在**應用層**為 HTTP 訊息建立、編碼與驗證數位簽章或訊息驗證碼（Message Authentication Code，MAC）的標準機制。它演進自早期由 Cavage 提出的個人草案《Signing HTTP Messages》（[`draft-cavage-http-signatures-12`](https://datatracker.ietf.org/doc/html/draft-cavage-http-signatures-12)，已過期），解決了傳統將整份 HTTP 訊息視為單一原始位元組串簽章時容易失效的問題。
+
+## 為什麼需要 HTTP Message Signatures？
+
+TLS 能保護兩個相鄰連線端點之間的傳輸安全，但在現代多層架構中，一筆 HTTP 請求與回應往往會穿越 CDN、負載平衡器、API Gateway 與反向代理，中途經歷多次 TLS 終止與合法的 HTTP 訊息轉換（[RFC 9421 §1.3](https://www.rfc-editor.org/rfc/rfc9421#section-1.3)）：
+
+- **中介層允許合法改寫訊息**：依 [RFC 9110](https://www.rfc-editor.org/rfc/rfc9110)，代理伺服器可重排不同名稱的標頭（[§5.3](https://www.rfc-editor.org/rfc/rfc9110#section-5.3)）、合併同名標頭（[§5.2](https://www.rfc-editor.org/rfc/rfc9110#section-5.2)）、新增 `Via`（[§7.6.3](https://www.rfc-editor.org/rfc/rfc9110#section-7.6.3)）或 `Forwarded`（[RFC 7239 §4](https://www.rfc-editor.org/rfc/rfc7239#section-4)）欄位、改變標頭名稱大小寫，甚至在 HTTP/1.1 與 HTTP/2 之間轉譯。
+- **選擇性涵蓋目標元件**：RFC 9421 不簽署整份原始電文，而是讓簽章者精確挑選必須保護的 HTTP 標頭欄位與衍生元件（Derived Component），把這些元件正規化為<strong>簽章基底（Signature Base）</strong>後再行簽章，使簽章能安全穿透不改動核心語意的中介層。
+- **同時涵蓋請求、回應與主體摘要**：RFC 9421 不僅能保護 HTTP 請求，也能簽署 HTTP 回應並透過 `;req` 旗標綁定原請求元件（[§2.4](https://www.rfc-editor.org/rfc/rfc9421#section-2.4)）；搭配 [RFC 9530](https://www.rfc-editor.org/rfc/rfc9530) 定義的 `Content-Digest` 標頭，更能把請求或回應主體的雜湊摘要納入簽章保護範圍（[RFC 9421 §7.2.8](https://www.rfc-editor.org/rfc/rfc9421#section-7.2.8)）。
+
+在 OAuth 與相關授權協定中，HTTP Message Signatures 常被用作持有證明（Proof of Possession）機制，在應用層將[存取權杖（Access Token）](/tokens/access-tokens/)綁定至發送者金鑰（Sender-Constrained Token），彌補傳統 [Bearer 權杖](/tokens/bearer-tokens/)外洩即可重放的風險，讓授權伺服器（Authorization Server，AS）與資源伺服器（Resource Server，RS）確認呼叫方持有對應私密金鑰且訊息未遭竄改；同時也是 [GNAP（RFC 9635）](/related/gnap/)內建的 `"httpsig"` 金鑰證明方法（[RFC 9635 §7.3.1](https://www.rfc-editor.org/rfc/rfc9635#section-7.3.1)），並在高安全 API 與開放銀行場景中廣泛運用。
+
+<Aside type="note" title="HTTP Message Signatures 不能取代 TLS">
+  依 [RFC 9421
+  §7.1.2](https://www.rfc-editor.org/rfc/rfc9421#section-7.1.2)，HTTP
+  訊息簽章僅提供涵蓋元件的完整性與來源驗證，**不提供機密性**。部署時仍須搭配 TLS
+  保護傳輸中的內容，並防止攻擊者側錄簽章標頭進而發動重放攻擊。
+</Aside>
+
+## 整體簽章與驗證流程
+
+下圖呈現用戶端（Client）對一筆附有 JSON 主體的 API 請求計算摘要與簽章，並由資源伺服器驗證（以及選擇性回簽 HTTP 回應）的完整步驟（[RFC 9421 §3.1](https://www.rfc-editor.org/rfc/rfc9421#section-3.1)、[§3.2](https://www.rfc-editor.org/rfc/rfc9421#section-3.2)）：
+
+```mermaid
+sequenceDiagram
+    participant C as 用戶端<br/>(Signer)
+    participant S as 資源伺服器<br/>(Verifier)
+
+    Note over C: (1) 計算主體 Content-Digest<br/>組合簽章基底並以私密金鑰簽章
+    C->>S: (2) POST /transfers<br/>Content-Digest + Signature-Input + Signature
+    Note over S: (3) 解析標頭、依序重建簽章基底<br/>取得信任公開金鑰並驗證簽章
+    Note over S: (4) 重新計算主體雜湊核對<br/>Content-Digest 並檢查效期／nonce
+    S-->>C: (5) 200 OK（可選：附回應<br/>Signature-Input 與 Signature）
+    Note over C: (6) 驗證回應簽章與<br/>req 綁定的原請求元件
+```
+
+流程分為六個階段：用戶端先對請求主體計算 `Content-Digest`，依序組合所選元件成為簽章基底並以私密金鑰簽章（步驟 `(1)`），再透過 `Content-Digest`、`Signature-Input` 與 `Signature` 三個標頭送出請求（步驟 `(2)`）。資源伺服器收到後先解析成對的簽章標籤，檢查必要涵蓋元件、演算法白名單與信任金鑰，按相同順序重建簽章基底並驗證簽章（步驟 `(3)`），同時重新計算主體雜湊比對 `Content-Digest` 並確認時間窗或 `nonce` 未重放（步驟 `(4)`）。若系統要求雙向防竄改，伺服器亦可對回應狀態碼、回應摘要及透過 `;req` 參照的原請求涵蓋元件加上簽章（步驟 `(5)`），由用戶端驗證回應確實對應剛剛發出的請求（步驟 `(6)`）。
+
+## HTTP 訊息元件（RFC 9421 §2）
+
+RFC 9421 把可納入簽章的 HTTP 訊息片段統稱為**涵蓋元件（Covered Components）**，分為兩大類：HTTP 欄位與衍生元件。
+
+### HTTP 欄位（HTTP Fields，§2.1）
+
+任何 HTTP 標頭欄位（如 `content-type`、`content-digest`、`authorization`、`date`）皆可作為元件納入簽章（[RFC 9421 §2.1](https://www.rfc-editor.org/rfc/rfc9421#section-2.1)）：
+
+- **名稱強制小寫**：雖然 HTTP 欄位名稱本身不分大小寫，但作為元件名稱時<strong>必須（MUST）</strong>轉為小寫（例如 `"content-type"`、`"content-digest"`）。
+- **多值合併規則**：同名標頭若有多行，<strong>必須（MUST）</strong>依 [RFC 9110 §5.2](https://www.rfc-editor.org/rfc/rfc9110#section-5.2) 以單一逗號加單一空白（`, `）串接；為了避免中介層重組空白造成驗章失敗，規格<strong>建議（RECOMMENDED）</strong>被簽署的欄位在訊息中僅出現一次。
+- **元件參數（Component Parameters）**：元件識別碼可在雙引號後加上分號參數微調取值方式，包含 `sf`（以嚴格結構化欄位序列化，[§2.1.1](https://www.rfc-editor.org/rfc/rfc9421#section-2.1.1)）、`key`（僅取字典型標頭中的單一成員，[§2.1.2](https://www.rfc-editor.org/rfc/rfc9421#section-2.1.2)）、`bs`（以位元組序列封裝非正規值，[§2.1.3](https://www.rfc-editor.org/rfc/rfc9421#section-2.1.3)）、`tr`（取自 trailer 欄位，[§2.1.4](https://www.rfc-editor.org/rfc/rfc9421#section-2.1.4)），以及用於回應簽章的 `req`（取自觸發該回應的原請求，[§2.4](https://www.rfc-editor.org/rfc/rfc9421#section-2.4)）。
+
+### 衍生元件（Derived Components，§2.2）
+
+除了標頭之外，HTTP 請求行與回應狀態碼等控制資料（Control Data）以**衍生元件**表示。依 [RFC 9421 §2.2](https://www.rfc-editor.org/rfc/rfc9421#section-2.2)，衍生元件名稱<strong>必須（MUST）</strong>以 `@` 開頭——由於 [RFC 9110 §5.1](https://www.rfc-editor.org/rfc/rfc9110#section-5.1) 禁止 HTTP 欄位名稱包含 `@`，實作<strong>必須（MUST）</strong>將衍生元件與一般標頭分開處理（[§7.5.1](https://www.rfc-editor.org/rfc/rfc9421#section-7.5.1)）：
+
+| 衍生元件名稱      | 適用訊息 | 取值內容與規範章節                                                                                                                                                                                                                                                                                                                                                                                                                |
+| ----------------- | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `@method`         | 請求     | HTTP 請求方法，例如 `POST`、`GET`（[§2.2.1](https://www.rfc-editor.org/rfc/rfc9421#section-2.2.1)）                                                                                                                                                                                                                                                                                                                               |
+| `@target-uri`     | 請求     | 完整目標 URI，例如 `https://api.example.com/transfers?limit=10`（[§2.2.2](https://www.rfc-editor.org/rfc/rfc9421#section-2.2.2)）                                                                                                                                                                                                                                                                                                 |
+| `@authority`      | 請求     | 目標 URI 的主機與選用連接埠（正規化為小寫），例如 `api.example.com`（[§2.2.3](https://www.rfc-editor.org/rfc/rfc9421#section-2.2.3)）                                                                                                                                                                                                                                                                                             |
+| `@scheme`         | 請求     | 目標 URI 的協定方案（小寫），例如 `https`（[§2.2.4](https://www.rfc-editor.org/rfc/rfc9421#section-2.2.4)）                                                                                                                                                                                                                                                                                                                       |
+| `@request-target` | 請求     | HTTP 請求目標（含路徑與查詢字串），例如 `/transfers?limit=10`（[§2.2.5](https://www.rfc-editor.org/rfc/rfc9421#section-2.2.5)）                                                                                                                                                                                                                                                                                                   |
+| `@path`           | 請求     | 目標 URI 的絕對路徑部分，例如 `/transfers`（[§2.2.6](https://www.rfc-editor.org/rfc/rfc9421#section-2.2.6)）                                                                                                                                                                                                                                                                                                                      |
+| `@query`          | 請求     | 目標 URI 的查詢字串（含前導 `?`，無查詢參數時為 `?`）（[§2.2.7](https://www.rfc-editor.org/rfc/rfc9421#section-2.2.7)）                                                                                                                                                                                                                                                                                                           |
+| `@query-param`    | 請求     | 依必填參數 `name` 取出單一表單查詢參數值（例如 `"@query-param";name="limit"`），可依任意順序獨立納入（[§2.2.8](https://www.rfc-editor.org/rfc/rfc9421#section-2.2.8)），並可在 Web 框架會改寫查詢字串時取代 `@query`（[§7.2.3](https://www.rfc-editor.org/rfc/rfc9421#section-7.2.3)）；若同名參數在請求中重複出現，<strong>絕對不能（MUST NOT）</strong>納入，<strong>建議（RECOMMENDED）</strong>改以 `@query` 簽署完整查詢字串 |
+| `@status`         | 回應     | 三位數 HTTP 回應狀態碼，例如 `200`（[§2.2.9](https://www.rfc-editor.org/rfc/rfc9421#section-2.2.9)）                                                                                                                                                                                                                                                                                                                              |
+
+### 主體完整性：`Content-Digest` 與 `Repr-Digest`（RFC 9530）
+
+[RFC 9421 §7.2.8](https://www.rfc-editor.org/rfc/rfc9421#section-7.2.8) 明確指出，RFC 9421 **本身不直接簽署 HTTP 訊息主體**。若需要防止請求或回應的 JSON／表單主體遭竄改，應搭配同月發布的 **[RFC 9530](https://www.rfc-editor.org/rfc/rfc9530)**（_Digest Fields_）：
+
+- **`Content-Digest`（[RFC 9530 §2](https://www.rfc-editor.org/rfc/rfc9530#section-2)）**：對實際傳輸的訊息內容（Content，含內容編碼如 gzip 後的位元組）計算雜湊；實務上最常用於 API 請求與回應主體簽章。
+- **`Repr-Digest`（[RFC 9530 §3](https://www.rfc-editor.org/rfc/rfc9530#section-3)）**：對完整的資源表示資料（Representation Data，適用於部分範圍請求或 `HEAD` 等情境）計算雜湊。
+
+兩者皆採用結構化欄位（Structured Fields，RFC 9421 與 RFC 9530 引用 [RFC 8941](https://www.rfc-editor.org/rfc/rfc8941)，該規格後於 2024 年 9 月由 [RFC 9651](https://www.rfc-editor.org/rfc/rfc9651) 取代）的 Dictionary 格式，以雜湊演算法名稱為鍵、Base64 位元組序列（`:...:`）為值，例如 `sha-256=:...:` 或 `sha-512=:...:`。驗證方除了驗章之外，務必自行對收到的主體重算雜湊並核對與 `Content-Digest` 一致，才能真正保護主體完整性。
+
+## 簽章參數、標頭格式與簽章基底
+
+### 簽章參數（Signature Parameters，RFC 9421 §2.3）
+
+每次簽章都會在簽章基底的最後一行附上特殊的 `@signature-params` 元件，記錄**涵蓋元件的有序清單**與**簽章中繼資料參數**。依 [RFC 9421 §2.3](https://www.rfc-editor.org/rfc/rfc9421#section-2.3)，`@signature-params` <strong>必須（REQUIRED）</strong>出現在簽章基底最後一行，且<strong>絕對不能（MUST NOT）</strong>列於涵蓋元件清單之內：
+
+| 參數名稱  | 結構化欄位型別 | 意義與規範要求（[RFC 9421 §2.3](https://www.rfc-editor.org/rfc/rfc9421#section-2.3)）                                                                                     |
+| --------- | -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `created` | Integer        | 簽章建立的 UNIX 時間戳記（整數秒，不支援次秒精度）；規格<strong>建議（RECOMMENDED）</strong>包含                                                                          |
+| `expires` | Integer        | 簽章過期的 UNIX 時間戳記（整數秒），作為驗證方判斷有效期限的提示                                                                                                          |
+| `nonce`   | String         | 單次請求專用的隨機唯一字串，用於防止簽章重放（[§7.2.2](https://www.rfc-editor.org/rfc/rfc9421#section-7.2.2)）                                                            |
+| `alg`     | String         | 明確宣告簽章演算法；若使用此參數，值<strong>必須（MUST）</strong>取自 IANA HTTP Signature Algorithms 登錄表（[§3.3](https://www.rfc-editor.org/rfc/rfc9421#section-3.3)） |
+| `keyid`   | String         | 驗證用公開金鑰或共用金鑰的識別碼，供驗證方查詢受信任金鑰材料                                                                                                              |
+| `tag`     | String         | 應用程式或協定專屬標籤（例如 GNAP 規定 `tag="gnap"`），供驗證方篩選待檢查的相關簽章（[§7.2.7](https://www.rfc-editor.org/rfc/rfc9421#section-7.2.7)）                     |
+
+[RFC 9421 §6.2.2](https://www.rfc-editor.org/rfc/rfc9421#section-6.2.2) 在 IANA 初始登錄了六種簽章演算法識別碼：`rsa-pss-sha512`（[§3.3.1](https://www.rfc-editor.org/rfc/rfc9421#section-3.3.1)）、`rsa-v1_5-sha256`（[§3.3.2](https://www.rfc-editor.org/rfc/rfc9421#section-3.3.2)）、`hmac-sha256`（[§3.3.3](https://www.rfc-editor.org/rfc/rfc9421#section-3.3.3)）、`ecdsa-p256-sha256`（[§3.3.4](https://www.rfc-editor.org/rfc/rfc9421#section-3.3.4)）、`ecdsa-p384-sha384`（[§3.3.5](https://www.rfc-editor.org/rfc/rfc9421#section-3.3.5)）與 `ed25519`（[§3.3.6](https://www.rfc-editor.org/rfc/rfc9421#section-3.3.6)）。若演算法可由金鑰材料本身（例如金鑰上的演算法欄位）決定，驗證方會依 [§3.2 步驟 6.3](https://www.rfc-editor.org/rfc/rfc9421#section-3.2) 採用該演算法；特別是採用 JOSE／JWS 簽章演算法時（[§3.3.7](https://www.rfc-editor.org/rfc/rfc9421#section-3.3.7)），由於 JWA 名稱並未登錄在 HTTP Signature Algorithms 登錄表中，顯式的 `alg` 參數**完全不會使用**，而是透過 JWK 等金鑰中繼資料表達演算法。
+
+### 三個核心 HTTP 標頭（§4、§5）
+
+RFC 9421 透過三個結構化欄位標頭（[RFC 8941](https://www.rfc-editor.org/rfc/rfc8941)／[RFC 9651](https://www.rfc-editor.org/rfc/rfc9651) Dictionary 語法）承載與協商簽章：
+
+- **`Signature-Input`（[§4.1](https://www.rfc-editor.org/rfc/rfc9421#section-4.1)）**：Dictionary 欄位，鍵為簽章標籤（如 `sig1`），值為帶參數的 Inner List，內容<strong>必須（MUST）</strong>與簽章基底中 `@signature-params` 的序列化字串完全一致（包含元件順序與參數順序）。雖然規格允許置於 trailer，但因中介層可丟棄 trailer，<strong>建議（RECOMMENDED）</strong>僅作為一般標頭傳送。
+- **`Signature`（[§4.2](https://www.rfc-editor.org/rfc/rfc9421#section-4.2)）**：Dictionary 欄位，使用與 `Signature-Input` 相同的簽章標籤為鍵，值為原始簽章位元組的 Base64 位元組序列（`:...:`）。同一份訊息可透過不同標籤（如 `sig1`、`proxy1`）攜帶**多重簽章**，支援多演算法過渡或反向代理疊加簽章（[§4.3](https://www.rfc-editor.org/rfc/rfc9421#section-4.3)）。
+- **`Accept-Signature`（[§5.1](https://www.rfc-editor.org/rfc/rfc9421#section-5.1)）**：用於向對方請求在後續 HTTP 訊息加上簽章，並可指定期望涵蓋的元件清單、是否包含 `created`／`expires` 以及伺服器核發的挑戰 `nonce`。
+
+### 完整請求與簽章基底範例（RFC 9421 §2.5）
+
+以下是一筆 `POST /transfers` 請求範例，針對 `@method`、`@authority`、`@path`、`content-type` 與 `content-digest` 五個元件以 `ed25519` 簽章。其中 `Content-Digest` 與 `Content-Length` 為下方 56 位元組 JSON 主體的確切 SHA-256 Base64 摘要與位元組長度，`Signature` 則為符合 64 位元組 Ed25519 簽章長度的示意值（未另附測試公開金鑰）：
+
+```http
+POST /transfers HTTP/1.1
+Host: api.example.com
+Content-Type: application/json
+Content-Length: 56
+Content-Digest: sha-256=:moTkXPEj4CElEZ9+AtvsxAi3TY2s9qWU3GtKU/Tgj+Y=:
+Signature-Input: sig1=("@method" "@authority" "@path" "content-type" "content-digest");created=1798675200;expires=1798675500;keyid="client-ed25519-2026";alg="ed25519";nonce="b3k2pp5k7z-50gnwp.yjr"
+Signature: sig1=:YgzMlsfie8TysNxeyVu7ZS6XOOSpIGgqXuEBPDGGWMlWjieeSEj5cpayQGwq5ymNBz4JEbBdxDSSEwOet6nFCQ==:
+
+{"amount":1250,"currency":"TWD","recipient":"acct-9021"}
+```
+
+> 若在 [GNAP（RFC 9635）](/related/gnap/)中搭配[存取權杖](/tokens/access-tokens/)呼叫資源伺服器，[RFC 9635 §7.3.1](https://www.rfc-editor.org/rfc/rfc9635#section-7.3.1) 規定涵蓋元件<strong>必須（MUST）</strong>包含 `"@method"`、`"@target-uri"`、`"authorization"`（以及有請求內容時的 `"content-digest"`），簽章參數<strong>必須（MUST）</strong>包含 `tag="gnap"` 與 `created`，且<strong>絕對不能（MUST NOT）</strong>包含顯式的 `alg` 參數（演算法改由金鑰材料或 `proof` 物件決定），因此不能直接把 `tag="gnap"` 套用到上方含有 `alg="ed25519"` 的一般範例。
+
+簽章者與驗證方依 [RFC 9421 §2.5](https://www.rfc-editor.org/rfc/rfc9421#section-2.5) 演算法組出的 ASCII <strong>簽章基底（Signature Base）</strong>如下：
+
+```text
+"@method": POST
+"@authority": api.example.com
+"@path": /transfers
+"content-type": application/json
+"content-digest": sha-256=:moTkXPEj4CElEZ9+AtvsxAi3TY2s9qWU3GtKU/Tgj+Y=:
+"@signature-params": ("@method" "@authority" "@path" "content-type" "content-digest");created=1798675200;expires=1798675500;keyid="client-ed25519-2026";alg="ed25519";nonce="b3k2pp5k7z-50gnwp.yjr"
+```
+
+組建簽章基底時須嚴格遵守 [RFC 9421 §2.5](https://www.rfc-editor.org/rfc/rfc9421#section-2.5) 的正規化規則：
+
+1. 每個元件名稱以雙引號包覆（依 [RFC 8941](https://www.rfc-editor.org/rfc/rfc8941)／[RFC 9651](https://www.rfc-editor.org/rfc/rfc9651) 嚴格序列化），若有元件參數則緊接在右引號外（如 `"@method";req`），後接一個冒號與一個空白（`: `）及正規化後的元件值。
+2. 每一行元件之間以單一換行字元 LF（`\n`）分隔；**最後一行 `"@signature-params"` 結尾沒有換行字元**。
+3. 整個簽章基底必須為純 ASCII 字串；若出現重複的元件識別碼、不支援的參數、無法解析的缺失標頭，或在請求訊息中誤用 `;req`，實作<strong>必須（MUST）</strong>立即回報錯誤並中止產生簽章基底。
+
+### 回應簽章與綁定原請求（RFC 9421 §2.4）
+
+當資源伺服器針對已簽章的請求回傳簽章回應（例如確認交易受理回執未被中間人替換或對應到另一筆請求），[RFC 9421 §2.4](https://www.rfc-editor.org/rfc/rfc9421#section-2.4) 指出回應簽章者<strong>應該（SHOULD）</strong>以 `;req` 旗標將原請求簽章涵蓋的所有元件一併納入回應簽章，以避免碰撞攻擊（[§7.3.7](https://www.rfc-editor.org/rfc/rfc9421#section-7.3.7)）。此外，雖然語法上可以把原請求的 `Signature` 或 `Signature-Input` 欄位納入回應簽章，但 [§2.4](https://www.rfc-editor.org/rfc/rfc9421#section-2.4) 明確標示此做法<strong>不建議使用（NOT RECOMMENDED）</strong>，因為對簽章再簽章並不具備傳遞性覆蓋效果，且容易遭受 [§7.3.7](https://www.rfc-editor.org/rfc/rfc9421#section-7.3.7) 所述的攻擊：
+
+```http
+HTTP/1.1 200 OK
+Content-Type: application/json
+Content-Length: 45
+Content-Digest: sha-256=:KcYXu7oFrOxxsA8nC1mMcjIFzNapnCtq2YIDkpA0XPY=:
+Signature-Input: resp1=("@status" "content-type" "content-digest" "@method";req "@authority";req "@path";req "content-type";req "content-digest";req);created=1798675201;keyid="rs-ed25519-2026";alg="ed25519"
+Signature: resp1=:...Base64SignatureBytes...:
+
+{"status":"accepted","transfer_id":"tx-7841"}
+```
+
+上例中的 `Content-Digest` 為回應主體的確切 SHA-256 Base64 摘要，`Signature` 的 `:...Base64SignatureBytes...:` 則為簽章位元組佔位符。
+
+## 安全性考量與常見陷阱（RFC 9421 §7）
+
+實作或審查 RFC 9421 系統時，應特別注意以下四類風險：
+
+- **覆蓋範圍不足（[§7.2.1](https://www.rfc-editor.org/rfc/rfc9421#section-7.2.1)）**：未列入涵蓋元件的標頭或未經 `Content-Digest` 保護的主體都可被攻擊者任意竄改而不破壞簽章。驗證方應透過應用層政策強制檢查必要元件皆已納入（[§3.2.1](https://www.rfc-editor.org/rfc/rfc9421#section-3.2.1)），且只信任已被簽署的訊息元件。
+- **簽章重放（[§7.2.2](https://www.rfc-editor.org/rfc/rfc9421#section-7.2.2)）**：覆蓋範圍過少時，同一組簽章甚至能貼到另一筆請求上通過驗證。應同時覆蓋足以唯一識別該請求的元件，搭配短效的 `created`／`expires` 時間窗與一次性 `nonce`（或以 `Accept-Signature` 下發新鮮 `nonce`）。
+- **金鑰與演算法降級／混淆（[§7.3.4](https://www.rfc-editor.org/rfc/rfc9421#section-7.3.4)、[§7.3.6](https://www.rfc-editor.org/rfc/rfc9421#section-7.3.6)）**：驗證方絕不可盲信訊息裡的 `alg` 或 `keyid`，<strong>必須（MUST）</strong>檢查 `keyid` 對應的金鑰是否受信任（[§3.2 步驟 5](https://www.rfc-editor.org/rfc/rfc9421#section-3.2)），依 [§3.2 步驟 6](https://www.rfc-editor.org/rfc/rfc9421#section-3.2) 驗證演算法落於應用允許清單且各來源宣告一致，並於 [§3.2 步驟 8](https://www.rfc-editor.org/rfc/rfc9421#section-3.2) 確認金鑰材料適用於該演算法。此外，對稱式 `hmac-sha256` 讓驗證方也能偽造簽章，多方環境應優先選用非對稱演算法（[§7.3.3](https://www.rfc-editor.org/rfc/rfc9421#section-7.3.3)）。
+- **多重簽章與 `tag` 參數碰撞（[§7.2.7](https://www.rfc-editor.org/rfc/rfc9421#section-7.2.7)）**：同一份 HTTP 訊息可能同時攜帶多個系統加上的簽章。雖然應用程式可約定專屬 `tag` 來區分相關簽章，但因 `tag` 屬公開欄位，**無法阻止攻擊者使用相同的 `tag` 值**；驗證方僅應以 `tag` 篩選待檢查的簽章，仍須對每筆簽章完整驗證涵蓋元件是否足夠（[§7.2.1](https://www.rfc-editor.org/rfc/rfc9421#section-7.2.1)）。
+
+## 與 DPoP、Mutual TLS 的比較
+
+在 OAuth 與高安全 API 生態中，HTTP Message Signatures（RFC 9421）、[DPoP（RFC 9449）](/security/dpop/)與 [Mutual TLS（RFC 8705）](/security/mtls/)都能建立私密金鑰持有證明，但三者在保護層級、覆蓋範圍與基礎設施成本上各有側重：
+
+| 比較面向                  | HTTP Message Signatures（RFC 9421）                                                                                                                                                | DPoP（[RFC 9449](/security/dpop/)）                                                                                                                                                                                                                                                                                                                            | Mutual TLS（[RFC 8705](/security/mtls/)）                                                                                                                                           |
+| ------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **保護層級**              | 應用層（HTTP 訊息標頭 `Signature-Input`／`Signature`）                                                                                                                             | 應用層（每筆 HTTP 請求附帶私密金鑰簽署的 `DPoP` JWT 標頭）                                                                                                                                                                                                                                                                                                     | 傳輸層（TLS 交握階段驗證 X.509 用戶端憑證）                                                                                                                                         |
+| **簽章／綁定範圍**        | 可彈性指定任意 HTTP 標頭、衍生元件，並以 [RFC 9530](https://www.rfc-editor.org/rfc/rfc9530) `Content-Digest` 涵蓋主體                                                              | 核心聲明含必填的 `jti`、`htm`（方法）、`htu`（移除 query 與 fragment 的 URI）、`iat`，出示存取權杖時必填的 `ath`（權杖雜湊），以及伺服器提供 `DPoP-Nonce` 時必填的 `nonce`（[RFC 9449 §4.2](https://www.rfc-editor.org/rfc/rfc9449#section-4.2)；[§11.7](https://www.rfc-editor.org/rfc/rfc9449#section-11.7) 亦允許視需要加入額外聲明），不涵蓋一般標頭與主體 | 將存取權杖綁定至用戶端憑證指紋（`cnf.x5t#S256`，[RFC 8705 §3](https://www.rfc-editor.org/rfc/rfc8705#section-3)），呼叫資源伺服器時須以同一憑證建立 mTLS 連線；無逐筆應用層欄位簽章 |
+| **請求主體完整性**        | 搭配 `Content-Digest`／`Repr-Digest` 可提供端對端應用層主體防竄改                                                                                                                  | 不保護請求主體，須仰賴 HTTPS 傳輸層完整性（[RFC 9449 §11.7](https://www.rfc-editor.org/rfc/rfc9449#section-11.7)）                                                                                                                                                                                                                                             | 僅由單跳 TLS 連線保護，在代理終止 TLS 後無端對端應用層主體簽章                                                                                                                      |
+| **回應簽章能力**          | 原生支援，可簽署 `@status`、回應 `Content-Digest` 並以 `;req` 綁定原請求（[§2.4](https://www.rfc-editor.org/rfc/rfc9421#section-2.4)）                                             | 不支援（僅用於用戶端向 AS／RS 發送的請求）                                                                                                                                                                                                                                                                                                                     | 不支援應用層訊息簽章（TLS 僅負責雙向身分驗證與傳輸通道加密，不簽署 HTTP 回應訊息）                                                                                                  |
+| **反向代理與 CDN 相容性** | 純 HTTP 標頭，刻意避開中介層會改寫的欄位，且支援多層加簽（[§4.3](https://www.rfc-editor.org/rfc/rfc9421#section-4.3)）；但須小心代理改寫已簽署的標頭或路徑                         | 純 HTTP 標頭，完全無須改動既有 TLS 終止層或負載平衡器                                                                                                                                                                                                                                                                                                          | 須設定 TLS 穿透，或依 [RFC 9440](https://www.rfc-editor.org/rfc/rfc9440) 安全淨化並轉遞 `Client-Cert` 標頭                                                                          |
+| **金鑰分發與 PKI**        | RFC 9421 不限定金鑰分發機制，由上層協定決定（如 JWKS、靜態設定或 [GNAP](/related/gnap/) 請求註冊）                                                                                 | 無須 PKI；用戶端自產 JWK 內嵌於 `DPoP` JWT，由 AS 以 `cnf.jkt` 綁定權杖                                                                                                                                                                                                                                                                                        | 需維運 X.509 CA 信任鏈（`tls_client_auth`）或以 JWKS 預註冊自簽憑證（`self_signed_tls_client_auth`）                                                                                |
+| **OAuth 生態系定位**      | 通用 HTTP 簽章標準；[GNAP（RFC 9635）](/related/gnap/)內建 `"httpsig"` 證明，亦用於需要訊息／主體防竄改的開放銀行與高安全 API（非標準 OAuth 2.0 內建權杖方案，須另行定義綁定規則） | OAuth 2.0／2.1 原生應用層權杖綁定標準，生態系與程式庫支援成熟，特別適合 SPA 與行動 App                                                                                                                                                                                                                                                                         | OAuth 2.0／2.1 原生傳輸層[用戶端認證](/getting-started/client-authentication/)與憑證綁定權杖標準，適合後端服務對服務與既有 PKI 聯盟                                                 |
+
+### 實務上該如何選擇？
+
+- **標準 OAuth 2.0／2.1 的 SPA、原生 App 或跨雲端 CDN 部署**：優先採用 [DPoP（RFC 9449）](/security/dpop/)，協定與授權伺服器支援完整，且不必處理 HTTP 標頭正規化問題。
+- **企業內網微服務或已建置 PKI 的開放銀行後端**：優先採用 [Mutual TLS（RFC 8705）](/security/mtls/)，可一次完成用戶端認證與權杖綁定，且免除逐筆請求的應用層簽驗開銷。
+- **需要端對端保護特定標頭與請求／回應主體、跨越多層 TLS 終止代理，或導入 [GNAP（RFC 9635）](/related/gnap/)**：採用 <strong>HTTP Message Signatures（RFC 9421）</strong>搭配 **RFC 9530 `Content-Digest`**，能同時兼顧來源驗證與細粒度訊息防竄改。
+
+## 參考資料
+
+- [RFC 9421: HTTP Message Signatures](https://www.rfc-editor.org/rfc/rfc9421)
+- [RFC 9530: Digest Fields](https://www.rfc-editor.org/rfc/rfc9530)
+- [RFC 7239: Forwarded HTTP Extension](https://www.rfc-editor.org/rfc/rfc7239)
+- [RFC 8941: Structured Field Values for HTTP](https://www.rfc-editor.org/rfc/rfc8941)
+- [RFC 9651: Structured Field Values for HTTP (Obsoletes RFC 8941)](https://www.rfc-editor.org/rfc/rfc9651)
+- [RFC 9110: HTTP Semantics](https://www.rfc-editor.org/rfc/rfc9110)
+- [RFC 8705: OAuth 2.0 Mutual-TLS Client Authentication and Certificate-Bound Access Tokens](https://www.rfc-editor.org/rfc/rfc8705)
+- [RFC 9440: Client-Cert HTTP Header Field](https://www.rfc-editor.org/rfc/rfc9440)
+- [RFC 9449: OAuth 2.0 Demonstrating Proof of Possession (DPoP)](https://www.rfc-editor.org/rfc/rfc9449)
+- [RFC 9635: Grant Negotiation and Authorization Protocol (GNAP)](https://www.rfc-editor.org/rfc/rfc9635)
+- [draft-cavage-http-signatures-12: Signing HTTP Messages (已過期個人草案)](https://datatracker.ietf.org/doc/html/draft-cavage-http-signatures-12)
+- [OAuth.net: HTTP Message Signatures](https://oauth.net/http-signatures/)
