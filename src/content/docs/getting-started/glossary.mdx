@@ -151,7 +151,9 @@ sidebar:
 | Non-repudiation                                     | 不可否認性                          | 透過密碼學簽章提供證據，使訊息發送方無法事後否認曾送出特定訊息的安全性質，FAPI 2.0 Message Signing                                                       |
 | Internet-Draft                                      | 網際網路草案                        | IETF 尚未正式成為 RFC 的工作文件，每次修訂會遞增版本號且內容可能變動                                                                                     |
 | Best Current Practice (BCP)                         | 最佳現行實務（BCP）                 | IETF 發布之社群共識操作指引或安全準則子系列，如 RFC 9700（BCP 240）                                                                                      |
+| Security Event Token (SET)                          | Security Event Token（SET）         | 基於 JWT 格式、以 `events` 聲明表達已發生安全與身分事件事實陳述的權杖，RFC 8417                                                                          |
+| Continuous Access Evaluation Profile (CAEP)         | CAEP                                | 不翻譯；建構於 SSF 1.0 之上的企業持續存取評估事件設定檔，涵蓋工作階段撤銷、權杖聲明變更、裝置合規與風險等級變化                                          |
+| Risk Incident Sharing and Coordination (RISC)       | RISC                                | 不翻譯；建構於 SSF 1.0 之上的跨組織帳號安全風險事件共享設定檔，涵蓋憑證外洩、帳號停用與識別碼回收                                                        |
 | Logout Token                                        | Logout Token                        | 不翻譯；OP 在 Back-Channel Logout 傳給依賴方請求終止工作階段的簽章 JWT（推薦 `typ: logout+jwt`），OpenID Connect Back-Channel Logout 1.0 §2.4            |
 | Logout Endpoint                                     | 登出端點                            | OP 接收 RP-Initiated Logout 請求的端點，對應 Discovery 中的 `end_session_endpoint`，OpenID Connect RP-Initiated Logout 1.0 §1.2                          |
 | Session ID                                          | 工作階段識別碼                      | 識別終端使用者在依賴方工作階段的不透明字串，對應 ID Token 與 Logout Token 中的 `sid` 聲明，OpenID Connect Front-Channel／Back-Channel Logout 1.0         |
-| Continuous Access Evaluation Profile (CAEP)         | CAEP                                | OpenID Foundation 基於 SSF 定義的持續存取評估事件設定檔，用於即時傳遞工作階段撤銷與權杖聲明變更等安全訊號                                                |
