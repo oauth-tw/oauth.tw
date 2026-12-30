@@ -183,7 +183,7 @@ WWW-Authenticate: Bearer resource_metadata=
 
 使用時的重點規範：
 
-- **不限於 `Bearer` 方案（[§5.1](https://www.rfc-editor.org/rfc/rfc9728#section-5.1)）**：`resource_metadata` <strong>可以（MAY）</strong>用於 `Bearer` 以外的認證方案（例如 [RFC 9449](https://www.rfc-editor.org/rfc/rfc9449) 的 `DPoP`），也<strong>可以（MAY）</strong>與其他擴充參數並存（例如 [RFC 9470](https://www.rfc-editor.org/rfc/rfc9470) 的 `max_age`）。
+- **不限於 `Bearer` 方案（[§5.1](https://www.rfc-editor.org/rfc/rfc9728#section-5.1)）**：`resource_metadata` <strong>可以（MAY）</strong>用於 `Bearer` 以外的認證方案（例如 [RFC 9449](https://www.rfc-editor.org/rfc/rfc9449) 的 `DPoP`），也<strong>可以（MAY）</strong>與其他擴充參數並存（例如 [Step-up 驗證挑戰](/extensions/step-up-authentication/)〔[RFC 9470](https://www.rfc-editor.org/rfc/rfc9470)〕的 `max_age`）。
 - **動態通知 Metadata 變更（[§5.2](https://www.rfc-editor.org/rfc/rfc9728#section-5.2)）**：受保護資源<strong>可以（MAY）</strong>在任何時候、基於任何理由回傳帶有 `resource_metadata` 的新 `WWW-Authenticate` 挑戰，提示用戶端 Metadata 可能已異動（例如更換信任的授權伺服器）。收到此回應的用戶端<strong>應該（SHOULD）</strong>重新抓取 Metadata，依 §3.3 驗證後改用新設定。
 - **相容其他認證方式（[§5.4](https://www.rfc-editor.org/rfc/rfc9728#section-5.4)）**：資源伺服器<strong>可以（MAY）</strong>同時回傳其他認證方案的 `WWW-Authenticate` 標頭，讓未實作 RFC 9728 的用戶端仍可選擇支援的方案。
 

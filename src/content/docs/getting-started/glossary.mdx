@@ -88,7 +88,12 @@ sidebar:
 | JARM                                                | JARM                                | JWT Secured Authorization Response Mode；將授權回應參數封裝於簽章 JWT 的回應模式                                            |
 | Pushed Authorization Requests (PAR)                 | 推送授權請求（PAR）                 | 用戶端先透過後端通道推送授權請求參數以換取 `request_uri` 的機制，RFC 9126                                                   |
 | JWT-Secured Authorization Request (JAR)             | JWT 安全授權請求（JAR）             | 以簽章或加密的 JWT（Request Object）保護授權請求參數的規範，RFC 9101                                                        |
-| Request Object                                      | Request Object                      | 不翻譯；承載授權請求參數聲明的 JWS 或 JWE JWT，RFC 9101 §2.1                                                                |
+| Request Object                                      | Request Object                      | 不翻譯；承載授權請求參數聲明的 JWS 或 JWE JWT，RFC 9101 §2.1、OIDC Core §6                                                  |
+| Transaction Token (Txn-Token)                       | Transaction Token（Txn-Token）      | 信任網域內沿呼叫鏈傳遞、載明主體身分與不可變交易脈絡的短效簽章 JWT，`draft-ietf-oauth-transaction-tokens-11`                |
+| Transaction Token Service (TTS)                     | Transaction Token Service（TTS）    | 信任網域內負責核發 Transaction Token 的邏輯權杖服務                                                                         |
+| Call Chain                                          | 呼叫鏈                              | 為完成單一交易而在信任網域內依序觸發的一連串工作負載呼叫                                                                    |
+| Step-Up Authentication                              | Step-up 驗證                        | 資源伺服器於執行期動態要求較高驗證強度或較新驗證事件的挑戰流程，RFC 9470                                                    |
+| Authentication Context Class Reference (ACR)        | 驗證脈絡類別參考（ACR）             | 識別驗證強度或認證方式類別的字串值，對應 `acr` 與 `acr_values`，OIDC Core §2                                                |
 | Assertion                                           | 斷言                                | 用於跨安全網域傳遞身分或安全資訊的資料封裝，RFC 7521 §1／§3                                                                 |
 | Client Assertion                                    | 用戶端斷言                          | 用戶端提交給授權伺服器用於用戶端認證的斷言，對應 `client_assertion` 參數，RFC 7521 §4.2                                     |
 | Private Key JWT                                     | Private Key JWT                     | 不翻譯；用戶端以自身私鑰簽署短效 JWT 作為認證斷言的非對稱認證方式，RFC 7523／RFC 10070                                      |
