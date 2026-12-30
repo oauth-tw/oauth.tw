@@ -113,17 +113,19 @@ RFC 3986 與 WHATWG 標準都會將 `@` 之前視為 userinfo、把 `attacker.ex
 
 根據 [RFC 9110 §17.11](https://www.rfc-editor.org/rfc/rfc9110#section-17.11)，當瀏覽器收到 HTTP 3xx 重新導向回應且新的 `Location` 標頭**不包含 fragment** 時，瀏覽器會把原本 URL 上的 `#access_token=...` <strong>自動重新附加（re-attach）</strong>到最終目的地：
 
-```text
-瀏覽器             授權伺服器          用戶端          攻擊者
-  |                    |                 |               |
-  |--(1) /authorize -->|                 |               |
-  | (redirect_uri 含轉導參數)            |               |
-  |<-(2) 303 + #token -|                 |               |
-  |--(3) /cb?next=evil ----------------->|               |
-  |<-(4) 303 Location: attacker.example -|               |
-  | (瀏覽器自動重新附加 #access_token)   |               |
-  |--(5) GET / ----------------------------------------->|
-  | (網址列保留 #access_token，由攻擊者腳本讀取)         |
+```mermaid
+sequenceDiagram
+  participant B as 瀏覽器
+  participant AS as 授權伺服器
+  participant C as 用戶端
+  participant X as 攻擊者
+  B->>AS: (1) /authorize<br/>（redirect_uri 含轉導參數）
+  AS-->>B: (2) 303 + #35;token
+  B->>C: (3) /cb?next=evil
+  C-->>B: (4) 303 Location: attacker.example
+  Note over B: 瀏覽器自動重新附加<br/>#35;access_token
+  B->>X: (5) GET /
+  Note over B,X: 網址列保留 #35;access_token，由攻擊者腳本讀取
 ```
 
 雖然 HTTP 請求（`GET /`）不會將 fragment 傳給伺服器，但瀏覽器會將重新附加的 `#access_token=...` 保留在最終頁面的網址列中，攻擊者的網頁隨即能從 `window.location.hash` 讀走受害者的存取權杖。

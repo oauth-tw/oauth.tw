@@ -33,19 +33,17 @@ sidebar:
 
 自簽式 `private_key_jwt`（對應 [RFC 7521 §3](https://www.rfc-editor.org/rfc/rfc7521#section-3) 的 Self-Issued Assertion 模式）的整體互動如下：
 
-```text
-用戶端                    授權伺服器             jwks_uri
-  |                           |                     |
-  |--(1) 以私鑰簽署短效 JWT   |                     |
-  |      (aud=AS issuer)      |                     |
-  |--(2) POST /token -------->|                     |
-  |  client_assertion_type    |                     |
-  |  client_assertion=<JWT>   |                     |
-  |                           |--(3) GET JWKS ----->|
-  |                           |<-(4) 回傳公鑰清單 --|
-  |                           |--(5) 驗簽、aud、    |
-  |                           |      exp 與 jti     |
-  |<-(6) 200 Access Token ----|                     |
+```mermaid
+sequenceDiagram
+  participant C as 用戶端
+  participant AS as 授權伺服器
+  participant J as jwks_uri
+  Note over C: (1) 以私鑰簽署短效 JWT<br/>(aud=AS issuer)
+  C->>AS: (2) POST /token<br/>client_assertion_type<br/>client_assertion=#lt;JWT#gt;
+  AS->>J: (3) GET JWKS
+  J-->>AS: (4) 回傳公鑰清單
+  Note over AS: (5) 驗簽、aud、<br/>exp 與 jti
+  AS-->>C: (6) 200 Access Token
 ```
 
 實際運作時，授權伺服器會快取 `jwks_uri` 的公鑰清單，只有快取過期或遇到未知的 `kid` 時才需要重新執行步驟（3）與（4）。

@@ -59,31 +59,20 @@ RFC 10092 為了涵蓋多雲工作負載、CI/CD 與企業 SSO 等多元情境�
 
 ## XAA 完整協定流程
 
-```text
-+--------+      +------------+    +------------+  +----------+
-| 用戶端 |      |  IdP 授權  |    |  資源授權  |  |資源伺服器|
-|(Client)|      |   伺服器   |    |   伺服器   |  |   (RS)   |
-+--------+      +------------+    +------------+  +----------+
-    |                 |                 |              |
-    |--(1) SSO 登入 ->|                 |              |
-    |  (OIDC / SAML)  |                 |              |
-    |<-(2) 身分斷言 --|                 |              |
-    | (含選用更新權杖)|                 |              |
-    |                 |                 |              |
-    |--(3) 權杖交換 ->|                 |              |
-    |  (RFC 8693,     |                 |              |
-    |   audience=AS,  |                 |              |
-    |   resource=RS)  |                 |              |
-    |<-(4) ID-JAG ----|                 |              |
-    |                 |                 |              |
-    |--(5) POST /token (RFC 7523) ----->|              |
-    |  (grant_type=jwt-bearer,          |              |
-    |   assertion=ID-JAG)               |              |
-    |<-(6) 驗證後核發 access_token -----|              |
-    |                 |                 |              |
-    |--(7) 持存取權杖呼叫受保護 API ------------------>|
-    |<-(8) 驗證存取權杖並回傳資源 ---------------------|
-    |                 |                 |              |
+```mermaid
+sequenceDiagram
+  participant C as 用戶端<br/>(Client)
+  participant I as IdP 授權<br/>伺服器
+  participant R as 資源授權<br/>伺服器
+  participant RS as 資源伺服器<br/>(RS)
+  C->>I: (1) SSO 登入<br/>(OIDC / SAML)
+  I-->>C: (2) 身分斷言<br/>（含選用更新權杖）
+  C->>I: (3) 權杖交換<br/>(RFC 8693,<br/>audience=AS,<br/>resource=RS)
+  I-->>C: (4) ID-JAG
+  C->>R: (5) POST /token (RFC 7523)<br/>(grant_type=jwt-bearer,<br/>assertion=ID-JAG)
+  R-->>C: (6) 驗證後核發 access_token
+  C->>RS: (7) 持存取權杖呼叫受保護 API
+  RS-->>C: (8) 驗證存取權杖並回傳資源
 ```
 
 > 若用戶端事先不知道目標資源授權伺服器與能力（例如 AI 代理首次呼叫外部 SaaS 工具），會在步驟（3）前先以 Protected Resource Metadata（[RFC 9728](https://www.rfc-editor.org/rfc/rfc9728)）與[授權伺服器 Metadata（RFC 8414）](/discovery/authorization-server-metadata/)探索目標端點，確認雙方支援 ID-JAG profile（[`draft-06` 附錄 A.4](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-identity-assertion-authz-grant-06#appendix-A.4)）。

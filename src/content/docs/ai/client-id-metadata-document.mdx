@@ -21,32 +21,23 @@ sidebar:
 
 ## 協定流程圖
 
-```text
-+----------+            +----------+            +------------+
-|  用戶端  |            |  瀏覽器  |            | 授權伺服器 |
-| (Client) |            |   (UA)   |            |    (AS)    |
-+----------+            +----------+            +------------+
-     |                       |                        |
-     |--(1) GET /.well-known/oauth-authorization-server
-     |      (查詢是否支援 CIMD) --------------------->|
-     |<-(2) client_id_metadata_document_supported ----|
-     |                       |                        |
-     |--(3) 導向授權端點 --->|--(4) GET /authorize -->|
-     |      (client_id 為 HTTPS URL)                  |
-     |                       |                        |
-     |<-(5) GET <client_id URL> ----------------------|
-     |      (Accept: application/json，不跟隨重新導向)|
-     |--(6) 200 OK + Client ID Metadata Document ---->|
-     |                       |  (驗證 client_id、     |
-     |                       |   redirect_uris 等)    |
-     |                       |<-(7) 顯示同意畫面 -----|
-     |                       |  (含 client_id 網域)   |
-     |                       |--(8) 使用者同意 ------>|
-     |<-(9) 302 導回 redirect_uri (含 code 與 iss) ---|
-     |                       |                        |
-     |--(10) POST /token (code + code_verifier) ----->|
-     |<-(11) access_token (與選用的 refresh_token) ---|
-     |                       |                        |
+```mermaid
+sequenceDiagram
+  participant C as 用戶端<br/>(Client)
+  participant UA as 瀏覽器<br/>(UA)
+  participant AS as 授權伺服器<br/>(AS)
+  C->>AS: (1) GET /.well-known/oauth-authorization-server<br/>（查詢是否支援 CIMD）
+  AS-->>C: (2) client_id_metadata_document_supported
+  C->>UA: (3) 導向授權端點<br/>（client_id 為 HTTPS URL）
+  UA->>AS: (4) GET /authorize
+  AS->>C: (5) GET #lt;client_id URL#gt;<br/>（Accept: application/json，不跟隨重新導向）
+  C-->>AS: (6) 200 OK + Client ID Metadata Document
+  Note over AS: 驗證 client_id、redirect_uris 等
+  AS-->>UA: (7) 顯示同意畫面<br/>（含 client_id 網域）
+  UA->>AS: (8) 使用者同意
+  AS-->>C: (9) 302 導回 redirect_uri（含 code 與 iss）
+  C->>AS: (10) POST /token (code + code_verifier)
+  AS-->>C: (11) access_token（與選用的 refresh_token）
 ```
 
 ## 以 URL 作為 `client_id`（Client Identifier URL）

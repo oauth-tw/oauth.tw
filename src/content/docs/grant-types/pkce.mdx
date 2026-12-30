@@ -41,24 +41,17 @@ PKCE 透過在每次授權請求動態產生一組單次使用的密碼學隨機
 
 ## 運作流程
 
-```text
-+------------+                                   +------------+
-|   用戶端   |                                   | 授權伺服器 |
-|  (Client)  |                                   |    (AS)    |
-+------------+                                   +------------+
-      |                                                 |
-      |--(1) 產生隨機 code_verifier                     |
-      |      計算 code_challenge = S256(code_verifier)  |
-      |                                                 |
-      |--(2) 授權請求 (code_challenge + method=S256) -->|
-      |      (經由瀏覽器重新導向)                       |
-      |                    (AS 將 challenge 綁定至 code)|
-      |<-(3) 授權回應 (回傳授權碼 code) ----------------|
-      |                                                 |
-      |--(4) 權杖請求 (code + 原始 code_verifier) ----->|
-      |                (AS 以 S256 重算並比對 challenge)|
-      |<-(5) 驗證通過，核發 access_token ---------------|
-      |                                                 |
+```mermaid
+sequenceDiagram
+  participant C as 用戶端<br/>(Client)
+  participant AS as 授權伺服器<br/>(AS)
+  Note over C: (1) 產生隨機 code_verifier<br/>計算 code_challenge = S256(code_verifier)
+  C->>AS: (2) 授權請求 (code_challenge + method=S256)<br/>（經由瀏覽器重新導向）
+  Note over AS: AS 將 challenge 綁定至 code
+  AS-->>C: (3) 授權回應 (回傳授權碼 code)
+  C->>AS: (4) 權杖請求 (code + 原始 code_verifier)
+  Note over AS: AS 以 S256 重算並比對 challenge
+  AS-->>C: (5) 驗證通過，核發 access_token
 ```
 
 1. **產生驗證碼與挑戰值**：用戶端在發起每次授權請求前，先產生一個高熵隨機字串 `code_verifier`，並透過 SHA-256 雜湊與 Base64URL 編碼計算出 `code_challenge`。用戶端將 `code_verifier` 保存在當前瀏覽器或應用程式的本地工作階段中。

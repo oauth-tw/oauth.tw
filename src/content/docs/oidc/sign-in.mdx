@@ -14,31 +14,24 @@ sidebar:
 
 完整的伺服器端 OIDC 登入包含五個階段：啟動時（或快取過期時）探索 OP 設定、發起驗證並綁定瀏覽器交易狀態、驗證回呼參數、在後端兌換權杖並驗證 ID Token，最後建立本地 Session：
 
-```text
-+------------+        +------------+        +------------+
-|   瀏覽器   |        |  應用後端  |        |     OP     |
-| (Browser)  |        |    (RP)    |        |    (AS)    |
-+------------+        +------------+        +------------+
-      |                     |                     |
-      |                     |--(1) GET well-known>|
-      |                     |<-(2) Metadata/JWKS -|
-      |                     |                     |
-      |--(3) GET /login --->|                     |
-      |                     | 產生 state/nonce/   |
-      |                     | PKCE 並綁定 Cookie  |
-      |<-(4) 302 /authorize-|                     |
-      |--(5) 登入並同意 ------------------------->|
-      |<-(6) 302 /callback (code + state + iss) --|
-      |--(7) GET /callback->|                     |
-      |                     | 核對 Cookie、state  |
-      |                     | 與 iss（RFC 9207）  |
-      |                     |--(8) POST /token -->|
-      |                     |  (code + verifier)  |
-      |                     |<-(9) id_token 等 ---|
-      |                     | 驗證 ID Token/nonce |
-      |                     | 以 (iss,sub) 找帳號 |
-      |<-(10) 設 Session ---| 清除暫存交易並換新  |
-      |                     |                     |
+```mermaid
+sequenceDiagram
+  participant B as 瀏覽器<br/>(Browser)
+  participant RP as 應用後端<br/>(RP)
+  participant OP as OP<br/>(AS)
+  RP->>OP: (1) GET well-known
+  OP-->>RP: (2) Metadata/JWKS
+  B->>RP: (3) GET /login
+  Note over RP: 產生 state/nonce/<br/>PKCE 並綁定 Cookie
+  RP-->>B: (4) 302 /authorize
+  B->>OP: (5) 登入並同意
+  OP-->>B: (6) 302 /callback (code + state + iss)
+  B->>RP: (7) GET /callback
+  Note over RP: 核對 Cookie、state<br/>與 iss（RFC 9207）
+  RP->>OP: (8) POST /token<br/>(code + verifier)
+  OP-->>RP: (9) id_token 等
+  Note over RP: 驗證 ID Token/nonce<br/>以 (iss,sub) 找帳號<br/>清除暫存交易並換新
+  RP-->>B: (10) 設 Session
 ```
 
 各階段對應的規範要求與實作重點如下：
