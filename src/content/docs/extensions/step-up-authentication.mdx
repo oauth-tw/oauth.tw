@@ -57,36 +57,22 @@ WWW-Authenticate: Bearer error="insufficient_user_authentication",
 
 以下序列圖展示用戶端已持有一般存取權杖後，遭遇 Step-up 挑戰並取得新權杖重試請求的完整互動（對應 [RFC 9470 §2](https://www.rfc-editor.org/rfc/rfc9470#section-2) 並展開瀏覽器與權杖端點步驟）：
 
-```text
-+----------+     +--------+     +--------+     +----------+
-|資源伺服器|     | 用戶端 |     | 瀏覽器 |     |授權伺服器|
-|   (RS)   |     |(Client)|     |  (UA)  |     |   (AS)   |
-+----------+     +--------+     +--------+     +----------+
-     |               |              |               |
-     | (1) 帶舊 AT   |              |               |
-     |<--------------|              |               |
-     | (2) 401 挑戰  |              |               |
-     | acr / max_age |              |               |
-     |-------------->|              |               |
-     |               | (3) 302 導向 |               |
-     |               |------------->|               |
-     |               |              | (4) /authorize|
-     |               |              | 帶 acr/max_age|
-     |               |              |-------------->|
-     |               |              |  完成 MFA 等  |
-     |               |              |  驗證，回 code|
-     |               |              |<--------------|
-     |               | (5) 回呼 code|               |
-     |               |<-------------|               |
-     |               |              |(6) POST /token|
-     |               |--------------+-------------->|
-     |               |              | 新 AT 含 acr  |
-     |               |              | 與 auth_time  |
-     |               |<-------------+---------------|
-     | (7) 帶新 AT   |              |               |
-     |<--------------|              |               |
-     | (8) 200 OK    |              |               |
-     |-------------->|              |               |
+```mermaid
+sequenceDiagram
+  participant RS as 資源伺服器<br/>(RS)
+  participant C as 用戶端<br/>(Client)
+  participant UA as 瀏覽器<br/>(UA)
+  participant AS as 授權伺服器<br/>(AS)
+  C->>RS: (1) 帶舊 AT
+  RS-->>C: (2) 401 挑戰<br/>acr / max_age
+  C->>UA: (3) 302 導向
+  UA->>AS: (4) /authorize<br/>帶 acr/max_age
+  AS-->>UA: 完成 MFA 等<br/>驗證，回 code
+  UA-->>C: (5) 回呼 code
+  C->>AS: (6) POST /token
+  AS-->>C: 新 AT 含 acr<br/>與 auth_time
+  C->>RS: (7) 帶新 AT
+  RS-->>C: (8) 200 OK
 ```
 
 1. **以既有權杖呼叫受保護資源**：用戶端攜帶先前取得的一般存取權杖呼叫資源伺服器（例如發起高金額轉帳 `POST /transfers`）。

@@ -394,3 +394,28 @@
   margin-left: 2ch;
   color: var(--nb-muted-foreground);
 }
+
+/* Mermaid diagrams, rendered to SVG at build time by src/lib/mermaid-diagrams.ts.
+   Wide diagrams scroll inside their own box. */
+.docs-content .nb-diagram {
+  max-width: 100%;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  border: 1px solid var(--nb-border);
+  background: var(--nb-card);
+}
+
+.docs-content .nb-diagram svg {
+  --pele-bg: var(--nb-card);
+  --pele-fg: var(--nb-foreground);
+  --pele-muted: var(--nb-muted-foreground);
+  --pele-line: var(--nb-muted-foreground);
+  --pele-surface: var(--nb-muted);
+  --pele-surface-alt: var(--nb-muted);
+  --pele-border: var(--nb-border);
+  --pele-accent: var(--nb-primary);
+  --pele-font: var(--nb-font-mono);
+  --pele-radius: 0;
+  display: block;
+  margin: 0 auto;
+}

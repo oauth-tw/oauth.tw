@@ -15,7 +15,7 @@ sidebar:
 
 </Aside>
 
-實作 OAuth 2.0 與 OpenID Connect（OIDC）涉及大量容易出錯的細節——包含重新導向 URI（Redirect URI）精確比對、`state`／`nonce` 綁定、PKCE 雜湊驗證、JWT 簽章演算法白名單與 JWKS 金鑰輪替。除非有明確的協定實作需求，一般應用程式應直接採用社群長期維護的函式庫或成熟的授權伺服器（Authorization Server），避免從零自行拼裝授權流程與權杖（Token）驗證邏輯。
+實作 OAuth 2.0 與 OpenID Connect（OIDC）涉及大量容易出錯的細節——包含重新導向 URI（Redirect URI）精確比對、`state`／`nonce` 綁定、PKCE 雜湊驗證、JWT 簽章演算法白名單與 JWK Set（JWKS）金鑰輪替。除非有明確的協定實作需求，一般應用程式應直接採用社群長期維護的函式庫或成熟的授權伺服器（Authorization Server），避免從零自行拼裝授權流程與權杖（Token）驗證邏輯。
 
 ## 挑選函式庫與授權伺服器的基本檢核點
 
@@ -42,21 +42,21 @@ sidebar:
 
 ### Python
 
-| 函式庫                                                                       | 定位                 | 授權與說明                                                                                       |
-| ---------------------------------------------------------------------------- | -------------------- | ------------------------------------------------------------------------------------------------ |
-| [Authlib](https://github.com/authlib/authlib)                                | 用戶端／伺服器／JOSE | BSD-3-Clause；涵蓋 OAuth 2.0／OIDC 用戶端、授權伺服器與 JOSE／JWT，整合 Flask、Django、Starlette |
-| [Django OAuth Toolkit](https://github.com/django-oauth/django-oauth-toolkit) | 授權伺服器套件       | BSD-2-Clause；專為 Django 生態系設計的 OAuth 2.0 與 OIDC 提供者套件                              |
-| [PyJWT](https://github.com/jpadilla/pyjwt)                                   | JWT 驗證             | MIT；專注於 JWT 編碼、解碼與簽章驗證，內建 `PyJWKClient` 支援遠端 JWKS 查詢                      |
+| 函式庫                                                                       | 定位           | 授權與說明                                                                                                                                                     |
+| ---------------------------------------------------------------------------- | -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [Authlib](https://github.com/authlib/authlib)                                | 用戶端／伺服器 | BSD-3-Clause；涵蓋 OAuth 2.0／OIDC 用戶端與授權伺服器實作，整合 Flask、Django、Starlette（原 `authlib.jose` 模組已宣告棄用，JOSE 改由獨立套件 `joserfc` 維護） |
+| [Django OAuth Toolkit](https://github.com/django-oauth/django-oauth-toolkit) | 授權伺服器套件 | BSD-2-Clause；專為 Django 生態系設計的 OAuth 2.0 與 OIDC 提供者套件                                                                                            |
+| [PyJWT](https://github.com/jpadilla/pyjwt)                                   | JWT 驗證       | MIT；專注於 JWT 編碼、解碼與簽章驗證，內建 `PyJWKClient` 支援遠端 JWKS 查詢                                                                                    |
 
 ### Go
 
 | 函式庫                                                  | 定位           | 授權與說明                                                                            |
 | ------------------------------------------------------- | -------------- | ------------------------------------------------------------------------------------- |
 | [coreos/go-oidc](https://github.com/coreos/go-oidc)     | OIDC 用戶端    | Apache-2.0；搭配 `golang.org/x/oauth2` 執行 OIDC Discovery、JWKS 抓取與 ID Token 驗證 |
-| [golang-jwt/jwt](https://github.com/golang-jwt/jwt)     | JWT 驗證       | MIT；純 Go 實作的 JWT 解析、簽章與聲明驗證套件                                        |
+| [golang-jwt/jwt](https://github.com/golang-jwt/jwt)     | JWT 驗證       | MIT；純 Go 實作的 JWT 解析、簽章與聲明（Claim）驗證套件                               |
 | [golang.org/x/oauth2](https://github.com/golang/oauth2) | 用戶端         | BSD-3-Clause；Go 官方維護的 OAuth 2.0 用戶端擴充套件，支援 PKCE 與常見權杖來源管理    |
 | [lestrrat-go/jwx](https://github.com/lestrrat-go/jwx)   | JWT／JOSE      | MIT；完整的 Go JOSE 實作，支援 JWS、JWE、JWK、JWT 與背景 JWKS 輪替快取                |
-| [zitadel/oidc](https://github.com/zitadel/oidc)         | 用戶端／伺服器 | Apache-2.0；同時提供 OIDC 用戶端（RP）與提供者（OP）實作套件                          |
+| [zitadel/oidc](https://github.com/zitadel/oidc)         | 用戶端／伺服器 | Apache-2.0；同時提供 OIDC 依賴方（Relying Party，RP）與 OpenID Provider（OP）實作套件 |
 
 ### Java / Kotlin
 
@@ -69,11 +69,11 @@ sidebar:
 
 ### .NET / C#
 
-| 函式庫                                                                                                          | 定位                 | 授權與說明                                                                                                                                                  |
-| --------------------------------------------------------------------------------------------------------------- | -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [Duende.IdentityModel](https://github.com/DuendeSoftware/foss)                                                  | 用戶端／協定工具     | Apache-2.0；提供 OAuth 2.0／OIDC 探索、權杖端點互動、內省中介軟體與權杖生命週期管理（`Duende.AccessTokenManagement`）                                       |
-| [Microsoft.IdentityModel](https://github.com/AzureAD/azure-activedirectory-identitymodel-extensions-for-dotnet) | 用戶端／JWT 驗證     | MIT；微軟官方維護的 `JsonWebTokens` 驗證套件，與 [ASP.NET Core Authentication](https://learn.microsoft.com/en-us/aspnet/core/security/authentication/) 整合 |
-| [OpenIddict](https://github.com/openiddict/openiddict-core)                                                     | 用戶端／伺服器／驗證 | Apache-2.0；支援 ASP.NET Core 與 OWIN 的模組化 OAuth 2.0／OIDC 授權伺服器、用戶端與權杖驗證框架                                                             |
+| 函式庫                                                                                                          | 定位                 | 授權與說明                                                                                                                                                         |
+| --------------------------------------------------------------------------------------------------------------- | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| [Duende.IdentityModel](https://github.com/DuendeSoftware/foss)                                                  | 用戶端／協定工具     | Apache-2.0；提供 OAuth 2.0／OIDC 探索、權杖端點（Token Endpoint）互動、權杖內省（Token Introspection）中介軟體與權杖生命週期管理（`Duende.AccessTokenManagement`） |
+| [Microsoft.IdentityModel](https://github.com/AzureAD/azure-activedirectory-identitymodel-extensions-for-dotnet) | 用戶端／JWT 驗證     | MIT；微軟官方維護的 `JsonWebTokens` 驗證套件，與 [ASP.NET Core Authentication](https://learn.microsoft.com/en-us/aspnet/core/security/authentication/) 整合        |
+| [OpenIddict](https://github.com/openiddict/openiddict-core)                                                     | 用戶端／伺服器／驗證 | Apache-2.0；支援 ASP.NET Core 與 OWIN 的模組化 OAuth 2.0／OIDC 授權伺服器、用戶端與權杖驗證框架                                                                    |
 
 ### PHP
 
@@ -113,16 +113,16 @@ sidebar:
 
 若團隊需要自行託管授權伺服器（例如因資料落地、內網部署或客製化需求），以下依字母順序列出目前持續維護的開源專案：
 
-| 專案                                                                                             | 主要語言   | 授權                      | 定位與特色                                                                                     |
-| ------------------------------------------------------------------------------------------------ | ---------- | ------------------------- | ---------------------------------------------------------------------------------------------- |
-| [Authelia](https://www.authelia.com/)（[GitHub](https://github.com/authelia/authelia)）          | Go         | Apache-2.0                | 輕量級單一登入與多因素驗證入口，內建 OAuth 2.0／OIDC 提供者功能，支援 PKCE、PAR 等擴充         |
-| [authentik](https://goauthentik.io/)（[GitHub](https://github.com/goauthentik/authentik)）       | Python／Go | MIT（企業功能採專屬授權） | 整合式身分提供者（IdP），提供視覺化驗證流程編排，支援 OAuth 2.0、OIDC、SAML 與 LDAP            |
-| [Dex](https://dexidp.io/)（[GitHub](https://github.com/dexidp/dex)）                             | Go         | Apache-2.0                | 專注於身分聯合的 OIDC 提供者，常用於 Kubernetes 等環境橋接上游 LDAP、SAML 或社群 IdP           |
-| [Keycloak](https://www.keycloak.org/)（[GitHub](https://github.com/keycloak/keycloak)）          | Java       | Apache-2.0                | CNCF 專案，功能完整的企業級身分與存取管理伺服器，支援多租戶（Realm）、OIDC、SAML、PAR 與 DPoP  |
-| [Logto](https://logto.io/)（[GitHub](https://github.com/logto-io/logto)）                        | TypeScript | MPL-2.0                   | 面向多租戶 SaaS 應用的開源 OIDC／OAuth 2.0 身分服務，提供開箱即用的登入體驗與組織權限管理      |
-| [OpenIddict](https://openiddict.com/)（[GitHub](https://github.com/openiddict/openiddict-core)） | C#（.NET） | Apache-2.0                | 嵌入於 ASP.NET Core／OWIN 應用程式的模組化授權伺服器框架，適合需要自訂資料層與流程的 .NET 團隊 |
-| [Ory Hydra](https://www.ory.com/hydra)（[GitHub](https://github.com/ory/hydra)）                 | Go         | Apache-2.0                | 專注於 OAuth 2.0 與 OIDC 協定層的無頭（Headless）授權伺服器，登入與同意畫面由既有系統實作      |
-| [ZITADEL](https://zitadel.com/)（[GitHub](https://github.com/zitadel/zitadel)）                  | Go         | AGPL-3.0                  | 雲端原生多租戶身分管理平台，採事件溯源（Event Sourcing）稽核架構，原生支援 OAuth 2.0 與 OIDC   |
+| 專案                                                                                             | 主要語言   | 授權                      | 定位與特色                                                                                             |
+| ------------------------------------------------------------------------------------------------ | ---------- | ------------------------- | ------------------------------------------------------------------------------------------------------ |
+| [Authelia](https://www.authelia.com/)（[GitHub](https://github.com/authelia/authelia)）          | Go         | Apache-2.0                | 輕量級單一登入與多因素驗證入口，內建 OAuth 2.0／OIDC 提供者功能，支援 PKCE、PAR 等擴充                 |
+| [authentik](https://goauthentik.io/)（[GitHub](https://github.com/goauthentik/authentik)）       | Python／Go | MIT（企業功能採專屬授權） | 整合式身分提供者（Identity Provider，IdP），提供視覺化驗證流程編排，支援 OAuth 2.0、OIDC、SAML 與 LDAP |
+| [Dex](https://dexidp.io/)（[GitHub](https://github.com/dexidp/dex)）                             | Go         | Apache-2.0                | 專注於身分聯合的 OIDC 提供者，常用於 Kubernetes 等環境橋接上游 LDAP、OIDC 或社群 IdP                   |
+| [Keycloak](https://www.keycloak.org/)（[GitHub](https://github.com/keycloak/keycloak)）          | Java       | Apache-2.0                | CNCF 專案，支援多租戶（Realm）、OAuth 2.0、OIDC、SAML、PAR 與 DPoP 的身分與存取管理伺服器              |
+| [Logto](https://logto.io/)（[GitHub](https://github.com/logto-io/logto)）                        | TypeScript | MPL-2.0                   | 面向多租戶 SaaS 應用的開源 OIDC／OAuth 2.0 身分服務，內建預製登入介面與組織權限管理                    |
+| [OpenIddict](https://openiddict.com/)（[GitHub](https://github.com/openiddict/openiddict-core)） | C#（.NET） | Apache-2.0                | 嵌入於 ASP.NET Core／OWIN 應用程式的模組化授權伺服器框架，適合需要自訂資料層與流程的 .NET 團隊         |
+| [Ory Hydra](https://www.ory.com/hydra)（[GitHub](https://github.com/ory/hydra)）                 | Go         | Apache-2.0                | 專注於 OAuth 2.0 與 OIDC 協定層的無頭（Headless）授權伺服器，登入與同意（Consent）畫面由既有系統實作   |
+| [ZITADEL](https://zitadel.com/)（[GitHub](https://github.com/zitadel/zitadel)）                  | Go         | AGPL-3.0                  | 雲端原生多租戶身分管理平台，採事件溯源（Event Sourcing）稽核架構，原生支援 OAuth 2.0 與 OIDC           |
 
 ## 託管與商用授權伺服器（Managed / Commercial）
 

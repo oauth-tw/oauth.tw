@@ -34,25 +34,21 @@ OpenID Connect Core 1.0 沒有另起爐灶，而是在 OAuth 2.0 的端點與流
 
 ### 協定流程圖
 
-```text
-+------------+          +------------+          +------------+
-|   依賴方   |          | 使用者代理 |          |     OP     |
-| (RP/Client)|          |  (Browser) |          |    (AS)    |
-+------------+          +------------+          +------------+
-      |                       |                       |
-      |--(1) 導向授權端點 --->|                       |
-      | (openid + nonce +     |--(2) GET /authorize ->|
-      |  code_challenge)      |  (使用者登入並同意)   |
-      |                       |<-(3) 302 導回 URI ----|
-      |<-(4) 傳回 code/state -|  (附帶 code 與 state) |
-      |                       |                       |
-      |--(5) POST /token (code + code_verifier) ----->|
-      |<-(6) 回傳 id_token + access_token ------------|
-      |  (驗證 ID Token 與 nonce)                     |
-      |                       |                       |
-      |--(7) GET /userinfo (選用，帶 Bearer token) -->|
-      |<-(8) 回傳使用者 Claims (核對 sub 一致) -------|
-      |                       |                       |
+```mermaid
+sequenceDiagram
+  participant C as 依賴方<br/>(RP/Client)
+  participant B as 使用者代理<br/>(Browser)
+  participant OP as OP<br/>(AS)
+  C->>B: (1) 導向授權端點<br/>(openid + nonce +<br/>code_challenge)
+  B->>OP: (2) GET /authorize
+  Note over OP: 使用者登入並同意
+  OP-->>B: (3) 302 導回 URI<br/>（附帶 code 與 state）
+  B-->>C: (4) 傳回 code/state
+  C->>OP: (5) POST /token (code + code_verifier)
+  OP-->>C: (6) 回傳 id_token + access_token
+  Note over C: 驗證 ID Token 與 nonce
+  C->>OP: (7) GET /userinfo（選用，帶 Bearer token）
+  OP-->>C: (8) 回傳使用者 Claims（核對 sub 一致）
 ```
 
 1. **發起驗證請求**：依賴方產生 PKCE 的 `code_verifier`／`code_challenge`、防 CSRF 的 `state` 與防重放的 `nonce`，將使用者的瀏覽器導向 OP 的授權端點（[§3.1.1](https://openid.net/specs/openid-connect-core-1_0.html#CodeFlowSteps)）。

@@ -26,39 +26,25 @@ sidebar:
 
 假設用戶端同時註冊於誠實的授權伺服器 `H-AS`（`https://honest.as.example`，`client_id=7ZGZldHQ`）與攻擊者控制的 `A-AS`（`https://attacker.example`，`client_id=666RVZJTA`），兩者共用同一個 `redirect_uri`，且用戶端在瀏覽器工作階段記錄使用者選擇的授權伺服器（[RFC 9700 §4.4.1](https://www.rfc-editor.org/rfc/rfc9700#section-4.4.1)）：
 
-```text
-+--------+      +--------+      +---------+      +---------+
-| 用戶端 |      | 瀏覽器 |      | 惡意 AS |      | 誠實 AS |
-|(Client)|      |  (UA)  |      | (A-AS)  |      | (H-AS)  |
-+--------+      +--------+      +---------+      +---------+
-    |               |                |                |
-    |<-(1) 選 A-AS--|                |                |
-    | (Session 記   |                |                |
-    |  預期 A-AS)   |                |                |
-    |--(2) 302 ---->|                |                |
-    |  (往 A-AS)    |                |                |
-    |               | (3) /authorize |                |
-    |               | (帶 A-AS id)   |                |
-    |               |--------------->|                |
-    |               | (4) 303 轉 H-AS|                |
-    |               | (換 H-AS id)   |                |
-    |               |<---------------|                |
-    |               |                | (5) /authorize |
-    |               |                | 並完成授權     |
-    |               |----------------+--------------->|
-    |               |                | (6) 302 /cb    |
-    |               |                | code & iss=H-AS|
-    |               |<---------------+----------------|
-    |<-(7) 送回回應-|                |                |
-    |               |                |                |
-    | [無 RFC 9207] |                |                |
-    |(8) POST /token|                |                |
-    | (誤送 code)   |                |                |
-    |---------------+--------------->|                |
-    |               |                |                |
-    | [有 RFC 9207] |                |                |
-    | iss=H-AS!=A-AS|                |                |
-    | -> 中止流程！ |                |                |
+```mermaid
+sequenceDiagram
+  participant C as 用戶端<br/>(Client)
+  participant UA as 瀏覽器<br/>(UA)
+  participant A as 惡意 AS<br/>(A-AS)
+  participant H as 誠實 AS<br/>(H-AS)
+  UA->>C: (1) 選 A-AS
+  Note over C: Session 記預期 A-AS
+  C-->>UA: (2) 302（往 A-AS）
+  UA->>A: (3) /authorize<br/>（帶 A-AS id）
+  A-->>UA: (4) 303 轉 H-AS<br/>（換 H-AS id）
+  UA->>H: (5) /authorize 並完成授權
+  H-->>UA: (6) 302 /cb<br/>code & iss=H-AS
+  UA->>C: (7) 送回回應
+  alt 無 RFC 9207
+  C->>A: (8) POST /token（誤送 code）
+  else 有 RFC 9207
+  Note over C: iss=H-AS != A-AS<br/>中止流程！
+  end
 ```
 
 1. **使用者選擇 `A-AS`**：使用者在用戶端介面選擇以 `A-AS` 發起授權。

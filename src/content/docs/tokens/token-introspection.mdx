@@ -11,19 +11,15 @@ sidebar:
 
 OAuth 2.1 草案 §5.2 把它列為驗證「參考型權杖」的標準方式（另一種是自含型權杖，例如 [JWT 存取權杖](/tokens/jwt-access-tokens/)）。
 
-```text
-+------------+          +------------+          +------------+
-|   用戶端   |          | 資源伺服器 |          | 授權伺服器 |
-|  (Client)  |          |    (RS)    |          |    (AS)    |
-+------------+          +------------+          +------------+
-      |                       |                       |
-      |--(1) 帶存取權杖 ----->|                       |
-      |                       |--(2) POST /introspect |
-      |                       |      (token=...) ---->|
-      |                       |<-(3) {"active":true,  |
-      |                       |       "scope":...} ---|
-      |<-(4) 放行或拒絕 ------|                       |
-      |                       |                       |
+```mermaid
+sequenceDiagram
+  participant C as 用戶端<br/>(Client)
+  participant RS as 資源伺服器<br/>(RS)
+  participant AS as 授權伺服器<br/>(AS)
+  C->>RS: (1) 帶存取權杖
+  RS->>AS: (2) POST /introspect<br/>(token=...)
+  AS-->>RS: (3) {"active":true,<br/>"scope":...}
+  RS-->>C: (4) 放行或拒絕
 ```
 
 ## 請求

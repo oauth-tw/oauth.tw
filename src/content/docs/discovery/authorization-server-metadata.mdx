@@ -36,24 +36,14 @@ sidebar:
 
 ## 運作流程
 
-```text
-+------------+                                +------------+
-|   用戶端   |                                | 授權伺服器 |
-|  (Client)  |                                |    (AS)    |
-+------------+                                +------------+
-      |                                              |
-      |--(1) GET /.well-known/                       |
-      |      oauth-authorization-server ------------>|
-      |      (透過 HTTPS 並驗證 TLS 憑證)            |
-      |                                              |
-      |<-(2) 200 OK (application/json) --------------|
-      |      { "issuer": "...", "token_endpoint"... }|
-      |                                              |
-      |  (3) 嚴格比對回應中的 issuer                 |
-      |      與請求用的簽發者識別碼                  |
-      |                                              |
-      |--(4) 依探索到的端點與能力進行 OAuth 流程 --->|
-      |                                              |
+```mermaid
+sequenceDiagram
+  participant C as 用戶端<br/>(Client)
+  participant AS as 授權伺服器<br/>(AS)
+  C->>AS: (1) GET /.well-known/<br/>oauth-authorization-server<br/>（透過 HTTPS 並驗證 TLS 憑證）
+  AS-->>C: (2) 200 OK (application/json)<br/>{ "issuer": "...", "token_endpoint"... }
+  Note over C: (3) 嚴格比對回應中的 issuer<br/>與請求用的簽發者識別碼
+  C->>AS: (4) 依探索到的端點與能力進行 OAuth 流程
 ```
 
 ## Well-Known URI 的組法
@@ -192,7 +182,7 @@ Cache-Control: public, max-age=3600
 - **`op_policy_uri`** 與 **`op_tos_uri`**（OPTIONAL）：分別指向資料使用規範與服務條款 URL；若伺服器有提供，用戶端註冊流程<strong>應該（SHOULD）</strong>將其顯示給註冊者。雖然名稱以 `op_` 開頭（沿襲自 OpenID Connect），但 RFC 8414 §2 與 §5 明確指出它們屬於通用 OAuth 2.0 欄位。
 - **`signed_metadata`**（OPTIONAL，[RFC 8414 §2.1](https://www.rfc-editor.org/rfc/rfc8414#section-2.1)）：一份以 JWS Compact Serialization（[§1.1](https://www.rfc-editor.org/rfc/rfc8414#section-1.1)）簽章或 MAC 的 [JWT](/tokens/jwt/)，內含授權伺服器 metadata 聲明，並<strong>必須（MUST）</strong>包含 `iss` 聲明以標示背書方。不支援此功能的用戶端<strong>可以（MAY）</strong>忽略它；若支援，則 `signed_metadata` 內的欄位值<strong>必須（MUST）</strong>優先於外層純 JSON 的同名欄位。JWT 內部<strong>不應該（SHOULD NOT）</strong>再包含 `signed_metadata` 聲明。
 
-除了上述核心欄位之外，RFC 8414 §7.1 建立了 IANA「[OAuth Authorization Server Metadata](https://www.iana.org/assignments/oauth-parameters/oauth-parameters.xhtml#authorization-server-metadata)」註冊表，其他 OAuth 擴充規格都會在這裡註冊自己的欄位，例如：
+除了上述核心欄位之外，RFC 8414 §7.1 建立了 IANA「[OAuth Authorization Server Metadata](https://www.iana.org/assignments/oauth-parameters/oauth-parameters.xhtml#authorization-server-metadata)」註冊表（屬於 [IANA OAuth Parameters 註冊表](/extensions/extension-parameters/)的子表之一），其他 OAuth 擴充規格都會在這裡註冊自己的欄位，例如：
 
 - [裝置授權流程（RFC 8628）](/grant-types/device-code/)：`device_authorization_endpoint`
 - [Pushed Authorization Requests（RFC 9126）](/security/pushed-authorization-requests/)：`pushed_authorization_request_endpoint`、`require_pushed_authorization_requests`

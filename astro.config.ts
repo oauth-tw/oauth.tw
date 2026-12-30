@@ -4,6 +4,7 @@ import nimbus, {
   defineConfig as defineNimbusConfig,
 } from "@cloudflare/nimbus-docs";
 import { tableScroll } from "@cloudflare/nimbus-docs/markdown";
+import { mermaidDiagrams } from "./src/lib/mermaid-diagrams";
 import { createSitemapSerialize } from "./src/lib/sitemap-lastmod";
 
 const nimbusConfig = defineNimbusConfig({
@@ -55,6 +56,7 @@ export default defineConfig({
       // Wrap wide tables so they scroll instead of overflowing the page
       // (styled by `.nb-table-scroll` in src/styles/prose.css).
       markdown: {
+        mdastPlugins: [mermaidDiagrams],
         hastPlugins: [tableScroll()],
       },
     }),

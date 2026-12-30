@@ -94,4 +94,10 @@ sidebar:
 | Call Chain                                          | 呼叫鏈                              | 為完成單一交易而在信任網域內依序觸發的一連串工作負載呼叫                                                                    |
 | Step-Up Authentication                              | Step-up 驗證                        | 資源伺服器於執行期動態要求較高驗證強度或較新驗證事件的挑戰流程，RFC 9470                                                    |
 | Authentication Context Class Reference (ACR)        | 驗證脈絡類別參考（ACR）             | 識別驗證強度或認證方式類別的字串值，對應 `acr` 與 `acr_values`，OIDC Core §2                                                |
+| Assertion                                           | 斷言                                | 用於跨安全網域傳遞身分或安全資訊的資料封裝，RFC 7521 §1／§3                                                                 |
+| Client Assertion                                    | 用戶端斷言                          | 用戶端提交給授權伺服器用於用戶端認證的斷言，對應 `client_assertion` 參數，RFC 7521 §4.2                                     |
+| Private Key JWT                                     | Private Key JWT                     | 不翻譯；用戶端以自身私鑰簽署短效 JWT 作為認證斷言的非對稱認證方式，RFC 7523／RFC 10070                                      |
+| Audience Injection                                  | 受眾注入攻擊                        | 惡意授權伺服器透過中繼資料誘使用戶端簽出 `aud` 指向誠實伺服器的斷言並重放的攻擊，RFC 10070                                  |
+| Key Rotation                                        | 金鑰輪替                            | 定期汰換簽章或加密金鑰以降低金鑰外洩影響的作業程序                                                                          |
+| Extension Grant                                     | 擴充授權類型                        | 以唯一絕對 URI 作為 `grant_type` 值定義的自訂授權類型，RFC 6749 §4.5、§8.3                                                  |
 | JSON Object Signing and Encryption (JOSE)           | JOSE                                | 不翻譯；涵蓋 JWS、JWE、JWK 與 JWA 等 JSON 簽章、加密與金鑰表示標準的規格家族（RFC 7515–7518）                               |

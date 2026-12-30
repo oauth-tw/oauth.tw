@@ -35,24 +35,19 @@ sidebar:
 
 ## 協定流程圖
 
-```text
-+------------+          +------------+          +------------+
-|  受限裝置  |          | 使用者手機 |          | 授權伺服器 |
-|  (Client)  |          |  (Browser) |          |    (AS)    |
-+------------+          +------------+          +------------+
-      |                       |                       |
-      |--(A) POST /device_authorization ------------->|
-      |<-(B) device_code + user_code -----------------|
-      |      + verification_uri                       |
-      |                       |                       |
-      |--(C) 顯示網址與代碼 ->|                       |
-      |   (或 QR Code)        |--(D) 開啟網址、登入 ->|
-      |                       |      並輸入 user_code |
-      |                       |      確認同意授權     |
-      |                       |                       |
-      |--(E) 輪詢 POST /token (device_code) --------->|
-      |<-(F) authorization_pending / access_token ----|
-      |                       |                       |
+```mermaid
+sequenceDiagram
+  participant D as 受限裝置<br/>(Client)
+  participant B as 使用者手機<br/>(Browser)
+  participant AS as 授權伺服器<br/>(AS)
+  D->>AS: (A) POST /device_authorization
+  AS-->>D: (B) device_code + user_code<br/>+ verification_uri
+  D->>B: (C) 顯示網址與代碼<br/>（或 QR Code）
+  B->>AS: (D) 開啟網址、登入<br/>並輸入 user_code<br/>確認同意授權
+  loop 輪詢
+  D->>AS: (E) POST /token (device_code)
+  AS-->>D: (F) authorization_pending / access_token
+  end
 ```
 
 ## 步驟一：裝置授權請求（Device Authorization Request）
