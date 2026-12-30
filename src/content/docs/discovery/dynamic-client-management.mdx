@@ -123,14 +123,14 @@ Authorization: Bearer reg-token-example-01
 
 用戶端透過對 `registration_client_uri` 發送 `Content-Type: application/json` 的 HTTP `PUT` 來更新自己的 metadata（[RFC 7592 §2.2](https://www.rfc-editor.org/rfc/rfc7592#section-2.2)）。實作 `PUT` 時有幾項嚴格的語意規則最容易踩坑：
 
-1. **全量覆蓋語意（非部分更新）**：請求<strong>必須（MUST）</strong>包含先前註冊、讀取或更新回應中所有要保留的用戶端 metadata 欄位。伺服器收到合法的新值時<strong>必須（MUST）</strong>直接覆蓋（取代而非附加）既有值；請求中**省略的 metadata 欄位必須（MUST）被視為 `null` 或空值**（即請求刪除該欄位），不過伺服器<strong>可以（MAY）</strong>選擇忽略 `null` 或空值。
+1. **全量覆蓋語意（非部分更新）**：請求<strong>必須（MUST）</strong>包含先前註冊、讀取或更新回應中回傳的所有用戶端 metadata 欄位（四個唯讀欄位除外）。伺服器收到合法的新值時<strong>必須（MUST）</strong>直接覆蓋（取代而非附加）既有值；若請求中省略某個 metadata 欄位，該欄位<strong>必須（MUST）</strong>被視為 `null` 或空值（即請求刪除該欄位），不過伺服器<strong>可以（MAY）</strong>選擇忽略 `null` 或空值。
 2. **四個禁止送出的唯讀欄位**：用戶端在 `PUT` 請求本體中<strong>絕對不能（MUST NOT）</strong>包含以下欄位：
    - `registration_access_token`
    - `registration_client_uri`
    - `client_secret_expires_at`
    - `client_id_issued_at`
 3. **`client_id` 與 `client_secret` 的比對限制**：請求<strong>必須（MUST）</strong>包含 `client_id` 且與目前註冊的值相符；若包含 `client_secret`，其值<strong>必須（MUST）</strong>與目前的密鑰相符，且授權伺服器<strong>絕對不能（MUST NOT）</strong>允許用戶端以自訂值覆蓋既有的 `client_secret`。
-4. **無效 Metadata 的處理**：若請求中有無效或不被接受的 metadata，伺服器<strong>可以（MAY）</strong>以預設值取代並於回應中回傳生效值，或依 [RFC 7591 §3.2.2](https://www.rfc-editor.org/rfc/rfc7591#section-3.2.2) 回傳 HTTP `400 Bad Request` 錯誤。
+4. **無效 Metadata 的處理**：若請求中有無效或不被接受的 metadata，伺服器<strong>可以（MAY）</strong>以適當的預設值取代，且<strong>必須（MUST）</strong>在回應中回傳這些欄位，或依 [RFC 7591 §3.2.2](https://www.rfc-editor.org/rfc/rfc7591#section-3.2.2) 回傳 HTTP `400 Bad Request` 錯誤。
 
 <Aside type="warning" title="別把 PUT 當成部分更新（PATCH）使用">
   由於 [RFC 7592 §2.2](https://www.rfc-editor.org/rfc/rfc7592#section-2.2)
@@ -223,14 +223,16 @@ Pragma: no-cache
 
 - **強制使用 TLS**：授權伺服器<strong>必須（MUST）</strong>要求對用戶端設定端點的請求採用傳輸層安全機制，<strong>必須（MUST）</strong>支援 TLS 1.2（[RFC 5246](https://www.rfc-editor.org/rfc/rfc5246)），用戶端<strong>必須（MUST）</strong>依 [RFC 6125](https://www.rfc-editor.org/rfc/rfc6125) 驗證伺服器憑證；實作建議遵循 [BCP 195](https://www.rfc-editor.org/info/bcp195)。
 - **保護 `registration_access_token` 與足夠熵值**：權杖<strong>必須（MUST）</strong>依 [RFC 6750](https://www.rfc-editor.org/rfc/rfc6750) 妥善保護，且其隨機熵值<strong>必須（MUST）</strong>足以防範猜測攻擊（見 [RFC 6750 §5.2](https://www.rfc-editor.org/rfc/rfc6750#section-5.2) 與 [RFC 6819 §5.1.4.2.2](https://www.rfc-editor.org/rfc/rfc6819#section-5.1.4.2.2)）。不同安裝實例間不應共用同一把 `registration_access_token`（[附錄 A](https://www.rfc-editor.org/rfc/rfc7592#appendix-A)）。
-- **有效期間不應在啟用期間自動過期**：只要用戶端仍處於有效註冊狀態，`registration_access_token` <strong>不應該（SHOULD NOT）</strong>自行過期，否則用戶端或開發者可能被永遠鎖在管理端點之外（[§5](https://www.rfc-editor.org/rfc/rfc7592#section-5)、[附錄 A.1](https://www.rfc-editor.org/rfc/rfc7592#appendix-A.1)）。
-- **由伺服器主導的憑證輪替**：授權伺服器<strong>可以（MAY）</strong>在回應 `GET` 或 `PUT` 時輪替 `registration_access_token` 或 `client_secret`，且[附錄 A.1](https://www.rfc-editor.org/rfc/rfc7592#appendix-A.1) 指出 `registration_access_token` <strong>應該（SHOULD）</strong>僅在回應 `GET` 或 `PUT` 請求時輪替。輪替頻率完全由授權伺服器決定（用戶端如何主動請求輪替不在 RFC 7592 範疇內）；每次輪替後，用戶端<strong>必須（MUST）</strong>捨棄舊權杖，伺服器在可行時亦<strong>應該（SHOULD）</strong>立即作廢舊權杖。
+- **註冊有效期間，權杖不應自動過期**：只要用戶端仍處於有效註冊狀態，`registration_access_token` <strong>不應該（SHOULD NOT）</strong>自行過期，否則用戶端或開發者可能被永遠鎖在管理端點之外（[§5](https://www.rfc-editor.org/rfc/rfc7592#section-5)、[附錄 A.1](https://www.rfc-editor.org/rfc/rfc7592#appendix-A.1)）。
+- **由伺服器主導的憑證輪替**：授權伺服器<strong>可以（MAY）</strong>在回應 `GET` 或 `PUT` 時輪替 `registration_access_token` 或 `client_secret`，且[附錄 A.1](https://www.rfc-editor.org/rfc/rfc7592#appendix-A.1) 指出 `registration_access_token` <strong>應該（SHOULD）</strong>僅在回應 `GET` 或 `PUT` 請求時輪替；無論是否輪替，`GET` 與 `PUT` 的 Client Information Response 都<strong>必須（MUST）</strong>包含用戶端目前的 `registration_access_token` 與用戶端憑證（若適用）。輪替頻率完全由授權伺服器決定（用戶端如何主動請求輪替不在 RFC 7592 範疇內）；每次輪替後，用戶端<strong>必須（MUST）</strong>捨棄舊權杖，伺服器在可行時亦<strong>應該（SHOULD）</strong>立即作廢舊權杖。
 - **刪除與權杖失效同步完成**：當用戶端註冊遭刪除時，授權伺服器<strong>必須（MUST）</strong>同步撤銷其 `registration_access_token`，避免出現「權杖驗證通過但操作因用戶端已不存在而失敗」的不一致狀態，後續使用舊權杖的呼叫一律<strong>必須（MUST）</strong>回傳 `401 Unauthorized`（[§5](https://www.rfc-editor.org/rfc/rfc7592#section-5)）。
 
 ## 參考資料
 
 - [RFC 7592: OAuth 2.0 Dynamic Client Registration Management Protocol (Experimental)](https://www.rfc-editor.org/rfc/rfc7592)
 - [RFC 7591: OAuth 2.0 Dynamic Client Registration Protocol](https://www.rfc-editor.org/rfc/rfc7591)
+- [RFC 5246: The Transport Layer Security (TLS) Protocol Version 1.2](https://www.rfc-editor.org/rfc/rfc5246)
+- [RFC 6125: Representation and Verification of Domain-Based Application Service Identity within Internet Public Key Infrastructure Using X.509 (PKIX) Certificates in the Context of Transport Layer Security (TLS)](https://www.rfc-editor.org/rfc/rfc6125)
 - [RFC 6750: The OAuth 2.0 Authorization Framework: Bearer Token Usage](https://www.rfc-editor.org/rfc/rfc6750)
 - [RFC 6819: OAuth 2.0 Threat Model and Security Considerations](https://www.rfc-editor.org/rfc/rfc6819)
 - [BCP 195: Recommendations for Secure Use of Transport Layer Security (TLS) and Datagram Transport Layer Security (DTLS)](https://www.rfc-editor.org/info/bcp195)
