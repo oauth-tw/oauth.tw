@@ -28,33 +28,47 @@ sidebar:
 
 ```text
 +--------+      +--------+      +---------+      +---------+
-| 瀏覽器 |      | 用戶端 |      | 惡意 AS |      | 誠實 AS |
-|  (UA)  |      |(Client)|      | (A-AS)  |      | (H-AS)  |
+| 用戶端 |      | 瀏覽器 |      | 惡意 AS |      | 誠實 AS |
+|(Client)|      |  (UA)  |      | (A-AS)  |      | (H-AS)  |
 +--------+      +--------+      +---------+      +---------+
     |               |                |                |
-    |--(1) 選 A-AS->|                |                |
-    |               | (Session 記    |                |
-    |               |  預期 A-AS)    |                |
-    |<-(2) 302 A-AS-|                |                |
-    |--(3) GET /authorize (A-AS id)->|                |
-    |<-(4) 303 轉 H-AS (換 H-AS id)--|                |
-    |--(5) GET /authorize 並完成授權 (H-AS id)------->|
-    |<-(6) 302 /cb?code=...&state=...&iss=H-AS--------|
-    |-(7) 送回回應->|                |                |
-    |               | [無 RFC 9207]  |                |
-    |               |-(8) 誤送 code->|                |
-    |               | (POST /token)  |                |
+    |<-(1) 選 A-AS--|                |                |
+    | (Session 記   |                |                |
+    |  預期 A-AS)   |                |                |
+    |--(2) 302 ---->|                |                |
+    |  (往 A-AS)    |                |                |
+    |               | (3) /authorize |                |
+    |               | (帶 A-AS id)   |                |
+    |               |--------------->|                |
+    |               | (4) 303 轉 H-AS|                |
+    |               | (換 H-AS id)   |                |
+    |               |<---------------|                |
+    |               |                | (5) /authorize |
+    |               |                | 並完成授權     |
+    |               |----------------+--------------->|
+    |               |                | (6) 302 /cb    |
+    |               |                | code & iss=H-AS|
+    |               |<---------------+----------------|
+    |<-(7) 送回回應-|                |                |
     |               |                |                |
-    |               | [有 RFC 9207]  |                |
-    |               | iss=H-AS!=A-AS |                |
-    |               | -> 中止流程！  |                |
+    | [無 RFC 9207] |                |                |
+    |(8) POST /token|                |                |
+    | (誤送 code)   |                |                |
+    |---------------+--------------->|                |
+    |               |                |                |
+    | [有 RFC 9207] |                |                |
+    | iss=H-AS!=A-AS|                |                |
+    | -> 中止流程！ |                |                |
 ```
 
-1. **發起流程**：使用者選擇以 `A-AS` 進行授權；用戶端於瀏覽器工作階段記下「本次互動對象為 `A-AS`」，並將瀏覽器重新導向至 `A-AS` 的授權端點（帶著 `A-AS` 的 `client_id`）。
-2. **暗中轉往誠實伺服器**：`A-AS` 收到請求後，直接以 `303 See Other` 把瀏覽器轉導至 `H-AS` 的授權端點，並把請求中的 `client_id` 替換成用戶端在 `H-AS` 註冊的 `7ZGZldHQ`（`redirect_uri`、`state` 與 PKCE 的 `code_challenge` 則原封不動轉送）。
-3. **取得誠實伺服器的授權碼**：使用者在 `H-AS` 完成登入與同意，`H-AS` 核發授權碼並將瀏覽器重新導向回用戶端的 `redirect_uri`。
-4. **用戶端誤認來源並外洩憑證**：由於工作階段記錄仍是 `A-AS` 且 `state` 完全相符，缺乏來源識別機制的用戶端會誤以為這張 `code` 是 `A-AS` 核發的，隨即將 `code`（若有使用 PKCE，亦包含 `code_verifier`）以 `POST` 送往 `A-AS` 的權杖端點。
-5. **攻擊者濫用授權碼**：攻擊者攔截到 `H-AS` 核發的 `code` 後，對公開用戶端可直接向 `H-AS` 換取存取權杖（若同時取得 `code_verifier` 亦能通過 PKCE 驗證）；對機密用戶端則可發動授權碼注入攻擊（[RFC 9700 §4.5](https://www.rfc-editor.org/rfc/rfc9700#section-4.5)）。
+1. **使用者選擇 `A-AS`**：使用者在用戶端介面選擇以 `A-AS` 發起授權。
+2. **記錄預期簽發者並導向 `A-AS`**：用戶端於瀏覽器工作階段記下「本次互動對象為 `A-AS`」，並以 `302` 將瀏覽器重新導向至 `A-AS` 的授權端點（帶著 `A-AS` 的 `client_id`）。
+3. **瀏覽器送出授權請求給 `A-AS`**：瀏覽器帶著 `A-AS` 的 `client_id`、`redirect_uri`、`state`（及選用 PKCE `code_challenge`）向 `A-AS` 發起 `/authorize`。
+4. **`A-AS` 暗中轉往誠實伺服器 `H-AS`**：`A-AS` 收到請求後，直接以 `303 See Other` 把瀏覽器轉導至 `H-AS` 的授權端點，並把請求中的 `client_id` 替換成用戶端在 `H-AS` 註冊的 `7ZGZldHQ`（`redirect_uri`、`state` 與 PKCE 的 `code_challenge` 則原封不動轉送）。
+5. **使用者在 `H-AS` 完成授權**：使用者在 `H-AS` 完成登入與同意。
+6. **`H-AS` 回傳授權回應**：`H-AS` 核發授權碼（支援 RFC 9207 時一併帶上 `iss=https%3A%2F%2Fhonest.as.example`），將瀏覽器重新導向回用戶端的 `redirect_uri`。
+7. **瀏覽器將授權回應送回用戶端**：用戶端收到回應後，若支援 RFC 9207，即可比對 `iss`（`H-AS`）與工作階段記錄的預期簽發者（`A-AS`），發現不符便立即中止流程。
+8. **無 RFC 9207 時誤送授權碼給 `A-AS`**：若缺乏來源識別機制，由於工作階段記錄仍是 `A-AS` 且 `state` 完全相符，用戶端會誤以為這張 `code` 是 `A-AS` 核發的，隨即將 `code`（若有使用 PKCE，亦包含 `code_verifier`）以 `POST` 送往 `A-AS` 的權杖端點。攻擊者攔截到 `H-AS` 核發的 `code` 後，對公開用戶端可直接向 `H-AS` 換取存取權杖（若同時取得 `code_verifier` 亦能通過 PKCE 驗證）；對機密用戶端則可發動授權碼注入攻擊（[RFC 9700 §4.5](https://www.rfc-editor.org/rfc/rfc9700#section-4.5)）。
 
 <Aside type="note" title="為什麼 state 與 PKCE 無法單獨防禦 Mix-Up？">
 
@@ -66,9 +80,9 @@ sidebar:
 
 除了上述基本情境，[RFC 9700 §4.4.1](https://www.rfc-editor.org/rfc/rfc9700#section-4.4.1) 亦列出幾種實務變體：
 
-- **搭配攔截的混淆攻擊（Mix-Up with Interception）**：若網路攻擊者（A2）能攔截瀏覽器與用戶端之間的第一筆請求，即使使用者原本點擊的是 `H-AS`，攻擊者也能把選項偷換成 `A-AS`，使警覺的使用者在步驟 5 看到 `H-AS` 登入畫面時完全不會起疑。
+- **搭配攔截的混淆攻擊（Mix-Up with Interception）**：若網路攻擊者（A2）能攔截瀏覽器與用戶端之間的第一筆請求，即使使用者原本點擊的是 `H-AS`，攻擊者也能把選項偷換成 `A-AS`，使警覺的使用者在圖中步驟 `(5)` 看到 `H-AS` 登入畫面時完全不會起疑。
 - **Implicit 流程（已不建議使用）**：授權端點直接回傳存取權杖，用戶端隨後便把 `H-AS` 的存取權杖送到 `A-AS` 的 UserInfo 端點或攻擊者的資源伺服器。
-- **跨社群網路請求偽造（Cross Social-Network Request Forgery）**：即使為各授權伺服器配置不同 `redirect_uri`，若未將所選授權伺服器綁定至工作階段且未嚴格比對 `redirect_uri`，仍可能遭混淆。
+- **跨社群網路請求偽造（Cross Social-Network Request Forgery）**：即使為各授權伺服器配置不同 `redirect_uri`，若用戶端未把所選授權伺服器存入工作階段，且**授權伺服器**未正確檢查 `redirect_uri`，攻擊者仍可能發動這類已於實務中被觀察到的混淆攻擊。
 - **OpenID Connect 變體**：濫用 [OpenID Connect Discovery](/oidc/discovery/) 探索機制或重放權杖達成混淆。
 
 ## 授權回應的 `iss` 參數（RFC 9207 §2）
@@ -177,7 +191,7 @@ Content-Type: application/json
 
 [RFC 9207 §4](https://www.rfc-editor.org/rfc/rfc9207#section-4) 對此給出了關鍵的安全推論：
 
-- 在混淆攻擊中，授權回應是由<strong>未遭入侵的誠實授權伺服器（`H-AS`）</strong>透過 TLS 直接傳給使用者瀏覽器，再由瀏覽器送達用戶端。`A-AS` 在步驟 4 將瀏覽器轉走後，並不在步驟 6 與步驟 7 的傳輸路徑上。
+- 在混淆攻擊中，授權回應是由<strong>未遭入侵的誠實授權伺服器（`H-AS`）</strong>透過 TLS 直接傳給使用者瀏覽器，再由瀏覽器送達用戶端。`A-AS` 在圖中步驟 `(4)` 將瀏覽器轉走後，並不在步驟 `(6)` 與步驟 `(7)` 的傳輸路徑上。
 - 如果攻擊者有能力在授權回應送達用戶端之前攔截並竄改 `iss`，那就代表攻擊者**已經能直接讀取這份回應裡的 `code`（或權杖）**，根本不需要大費周章發動混淆攻擊。
 - 因此，**防禦混淆攻擊本身不需要對授權回應提供密碼學完整性保護**。若部署場景另有防範回應參數遭竄改或需確保不可否認性的需求（例如開放銀行等高安全標準），可再選用 JARM。
 
@@ -198,7 +212,7 @@ Content-Type: application/json
 
 ### 實作注意事項
 
-- **純 OIDC 授權碼流程仍需要 RFC 9207**：在 [OpenID Connect Core](/oidc/core/)（[OpenID Connect Core 1.0 §3.1](https://openid.net/specs/openid-connect-core-1_0.html#CodeFlowAuth)）最推薦的授權碼流程（`response_type=code`）中，授權端點只回傳 `code`，ID Token 是在權杖端點才取得——若等到驗證 ID Token 的 `iss` 才發現來源不符，授權碼早就已經交給 `A-AS` 了。因此現代 OIDC 依賴方仍應採用 RFC 9207 的 `iss` 參數。
+- **純 OIDC 授權碼流程仍需要 RFC 9207**：在 [OpenID Connect Core](/oidc/core/)（[OpenID Connect Core 1.0 §3.1](https://openid.net/specs/openid-connect-core-1_0.html#CodeFlowAuth)）的授權碼流程（`response_type=code`）中，授權端點只回傳 `code`，ID Token 是在權杖端點才取得——若等到驗證 ID Token 的 `iss` 才發現來源不符，授權碼早就已經交給 `A-AS` 了。因此現代 OIDC 依賴方仍應採用 RFC 9207 的 `iss` 參數。
 - **同時支援多種機制時仍須檢查一致性**：若在 OIDC Hybrid 流程或 JARM 回應中同時收到多個簽發者識別碼，所有值都必須彼此一致且符合預期，否則一律拒絕（[RFC 9207 §4](https://www.rfc-editor.org/rfc/rfc9207#section-4)）。
 - **搭配完整的重新導向安全防護**：RFC 9207 專門處理授權回應來源混淆；在端對端部署中，仍應搭配[重新導向 URI 精確比對](/security/redirect-uri/)、[PKCE](/grant-types/pkce/) 與 [CSRF 防護](/security/csrf-and-state/)，以及 [RFC 8414 metadata 的 `issuer` 嚴格比對](/discovery/authorization-server-metadata/)。
 

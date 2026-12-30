@@ -58,7 +58,7 @@ OpenID Connect Core 1.0 沒有另起爐灶，而是在 OAuth 2.0 的端點與流
 1. **發起驗證請求**：依賴方產生 PKCE 的 `code_verifier`／`code_challenge`、防 CSRF 的 `state` 與防重放的 `nonce`，將使用者的瀏覽器導向 OP 的授權端點（[§3.1.1](https://openid.net/specs/openid-connect-core-1_0.html#CodeFlowSteps)）。
 2. **驗證與同意**：OP 驗證終端使用者身分，並視需要向使用者取得同意（Consent）。
 3. **回傳授權碼**：OP 以 HTTP `302` 將瀏覽器重新導向回預先註冊的 `redirect_uri`，在 query 參數中附上 `code` 與 `state`（[§3.1.2.5](https://openid.net/specs/openid-connect-core-1_0.html#AuthResponse)）。
-4. **驗證授權回應**：依賴方核對 `state`（若支援 [RFC 9207](https://www.rfc-editor.org/rfc/rfc9207) 亦核對 `iss`）。
+4. **驗證授權回應**：依賴方核對 `state`（若支援[授權伺服器 Issuer 識別](/extensions/issuer-identification/)〔[RFC 9207](https://www.rfc-editor.org/rfc/rfc9207)〕亦核對 `iss`）。
 5. **以授權碼換取權杖**：依賴方向權杖端點發起 `POST` 請求，提交 `code`、`code_verifier`、`redirect_uri`（以及機密用戶端的認證憑證）（[§3.1.3.1](https://openid.net/specs/openid-connect-core-1_0.html#TokenRequest)）。
 6. **取得並驗證 ID Token**：OP 回傳包含 `id_token` 與 `access_token`（及選用 `refresh_token`）的 JSON；依賴方<strong>必須（MUST）</strong>依 [§3.1.3.7](https://openid.net/specs/openid-connect-core-1_0.html#IDTokenValidation) 驗證 `iss`、`aud`、`exp` 與 `nonce`（若有送出）等聲明，取出 `sub` 作為使用者識別碼。至於簽章，直接從權杖端點透過 TLS 收到時，<strong>可以（MAY）</strong>以 TLS 伺服器驗證取代簽章檢查；其他情況<strong>必須（MUST）</strong>驗證簽章（實務上仍建議一律驗證簽章）。
 7. **查詢 UserInfo（選用）**：若需要額外使用者屬性，依賴方以 `access_token` 呼叫 UserInfo 端點並確認回傳的 `sub` 與 ID Token 一致。
@@ -232,7 +232,7 @@ OpenID Connect Core 1.0 [§3](https://openid.net/specs/openid-connect-core-1_0.h
      - **`response_type=id_token`**：預設透過瀏覽器 URL fragment 傳遞（[§3.2.2.5](https://openid.net/specs/openid-connect-core-1_0.html#ImplicitAuthResponse)），仍會把含個人資料的 ID Token 暴露於瀏覽器歷史紀錄與頁面腳本（除非改用 `response_mode=form_post`），且 OP 無法認證用戶端、也無法核發存取權杖或更新權杖。
      - **`response_type=code id_token`**：過去主要用於讓用戶端在呼叫權杖端點前先以簽章驗證授權碼雜湊（`c_hash`，[§3.3.2.11](https://openid.net/specs/openid-connect-core-1_0.html#HybridIDToken)）與簽發者，但如今已有更單純的標準防禦（PKCE 與 [RFC 9207](https://www.rfc-editor.org/rfc/rfc9207) 的 `iss` 參數）。此外，[RFC 9700 §4.7.1](https://www.rfc-editor.org/rfc/rfc9700#section-4.7.1) 提醒，若攻擊者可讀取前端授權回應，便能從前端 ID Token 讀出 `nonce`；[§4.5.3.2](https://www.rfc-editor.org/rfc/rfc9700#section-4.5.3.2) 也強調即使收到前端 ID Token，用戶端仍<strong>必須（MUST）</strong>驗證從權杖端點取得的 ID Token 裡的 `nonce`，反而增加實作複雜度。
 
-因此，無論是[伺服器端 Web 應用程式](/app-types/web-apps/)、[瀏覽器應用程式（SPA）](/app-types/browser-based-apps/)或[行動與原生應用程式](/app-types/native-apps/)，新實作一律採用 **Authorization Code Flow（`response_type=code`）搭配 PKCE（`S256`）與 `nonce`**，即可同時享有最簡潔的流程與最完整的安全防護。
+因此，無論是[伺服器端 Web 應用程式](/app-types/web-apps/)、[瀏覽器應用程式（SPA）](/app-types/browser-based-apps/)或[行動與原生應用程式](/app-types/native-apps/)，新實作一律採用 **Authorization Code Flow（`response_type=code`）搭配 PKCE（`S256`）與 `nonce`**，即可同時享有最簡潔的流程與最完整的安全防護（完整的端到端伺服器端範例與 Session 管理見[用 OpenID Connect 實作登入](/oidc/sign-in/)）。
 
 ## 參考資料
 

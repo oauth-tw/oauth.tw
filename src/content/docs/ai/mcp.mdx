@@ -134,7 +134,7 @@ MCP 授權伺服器<strong>必須（MUST）</strong>提供[授權伺服器 Metad
 
 ### 權杖受眾綁定（Resource Indicators，RFC 8707）
 
-MCP 用戶端<strong>必須（MUST）</strong>實作 Resource Indicators（[RFC 8707](https://www.rfc-editor.org/rfc/rfc8707)），明確將權杖綁定到目標 MCP 伺服器（[Resource Parameter Implementation](https://modelcontextprotocol.io/specification/2026-07-28/basic/authorization#resource-parameter-implementation)）：
+MCP 用戶端<strong>必須（MUST）</strong>實作 [Resource Indicators（RFC 8707）](/extensions/resource-indicators/)，明確將權杖綁定到目標 MCP 伺服器（[Resource Parameter Implementation](https://modelcontextprotocol.io/specification/2026-07-28/basic/authorization#resource-parameter-implementation)）：
 
 1. 授權請求與權杖請求都<strong>必須（MUST）</strong>帶上 `resource` 參數（無論授權伺服器是否支援皆<strong>必須（MUST）</strong>送出）。
 2. `resource` <strong>必須（MUST）</strong>使用目標 MCP 伺服器的規範 URI（Canonical URI，如 `https://mcp.example.com` 或 `https://mcp.example.com/mcp`，不可省略 scheme 或包含 `#fragment`；除非結尾斜線具語意意義，否則<strong>應該（SHOULD）</strong>省略結尾斜線 `/` 以利互通）。
