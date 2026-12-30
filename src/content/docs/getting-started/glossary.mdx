@@ -134,3 +134,9 @@ sidebar:
 | IPSIE                                               | IPSIE                               | OpenID Foundation 企業安全身分互通設定檔工作小組（Interoperability Profiling for Secure Identity in the Enterprise）        |
 | Shared Signals Framework (SSF)                      | Shared Signals Framework（SSF）     | OpenID Foundation 定義跨系統交換安全與風險事件訊號（如 CAEP）的標準框架                                                     |
 | System for Cross-domain Identity Management (SCIM)  | SCIM                                | 跨網域身分管理標準，定義使用者與群組資料結構及自動化佈建與停權 API，RFC 7643／RFC 7644                                      |
+| User-Managed Access (UMA 2.0)                       | UMA 2.0                             | Kantara Initiative 制定的 OAuth 2.0 擴充標準，支援跨主體委託、非同步政策驅動授權與跨資源伺服器聯邦保護                      |
+| Requesting Party (RqP)                              | 請求方                              | UMA 2.0 中透過用戶端尋求存取受保護資源的自然人或法人，可與資源擁有者為不同主體                                              |
+| Requesting Party Token (RPT)                        | RPT                                 | UMA 2.0 授權伺服器以 `uma-ticket` 授權類型核發、綁定資源層級權限的 OAuth 2.0 存取權杖                                       |
+| Protection API Token (PAT)                          | PAT                                 | UMA 2.0 中資源伺服器用於呼叫授權伺服器 Protection API（資源註冊、權限與內省）且具 `uma_protection` scope 的存取權杖         |
+| Permission Ticket                                   | 權限票券                            | UMA 2.0 中由授權伺服器核發、資源伺服器於 `401` 回應交給用戶端以換取 RPT 的一次性票券，對應 `ticket`                         |
+| IndieAuth                                           | IndieAuth                           | 建立於 OAuth 2.0 之上的去中心化 Web 身分驗證與授權協定，以可解析 URL 同時識別使用者（`me`）與用戶端（`client_id`）          |
