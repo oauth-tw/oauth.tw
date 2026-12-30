@@ -35,7 +35,7 @@ sidebar:
      |      (client_id 為 HTTPS URL)                  |
      |                       |                        |
      |<-(5) GET <client_id URL> ----------------------|
-     |      (Accept: application/json，不跟隨重導向)  |
+     |      (Accept: application/json，不跟隨重新導向)|
      |--(6) 200 OK + Client ID Metadata Document ---->|
      |                       |  (驗證 client_id、     |
      |                       |   redirect_uris 等)    |
@@ -112,7 +112,7 @@ Client ID Metadata Document 是一份 JSON（[RFC 8259](https://www.rfc-editor.o
     或 `jwks_uri` 發佈公鑰，且 `jwks` 與 `jwks_uri`
     <strong>絕對不能（MUST NOT）</strong>同時出現。
   - 若在文件中搭配 `software_statement`（[§4.3](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-client-id-metadata-document-03#section-4.3)），上述限制同樣適用。
-- **重新導向 URI 註冊與非重新導向流程（[§4.2](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-client-id-metadata-document-03#section-4.2)）**：授權伺服器抓取文件後，即視同完成 `redirect_uris` 註冊，請求中的 `redirect_uri` <strong>必須（MUST）</strong>精確字串比對（Loopback 介面的動態埠號依 [RFC 9700 §4.1.3](https://www.rfc-editor.org/rfc/rfc9700#section-4.1.3) 例外）。此機制不限於瀏覽器重新導向流程，[Client Credentials](/grant-types/client-credentials/) 或[權杖交換（Token Exchange）](/tokens/token-exchange/)等不需要 `redirect_uri` 的授權類型同樣適用。
+- **重新導向 URI 註冊與非重新導向流程（[§4.2](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-client-id-metadata-document-03#section-4.2)）**：授權伺服器抓取文件後，即視同完成 `redirect_uris` 註冊，請求中的 `redirect_uri` <strong>必須（MUST）</strong>精確字串比對（Loopback 介面的動態埠號依 [RFC 9700 §4.1.3](https://www.rfc-editor.org/rfc/rfc9700#section-4.1.3) 例外）。上述 `redirect_uri` 要求不適用於 [Client Credentials](/grant-types/client-credentials/)、[權杖交換（Token Exchange）](/tokens/token-exchange/)等不使用重新導向的授權類型；但用戶端識別與 metadata 探索仍然適用。
 - **功能性 URI 與資訊性 URI 的區分（[§4.4](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-client-id-metadata-document-03#section-4.4)）**：
   - **功能性 URI（Functional URIs）**：授權伺服器在協定處理時直接取用或操作的 URI，如 `client_id`、`redirect_uris`、`jwks_uri`。授權伺服器<strong>可以（MAY）</strong>對此類 URI 施加限制（例如要求 `redirect_uris` 與 `client_id` 同源）。
   - **資訊性 URI（Informative URIs）**：僅用於向使用者展示資訊的 URI，如 `client_uri`、`logo_uri`、`policy_uri`、`tos_uri`。應用程式的官網常與 metadata 文件分開託管，因此授權伺服器<strong>絕對不能（MUST NOT）</strong>要求 `client_uri` 與 `client_id` 或 `redirect_uris` 同源或為其前綴。
@@ -123,7 +123,7 @@ Client ID Metadata Document 是一份 JSON（[RFC 8259](https://www.rfc-editor.o
 由於無法透過公開文件建立共享對稱密鑰，能安全保管私鑰的用戶端<strong>應該（SHOULD）</strong>改用非對稱金鑰進行[用戶端認證](/getting-started/client-authentication/)，例如透過 `jwks` 或 `jwks_uri` 發佈公鑰並搭配 `private_key_jwt`（[§5](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-client-id-metadata-document-03#section-5)）。
 
 - **改用 `token_endpoint_auth_methods_supported`**：用戶端<strong>應該（SHOULD）</strong>使用陣列型屬性 `token_endpoint_auth_methods_supported`（定義於 [OpenID Connect Relying Party Metadata Choices 1.0](https://openid.net/specs/openid-connect-rp-metadata-choices-1_0.html)）宣告支援的認證方式，即使僅支援公開用戶端也寫 `["none"]`。如此單一份文件可同時相容不同授權伺服器的要求（例如 `["none", "private_key_jwt"]`），而 [RFC 7591](https://www.rfc-editor.org/rfc/rfc7591) 的單數 `token_endpoint_auth_method` 在此規格中為<strong>不建議（NOT RECOMMENDED）</strong>；若兩者並存，單數值<strong>必須（MUST）</strong>包含在陣列中（[§5](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-client-id-metadata-document-03#section-5)）。
-- **使用 `private_key_jwt` 的要求**：文件<strong>必須（MUST）</strong>包含 `jwks` 或 `jwks_uri`（缺一不可，否則授權請求須回傳 `invalid_client`）。雙方<strong>應該（SHOULD）</strong>遵循 [RFC 8725](https://www.rfc-editor.org/rfc/rfc8725)，包括在 JWT 標頭加入明確的 `typ`（建議為 `client-authentication+jwt`，草案引用 `draft-ietf-oauth-rfc7523bis`，即已正式發布的 [RFC 10070](https://www.rfc-editor.org/rfc/rfc10070)），授權伺服器<strong>必須（MUST）</strong>實作演算法允許清單（[§5](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-client-id-metadata-document-03#section-5)）。
+- **使用 `private_key_jwt` 的要求**：文件<strong>必須（MUST）</strong>包含 `jwks` 或 `jwks_uri` 其中之一；兩者皆無時，授權請求須回傳 `invalid_client`。當用戶端宣告 `private_key_jwt` 且授權伺服器支援此方式時，授權伺服器<strong>必須（MUST）</strong>使用從 metadata 文件取得的對應公鑰，依 [RFC 7523 §2.2](https://www.rfc-editor.org/rfc/rfc7523#section-2.2) 要求進行用戶端認證。雙方亦<strong>應該（SHOULD）</strong>遵循 [RFC 8725](https://www.rfc-editor.org/rfc/rfc8725)，包括在 JWT 標頭加入明確的 `typ`（建議為 `client-authentication+jwt`，草案引用 `draft-ietf-oauth-rfc7523bis`，即已正式發布的 [RFC 10070](https://www.rfc-editor.org/rfc/rfc10070)），授權伺服器<strong>必須（MUST）</strong>實作演算法允許清單（[§5](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-client-id-metadata-document-03#section-5)）。
 - **無交集即拒絕**：授權伺服器<strong>應該（SHOULD）</strong>從陣列中挑選一種自己支援的方式（忽略其餘不支援項目）；若沒有任何一種支援，則<strong>必須（MUST）</strong>以 `invalid_client` 中止授權與權杖請求（[§5](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-client-id-metadata-document-03#section-5)）。
 
 <Aside type="note" title="省略認證欄位時的預設值與 RFC 7591 不同">
@@ -149,6 +149,8 @@ Client ID Metadata Document 是一份 JSON（[RFC 8259](https://www.rfc-editor.o
   "issuer": "https://as.example.com",
   "authorization_endpoint": "https://as.example.com/authorize",
   "token_endpoint": "https://as.example.com/token",
+  "response_types_supported": ["code"],
+  "authorization_response_iss_parameter_supported": true,
   "client_id_metadata_document_supported": true
 }
 ```
@@ -168,10 +170,10 @@ Client ID Metadata Document 是一份 JSON（[RFC 8259](https://www.rfc-editor.o
 
 [§6.1](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-client-id-metadata-document-03#section-6.1) 將探索失敗分為兩類：
 
-- **暫時性錯誤（Transient Failure）**：如網路異常或連線逾時。這類失敗<strong>不應該（SHOULD NOT）</strong>單獨使既有的信任關係、已核發的[更新權杖](/tokens/refresh-tokens/)或先前快取的有效 metadata 失效。在權杖端點或 PAR 端點可回傳 HTTP `503` 或 `invalid_client`。
+- **暫時性錯誤（Transient Failure）**：如網路異常或連線逾時。這類失敗<strong>不應該（SHOULD NOT）</strong>單獨使既有的信任關係、已核發的[更新權杖](/tokens/refresh-tokens/)或先前快取的有效 metadata 失效。
 - **終結性錯誤（Terminal Failure）**：成功取得回應但文件格式錯誤、驗證不通過或被信任政策拒絕。若因 `client_id` 不一致導致，<strong>應該（SHOULD）</strong>立即撤銷既有的更新權杖；若因伺服器自身信任政策拒絕，<strong>可以（MAY）</strong>立即撤銷。
 
-無論哪一種錯誤，在授權端點無法取得或驗證文件時，授權伺服器<strong>絕對不能（MUST NOT）</strong>將使用者代理重新導向回用戶端（依 [RFC 6749 §4.1.2.1](https://www.rfc-editor.org/rfc/rfc6749#section-4.1.2.1)），而<strong>應該（SHOULD）</strong>直接向使用者呈現錯誤訊息。
+無論哪一種錯誤，在授權端點無法取得或驗證文件時，授權伺服器<strong>絕對不能（MUST NOT）</strong>將使用者代理重新導向回用戶端（依 [RFC 6749 §4.1.2.1](https://www.rfc-editor.org/rfc/rfc6749#section-4.1.2.1)），而<strong>應該（SHOULD）</strong>直接向使用者呈現錯誤訊息。在權杖端點或 PAR 端點，授權伺服器<strong>必須（MUST）</strong>回傳 `invalid_client`；若為暫時性錯誤，則回傳 `invalid_client` 或 HTTP `503`。
 
 ### 快取與更新策略
 
@@ -197,7 +199,7 @@ Client ID Metadata Document 是一份 JSON（[RFC 8259](https://www.rfc-editor.o
 
 ### 1. 伺服器端請求偽造（SSRF）
 
-授權伺服器抓取 Client Identifier URL 或文件內引用的功能性 URL（如 `jwks_uri`、`logo_uri`）時，可能被攻擊者利用來探測或攻擊內部網路（[§10.7](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-client-id-metadata-document-03#section-10.7)）：
+授權伺服器抓取 Client Identifier URL 或文件內包含的任何 URL（如 `jwks_uri`、`logo_uri`）時，可能被攻擊者利用來探測或攻擊內部網路（[§10.7](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-client-id-metadata-document-03#section-10.7)）：
 
 - 授權伺服器<strong>絕對不能（MUST NOT）</strong>抓取解析到 [RFC 6890](https://www.rfc-editor.org/rfc/rfc6890) 特殊用途 IP 位址（如私有網段、雲端 metadata 服務 IP、Loopback 位址等）的 Client Identifier URL 或其內含 URL，並<strong>應該（SHOULD）</strong>遵循 [OWASP SSRF 防護指南](https://cheatsheetseries.owasp.org/cheatsheets/Server_Side_Request_Forgery_Prevention_Cheat_Sheet.html)與網路出口隔離政策。
 - 開發與測試環境雖<strong>可以（MAY）</strong>在授權伺服器本身亦執行於 Loopback 時放寬同介面存取，但正式環境<strong>絕對不能（MUST NOT）</strong>套用此例外。
@@ -217,12 +219,12 @@ Client ID Metadata Document 是一份 JSON（[RFC 8259](https://www.rfc-editor.o
 
 ### 3. 回應大小限制與 DoS 防護
 
-由於回應大小由外部主機控制，惡意伺服器可能回傳龐大回應或發動資源耗盡攻擊。授權伺服器<strong>應該（SHOULD）</strong>限制讀取的資料量上限——超過上限即停止讀取並視為錯誤——草案建議的讀取上限為 **5 KB**（[§10.11](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-client-id-metadata-document-03#section-10.11)）。實務上亦應搭配連線逾時、快取與速率限制（[§6.2](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-client-id-metadata-document-03#section-6.2)）。
+由於回應大小由外部主機控制，惡意伺服器可能回傳龐大回應或發動資源耗盡攻擊。授權伺服器<strong>應該（SHOULD）</strong>限制讀取的資料量上限——超過上限即停止讀取並視為錯誤——草案建議的讀取上限為 **5 KB**（[§10.11](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-client-id-metadata-document-03#section-10.11)）。實務上亦應搭配快取與速率限制（[§6.2](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-client-id-metadata-document-03#section-6.2)）以及合理的連線逾時設定。
 
 ### 4. 快取失效、Metadata 變更與網域接管
 
 - **Metadata 與金鑰變動（[§10.5](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-client-id-metadata-document-03#section-10.5)）**：文件由用戶端控制，其 `redirect_uris`、`scope`、`grant_types`、`jwks_uri` 或顯示名稱皆可能隨時間改變。授權伺服器應評估重大變更對先前使用者同意與信任關係的影響，決定是否撤銷既有授權或要求重新同意；但針對公鑰變更，也需兼顧正常的金鑰輪替作業（[§10.5.1](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-client-id-metadata-document-03#section-10.5.1)）。
-- **快取與隱私側信道權衡（[§11.1](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-client-id-metadata-document-03#section-11.1)）**：快取時間過長會延遲察覺撤銷或金鑰異動；但若每次授權都即時重抓，抓取時間與頻率就會成為側信道，向託管文件的伺服器洩露使用者何時與哪個授權伺服器互動。遵守合理的快取標頭並設定上下限，能同時兼顧安全與隱私。
+- **快取與隱私旁通道權衡（[§11.1](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-client-id-metadata-document-03#section-11.1)）**：快取時間過長會延遲察覺撤銷或金鑰異動；但若每次授權都即時重抓，抓取時間與頻率就會成為旁通道，向託管文件的伺服器洩露使用者何時與哪個授權伺服器互動。遵守合理的快取標頭並設定上下限，能同時兼顧安全與隱私。
 - **網域控制權遺失（[§10.4](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-client-id-metadata-document-03#section-10.4)）**：若用戶端網域過期或轉讓給第三方，新網域持有者就能修改該 URL 上的文件並冒用原本的用戶端身分。用戶端營運者應將 Client Identifier URL 視為長期身分妥善維護。
 
 ### 5. URL 混淆攻擊與授權狀態範圍
@@ -234,14 +236,14 @@ Client ID Metadata Document 是一份 JSON（[RFC 8259](https://www.rfc-editor.o
 
 在面對未知用戶端時，除了 CIMD，另一種常見機制是[動態用戶端註冊（Dynamic Client Registration，RFC 7591）](https://www.rfc-editor.org/rfc/rfc7591)。兩者在維運負擔、安全模型與適用情境上各有取捨：
 
-| 比較面向         | Client ID Metadata Document（CIMD）                          | 動態用戶端註冊（DCR，RFC 7591）                         |
-| ---------------- | ------------------------------------------------------------ | ------------------------------------------------------- |
-| `client_id` 來源 | 用戶端自管的穩定 HTTPS URL，跨授權伺服器一致                 | 各授權伺服器自行核發，每個伺服器皆不同                  |
-| 授權伺服器狀態   | 無需長期儲存未知用戶端註冊紀錄，僅需快取                     | 需儲存用戶端紀錄並管理生命週期與清理（常搭配 RFC 7592） |
-| 支援的認證方式   | 僅支援公開用戶端（`none`）或非對稱金鑰（`private_key_jwt`）  | 支援個別核發對稱 `client_secret` 或公鑰                 |
-| 授權伺服器外連   | 需主動對外抓檔，必須防範 SSRF、DoS 與快取失效                | 無需為註冊流程對外發起 HTTP 請求                        |
-| 用戶端託管前提   | 需擁有長期穩定的公開 HTTPS 網域                              | 無需公開託管網址，本機或每裝置安裝實例皆可註冊          |
-| 身分與信任錨點   | 網域名稱與 TLS 憑證（可輔以允許清單或 `software_statement`） | 初始存取權杖、軟體聲明或開放註冊政策                    |
+| 比較面向         | Client ID Metadata Document（CIMD）                              | 動態用戶端註冊（DCR，RFC 7591）                         |
+| ---------------- | ---------------------------------------------------------------- | ------------------------------------------------------- |
+| `client_id` 來源 | 用戶端自管的穩定 HTTPS URL，跨授權伺服器一致                     | 各授權伺服器自行核發，每個伺服器皆不同                  |
+| 授權伺服器狀態   | 無需長期儲存未知用戶端註冊紀錄，僅需快取                         | 需儲存用戶端紀錄並管理生命週期與清理（常搭配 RFC 7592） |
+| 支援的認證方式   | 僅支援公開用戶端（`none`）或非對稱金鑰（例如 `private_key_jwt`） | 支援個別核發對稱 `client_secret` 或公鑰                 |
+| 授權伺服器外連   | 需主動對外抓檔，必須防範 SSRF、DoS 與快取失效                    | 無需為註冊流程對外發起 HTTP 請求                        |
+| 用戶端託管前提   | 需擁有長期穩定的公開 HTTPS 網域                                  | 無需公開託管網址，本機或每裝置安裝實例皆可註冊          |
+| 身分與信任錨點   | 網域名稱與 TLS 憑證（可輔以允許清單或 `software_statement`）     | 初始存取權杖、軟體聲明或開放註冊政策                    |
 
 ### 該如何選擇？
 
@@ -254,6 +256,7 @@ Client ID Metadata Document 是一份 JSON（[RFC 8259](https://www.rfc-editor.o
 
 - [`draft-ietf-oauth-client-id-metadata-document-03`: OAuth Client ID Metadata Document](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-client-id-metadata-document-03)
 - [OAuth.net: Client ID Metadata Document](https://oauth.net/2/client-id-metadata-document/)
+- [RFC 7523: JSON Web Token (JWT) Profile for OAuth 2.0 Client Authentication and Authorization Grants](https://www.rfc-editor.org/rfc/rfc7523)
 - [RFC 7591: OAuth 2.0 Dynamic Client Registration Protocol](https://www.rfc-editor.org/rfc/rfc7591)
 - [RFC 8414: OAuth 2.0 Authorization Server Metadata](https://www.rfc-editor.org/rfc/rfc8414)
 - [RFC 9207: OAuth 2.0 Authorization Server Issuer Identification](https://www.rfc-editor.org/rfc/rfc9207)

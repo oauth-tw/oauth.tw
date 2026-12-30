@@ -76,7 +76,7 @@ grant_type=authorization_code
 
 使用對稱的 `client_secret` 意味著用戶端與授權伺服器都必須儲存同一把共享密鑰；一旦任一方外洩，或開發者不小心將密鑰提交到版本控制系統，攻擊者就能冒充該用戶端。
 
-因此，[`draft-ietf-oauth-v2-1-18` §2.4](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-18#section-2.4) <strong>建議（RECOMMENDED）</strong>優先採用基於公開金鑰密碼學的非對稱認證方式。如此一來，授權伺服器只需要保存用戶端的公開金鑰（或透過 JWKS URI 動態抓取），不需要保管敏感的對稱密鑰，也更容易實作金鑰輪替（Key Rotation）。
+因此，[`draft-ietf-oauth-v2-1-18` §2.4](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-18#section-2.4) <strong>建議（RECOMMENDED）</strong>優先採用基於公開金鑰密碼學的非對稱認證方式。如此一來，授權伺服器只需要保存用戶端的公開金鑰（或透過 JWKS URI 動態抓取），不需要保管敏感的對稱密鑰，也更容易實作金鑰輪替（Key Rotation）。在無需預先註冊的 [Client ID Metadata Document](/ai/client-id-metadata-document/) 模式中，由於公開文件不能存放共享對稱密鑰，機密用戶端同樣必須採用非對稱金鑰認證。
 
 主流的非對稱用戶端認證方式有兩種：
 
