@@ -1,0 +1,244 @@
+---
+title: OpenID Connect Core
+description: OpenID Connect Core 1.0 協定詳解：在 OAuth 2.0 之上的角色與擴充、Authorization Code Flow、openid scope、nonce、標準聲明與 Implicit／Hybrid Flow 現況
+sidebar:
+  order: 1
+---
+
+> 本文依據 OpenID Connect Core 1.0（incorporating errata set 2）、RFC 6749、RFC 7636、RFC 9207、RFC 9700 與 `draft-ietf-oauth-v2-1-18`，內容查證於 2026 年 12 月。
+
+[OAuth 2.0（RFC 6749）](https://www.rfc-editor.org/rfc/rfc6749) 是授權協定，不是身分驗證協定；需要「使用者登入」的原因與背景已說明於 [OAuth 與 OpenID Connect](/getting-started/oauth-vs-oidc/)。本文聚焦於 [**OpenID Connect Core 1.0**](https://openid.net/specs/openid-connect-core-1_0.html) 協定本身：它在 OAuth 2.0 之上加了哪些機制、授權碼流程如何運作、標準 `scope` 與聲明（Claims）如何定義，以及 Implicit 與 Hybrid Flow 在現行安全規範下的定位。
+
+## OIDC 在 OAuth 2.0 之上加了什麼
+
+OpenID Connect Core 1.0 沒有另起爐灶，而是在 OAuth 2.0 的端點與流程上定義了一層可互通的身分驗證介面（[§1.2](https://openid.net/specs/openid-connect-core-1_0.html#Terminology)、[§1.3](https://openid.net/specs/openid-connect-core-1_0.html#Overview)）。
+
+### 角色對應
+
+| OIDC 術語                       | 對應的 OAuth 2.0 角色              | 職責                                               |
+| ------------------------------- | ---------------------------------- | -------------------------------------------------- |
+| **OpenID Provider（OP）**       | 授權伺服器（Authorization Server） | 驗證終端使用者身分，並向依賴方核發 ID Token 與聲明 |
+| **依賴方（Relying Party，RP）** | 用戶端（Client）                   | 仰賴 OP 驗證終端使用者並接收身分聲明的應用程式     |
+| **終端使用者（End-User）**      | 資源擁有者（Resource Owner）       | 進行登入並決定是否同意提供個人資料的自然人         |
+
+### 四項核心擴充
+
+1. **ID Token（[§2](https://openid.net/specs/openid-connect-core-1_0.html#IDToken)）**：一張經過數位簽章（並可選擇性加密）的 [JWT](/tokens/jwt/)，用來向依賴方證明某位終端使用者已於特定時間完成身分驗證，並攜帶簽發者（`iss`）、主體識別碼（`sub`）、受眾（`aud`）與驗證相關聲明。ID Token 與存取權杖的職責差異見 [ID Token 與存取權杖的差別](/tokens/id-tokens-vs-access-tokens/)。
+2. **驗證請求參數與標準 `scope`（[§3.1.2.1](https://openid.net/specs/openid-connect-core-1_0.html#AuthRequest)、[§5.4](https://openid.net/specs/openid-connect-core-1_0.html#ScopeClaims)）**：以必填的 `openid` scope 標記這是一筆 OIDC 驗證請求，並新增 `nonce`、`prompt`、`max_age`、`id_token_hint`、`login_hint`、`acr_values` 等參數控制驗證體驗與安全綁定，同時定義 `profile`、`email`、`address`、`phone` 與 `offline_access` 等標準 `scope`。
+3. **UserInfo 端點（[§5.3](https://openid.net/specs/openid-connect-core-1_0.html#UserInfo)）**：標準化的 OAuth 2.0 受保護資源，讓依賴方以取得的[存取權杖](/tokens/access-tokens/)透過 [Bearer 權杖](/tokens/bearer-tokens/)方式查詢更多終端使用者聲明。OP <strong>必須（MUST）</strong>使用 TLS 保護此端點，並同時支援 HTTP `GET` 與 `POST`（規範<strong>建議（RECOMMENDED）</strong>用戶端使用 `GET` 搭配 `Authorization` 標頭，見 [§5.3.1](https://openid.net/specs/openid-connect-core-1_0.html#UserInfoRequest)）；用戶端收到回應後<strong>必須（MUST）</strong>驗證其中的 `sub` 與 ID Token 的 `sub` 完全相符，否則<strong>絕對不能（MUST NOT）</strong>使用該份資料（[§5.3.2](https://openid.net/specs/openid-connect-core-1_0.html#UserInfoResponse)）。
+4. **三種驗證流程（[§3](https://openid.net/specs/openid-connect-core-1_0.html#Authentication)）**：依授權請求的 `response_type` 區分為 Authorization Code Flow、Implicit Flow 與 Hybrid Flow，決定哪些權杖由授權端點回傳、哪些由權杖端點回傳。
+
+## Authorization Code Flow（授權碼流程）
+
+在 OIDC 定義的三種流程中，<strong>Authorization Code Flow（`response_type=code`，[§3.1](https://openid.net/specs/openid-connect-core-1_0.html#CodeFlowAuth)）</strong>是現行所有應用程式類型的首選。它沿用 OAuth 的[授權碼流程](/grant-types/authorization-code/)：瀏覽器只經手一次性的授權碼，ID Token、存取權杖與選用的[更新權杖](/tokens/refresh-tokens/)一律由權杖端點透過後端管道（Back-Channel）回傳，不暴露在瀏覽器網址列或歷史紀錄中，同時支援[用戶端認證](/getting-started/client-authentication/)與 [PKCE](/grant-types/pkce/)。
+
+### 協定流程圖
+
+```text
++------------+          +------------+          +------------+
+|   依賴方   |          | 使用者代理 |          |     OP     |
+| (RP/Client)|          |  (Browser) |          |    (AS)    |
++------------+          +------------+          +------------+
+      |                       |                       |
+      |--(1) 導向授權端點 --->|                       |
+      | (openid + nonce +     |--(2) GET /authorize ->|
+      |  code_challenge)      |  (使用者登入並同意)   |
+      |                       |<-(3) 302 導回 URI ----|
+      |<-(4) 傳回 code/state -|  (附帶 code 與 state) |
+      |                       |                       |
+      |--(5) POST /token (code + code_verifier) ----->|
+      |<-(6) 回傳 id_token + access_token ------------|
+      |  (驗證 ID Token 與 nonce)                     |
+      |                       |                       |
+      |--(7) GET /userinfo (選用，帶 Bearer token) -->|
+      |<-(8) 回傳使用者 Claims (核對 sub 一致) -------|
+      |                       |                       |
+```
+
+1. **發起驗證請求**：依賴方產生 PKCE 的 `code_verifier`／`code_challenge`、防 CSRF 的 `state` 與防重放的 `nonce`，將使用者的瀏覽器導向 OP 的授權端點（[§3.1.1](https://openid.net/specs/openid-connect-core-1_0.html#CodeFlowSteps)）。
+2. **驗證與同意**：OP 驗證終端使用者身分，並視需要向使用者取得同意（Consent）。
+3. **回傳授權碼**：OP 以 HTTP `302` 將瀏覽器重新導向回預先註冊的 `redirect_uri`，在 query 參數中附上 `code` 與 `state`（[§3.1.2.5](https://openid.net/specs/openid-connect-core-1_0.html#AuthResponse)）。
+4. **驗證授權回應**：依賴方核對 `state`（若支援 [RFC 9207](https://www.rfc-editor.org/rfc/rfc9207) 亦核對 `iss`）。
+5. **以授權碼換取權杖**：依賴方向權杖端點發起 `POST` 請求，提交 `code`、`code_verifier`、`redirect_uri`（以及機密用戶端的認證憑證）（[§3.1.3.1](https://openid.net/specs/openid-connect-core-1_0.html#TokenRequest)）。
+6. **取得並驗證 ID Token**：OP 回傳包含 `id_token` 與 `access_token`（及選用 `refresh_token`）的 JSON；依賴方<strong>必須（MUST）</strong>依 [§3.1.3.7](https://openid.net/specs/openid-connect-core-1_0.html#IDTokenValidation) 驗證 `iss`、`aud`、`exp` 與 `nonce`（若有送出）等聲明，取出 `sub` 作為使用者識別碼。至於簽章，直接從權杖端點透過 TLS 收到時，<strong>可以（MAY）</strong>以 TLS 伺服器驗證取代簽章檢查；其他情況<strong>必須（MUST）</strong>驗證簽章（實務上仍建議一律驗證簽章）。
+7. **查詢 UserInfo（選用）**：若需要額外使用者屬性，依賴方以 `access_token` 呼叫 UserInfo 端點並確認回傳的 `sub` 與 ID Token 一致。
+
+### 驗證請求與 `openid` scope
+
+授權端點<strong>必須（MUST）</strong>使用 TLS，且 OP <strong>必須（MUST）</strong>同時支援 HTTP `GET` 與 `POST` 接收驗證請求（[§3.1.2](https://openid.net/specs/openid-connect-core-1_0.html#AuthorizationEndpoint)、[§3.1.2.1](https://openid.net/specs/openid-connect-core-1_0.html#AuthRequest)）：
+
+```http
+GET /authorize?response_type=code
+  &scope=openid%20profile%20email
+  &client_id=example-app
+  &redirect_uri=https%3A%2F%2Fapp.example.com%2Fcallback
+  &state=af0ifjsldkj
+  &nonce=n-0S6_WzA2Mj
+  &code_challenge=E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM
+  &code_challenge_method=S256 HTTP/1.1
+Host: op.example.com
+```
+
+與純 OAuth 2.0 授權請求相比，OIDC Core [§3.1.2.1](https://openid.net/specs/openid-connect-core-1_0.html#AuthRequest) 與 [§3.1.2.2](https://openid.net/specs/openid-connect-core-1_0.html#AuthRequestValidation) 對基本參數有以下要求：
+
+- **`scope`（REQUIRED）**：<strong>必須（MUST）</strong>包含 `openid` 值，這是識別一筆請求屬於 OpenID Connect 的唯一信號；若缺少 `openid`，規格將行為定為未定義（OP 可將它視為純 OAuth 2.0 請求，但不會視為 OIDC 驗證請求）。OP 無法理解的額外 `scope` 值<strong>應該（SHOULD）</strong>被忽略。
+- **`response_type`（REQUIRED）**：使用授權碼流程時為 `code`。
+- **`redirect_uri`（REQUIRED）**：與 RFC 6749 將 `redirect_uri` 列為選用不同，OIDC Core 要求必填，且<strong>必須（MUST）</strong>以精確字串比對（Simple String Comparison，[RFC 3986 §6.2.1](https://www.rfc-editor.org/rfc/rfc3986#section-6.2.1)）符合預先註冊的重新導向 URI。
+- **`state`（RECOMMENDED）**：維持請求與回呼間狀態的不透明值，常與瀏覽器 Cookie 綁定以防範 CSRF。
+
+#### OIDC 擴充請求參數
+
+除 OAuth 2.0 既有參數外，[§3.1.2.1](https://openid.net/specs/openid-connect-core-1_0.html#AuthRequest) 另定義了數個選用參數來控制驗證行為：
+
+| 參數            | 狀態                                                                                         | 說明                                                                                                                                                                                             |
+| --------------- | -------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `nonce`         | Authorization Code Flow 為 OPTIONAL；Implicit 與含 `id_token` 的 Hybrid Flow 為 **REQUIRED** | 將用戶端工作階段綁定至 ID Token、防範重放攻擊的隨機字串                                                                                                                                          |
+| `prompt`        | OPTIONAL                                                                                     | 以空白分隔的互動控制：`none`（不得顯示任何 UI，未登入或未同意即回傳錯誤）、`login`（強制重新驗證）、`consent`（強制顯示同意畫面）、`select_account`（讓使用者選擇帳號）。`none` 不可與其他值並用 |
+| `max_age`       | OPTIONAL                                                                                     | 允許距離上次主動驗證經過的最大秒數；超過時 OP <strong>必須（MUST）</strong>重新驗證，且回傳的 ID Token <strong>必須（MUST）</strong>包含 `auth_time` 聲明。`max_age=0` 等同 `prompt=login`       |
+| `id_token_hint` | OPTIONAL                                                                                     | 先前由該 OP 核發的 ID Token，提示目前或先前登入的使用者；搭配 `prompt=none` 時<strong>應該（SHOULD）</strong>提供                                                                                |
+| `login_hint`    | OPTIONAL                                                                                     | 提示 OP 使用者可能用來登入的識別字串（例如 Email 或電話號碼），減少重複輸入                                                                                                                      |
+| `acr_values`    | OPTIONAL                                                                                     | 以空白分隔、依偏好排序的驗證強度類別參考值（Authentication Context Class Reference），請求 OP 以對應強度的驗證方式處理                                                                           |
+| `ui_locales`    | OPTIONAL                                                                                     | 以空白分隔的 BCP 47 語言標籤（如 `zh-TW en`），指定驗證與同意畫面的偏好語言                                                                                                                      |
+| `display`       | OPTIONAL                                                                                     | 指定 UI 顯示模式（`page`、`popup`、`touch`、`wap`）；未指定時預設為 `page`                                                                                                                       |
+| `response_mode` | OPTIONAL                                                                                     | 指定授權回應參數的傳遞方式（例如 `query`、`fragment`、`form_post`）；與該 `response_type` 的預設模式相同時<strong>不建議（NOT RECOMMENDED）</strong>額外指定                                     |
+
+#### OIDC 專屬授權錯誤碼
+
+授權請求發生錯誤時，除 [RFC 6749 §4.1.2.1](https://www.rfc-editor.org/rfc/rfc6749#section-4.1.2.1) 既有的錯誤碼（如 `access_denied`、`invalid_request`）外，[§3.1.2.6](https://openid.net/specs/openid-connect-core-1_0.html#AuthError) 另外定義了兩組錯誤碼：
+
+- **無介面互動失敗**（常見於 `prompt=none`）：`interaction_required`、`login_required`、`account_selection_required`、`consent_required`。
+- **Request Object 與註冊參數相關**：`invalid_request_uri`、`invalid_request_object`、`request_not_supported`、`request_uri_not_supported`、`registration_not_supported`。
+
+與 OAuth 2.0 相同，若 `redirect_uri` 無效，OP <strong>絕對不能（MUST NOT）</strong>將瀏覽器重新導向至該 URI。
+
+### `nonce` 參數與 PKCE 的關係
+
+`nonce`（number used once）是 OIDC 用來將用戶端工作階段與 ID Token 綁定的隨機字串（[§3.1.2.1](https://openid.net/specs/openid-connect-core-1_0.html#AuthRequest)）：
+
+1. 用戶端在發起驗證請求前產生具備足夠熵（Entropy）且不可猜測的隨機值，將它與目前瀏覽器的工作階段綁定（[§15.5.2](https://openid.net/specs/openid-connect-core-1_0.html#NonceNotes) 舉例：伺服器端 Web 應用可將密碼學隨機值存入 `HttpOnly` Session Cookie，並將其雜湊值送作 `nonce` 參數）。
+2. OP 收到請求後，<strong>必須（MUST）</strong>將相同的 `nonce` 值原封不動寫入簽發的 ID Token 的 `nonce` 聲明中（[§2](https://openid.net/specs/openid-connect-core-1_0.html#IDToken)）。
+3. 用戶端在驗證 ID Token 時，<strong>必須（MUST）</strong>比對 ID Token 內的 `nonce` 與原本綁定在工作階段中的值是否完全相同，藉此防範 ID Token 重放攻擊（[§3.1.3.7](https://openid.net/specs/openid-connect-core-1_0.html#IDTokenValidation)）。
+
+在授權碼流程中，`nonce` 與 [PKCE](/grant-types/pkce/) 的防護邊界並不完全重疊（[RFC 9700 §2.1.1](https://www.rfc-editor.org/rfc/rfc9700#section-2.1.1)、[§4.5.3.2](https://www.rfc-editor.org/rfc/rfc9700#section-4.5.3.2)、[§4.7.1](https://www.rfc-editor.org/rfc/rfc9700#section-4.7.1)）：
+
+- **對[機密用戶端](/getting-started/client-types/)**：正確實作 `nonce` 可防範授權碼注入（Authorization Code Injection，[§4.5.3.2](https://www.rfc-editor.org/rfc/rfc9700#section-4.5.3.2)）與 CSRF（[§4.7.1](https://www.rfc-editor.org/rfc/rfc9700#section-4.7.1)），前提是用戶端<strong>必須（MUST）</strong>驗證從**權杖端點**取得的 ID Token 中的 `nonce`，且在驗證通過前<strong>必須（MUST）</strong>忽略所有權杖（包含 ID Token 與存取權杖），不得用於任何其他用途。
+- **對[公開用戶端](/getting-started/client-types/)**：`nonce` **無法保護公開用戶端的授權碼**。攻擊者若截獲公開用戶端的授權碼，根本不需要將授權碼注入受害者的瀏覽器工作階段，直接向權杖端點兌換就能拿到存取權杖。因此公開用戶端<strong>必須（MUST）</strong>使用 PKCE。
+- **現行建議**：[RFC 9700 §2.1.1](https://www.rfc-editor.org/rfc/rfc9700#section-2.1.1) 建議機密用戶端也一律使用 PKCE；[`draft-ietf-oauth-v2-1-18` §7.5.1.1](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-18#section-7.5.1.1) 則強制所有用戶端使用 PKCE（僅在機密用戶端且授權伺服器能合理確認其已正確實作 OIDC `nonce` 時允許例外）。實務上，在 OIDC 授權碼流程中**同時使用 PKCE（`S256`）與 `nonce`** 是最穩妥的做法。
+
+### 權杖請求與回應
+
+依賴方取得 `code` 後，以與一般 OAuth 2.0 授權碼流程相同的方式呼叫權杖端點（[§3.1.3.1](https://openid.net/specs/openid-connect-core-1_0.html#TokenRequest)）；機密用戶端<strong>必須（MUST）</strong>依其註冊的[用戶端認證](/getting-started/client-authentication/)方式認證，並附上 PKCE 的 `code_verifier`。
+
+驗證通過後，OP 回傳的 JSON 回應除 OAuth 2.0 定義的 `access_token`、`token_type`（除非另有協商，<strong>必須（MUST）</strong>為 `Bearer`）、`expires_in` 與選用的 `refresh_token` 外，<strong>必須（MUST）</strong>包含 `id_token`，且 HTTP 回應標頭<strong>必須（MUST）</strong>包含 `Cache-Control: no-store`（[§3.1.3.3](https://openid.net/specs/openid-connect-core-1_0.html#TokenResponse)）：
+
+```http
+HTTP/1.1 200 OK
+Content-Type: application/json
+Cache-Control: no-store
+
+{
+  "access_token": "SlAV32hkKG",
+  "token_type": "Bearer",
+  "refresh_token": "8xLOxBtZp8",
+  "expires_in": 3600,
+  "id_token": "eyJhbGciOiJSUzI1NiIsImtpZCI6IjFlOWdkazcifQ.eyJpc3MiOi..."
+}
+```
+
+依賴方收到回應後，<strong>必須（MUST）</strong>完成 [§3.1.3.5](https://openid.net/specs/openid-connect-core-1_0.html#TokenResponseValidation) 與 [§3.1.3.7](https://openid.net/specs/openid-connect-core-1_0.html#IDTokenValidation) 規定的驗證步驟，包括驗證 `iss`、`aud`、`exp` 與 `nonce`（若有送出）；直接從權杖端點透過 TLS 收到時，<strong>可以（MAY）</strong>以 TLS 伺服器驗證取代簽章檢查，其他情況<strong>必須（MUST）</strong>驗證簽章（實務上仍建議一律驗證簽章；概要見 [ID Token 與存取權杖的差別](/tokens/id-tokens-vs-access-tokens/)），確認無誤後才可信任其中的 `sub` 並建立應用程式工作階段。
+
+## 標準 Claims 與 Scope
+
+OpenID Connect Core 1.0 [§5](https://openid.net/specs/openid-connect-core-1_0.html#Claims) 定義了一組跨服務互通的使用者基本資料聲明（Standard Claims），以及用來批次請求這些聲明的標準 [`scope`](/getting-started/scope/) 值。
+
+### 標準 `scope` 與對應聲明
+
+| `scope`          | 狀態         | 請求的聲明或能力                                                                                                                                                                                         |
+| ---------------- | ------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `openid`         | **REQUIRED** | 宣告此請求為 OIDC 驗證請求，取得 ID Token（內含 `sub` 等驗證聲明）                                                                                                                                       |
+| `profile`        | OPTIONAL     | 14 個基本個人資料聲明：`name`、`family_name`、`given_name`、`middle_name`、`nickname`、`preferred_username`、`profile`、`picture`、`website`、`gender`、`birthdate`、`zoneinfo`、`locale`、`updated_at`  |
+| `email`          | OPTIONAL     | `email`、`email_verified`                                                                                                                                                                                |
+| `address`        | OPTIONAL     | `address`（JSON 物件，含 `formatted`、`street_address`、`locality`、`region`、`postal_code`、`country` 六個字串子欄位，見 [§5.1.1](https://openid.net/specs/openid-connect-core-1_0.html#AddressClaim)） |
+| `phone`          | OPTIONAL     | `phone_number`、`phone_number_verified`                                                                                                                                                                  |
+| `offline_access` | OPTIONAL     | 請求核發[更新權杖](/tokens/refresh-tokens/)，用來換取可在終端使用者離線時存取 UserInfo 端點的存取權杖（[§11](https://openid.net/specs/openid-connect-core-1_0.html#OfflineAccess)）                      |
+
+實作標準 `scope` 時有三個容易忽略的規範細節：
+
+1. **聲明回傳位置取決於是否核發存取權杖（[§5.4](https://openid.net/specs/openid-connect-core-1_0.html#ScopeClaims)）**：當 `response_type` 會核發存取權杖（例如 `code`、`id_token token`）時，由 `profile`、`email`、`address`、`phone` 請求的聲明預設是從 **UserInfo 端點**回傳，而非必定塞進 ID Token；唯有在不會核發存取權杖的流程（`response_type=id_token`）中，這些聲明才會直接放進 ID Token。實務上部分 OP 也會依設定將部分聲明同時放進 ID Token，依賴方不應假設一定存在於某一處。
+2. **透過 `scope` 請求的聲明屬於自願性聲明（Voluntary Claims）**：基於隱私考量，終端使用者或 OP <strong>可以（MAY）</strong>選擇不回傳部分請求的聲明，這不屬於錯誤。未回傳的聲明在 JSON 回應中<strong>應該（SHOULD）</strong>直接省略該鍵名，而<strong>不應該（SHOULD NOT）</strong>填上 `null` 或空字串（[§5.3.2](https://openid.net/specs/openid-connect-core-1_0.html#UserInfoResponse)、[§5.4](https://openid.net/specs/openid-connect-core-1_0.html#ScopeClaims)）。
+3. **`offline_access` 與 `prompt=consent` 的連動（[§11](https://openid.net/specs/openid-connect-core-1_0.html#OfflineAccess)）**：請求 `offline_access` 時，除非已有其他條件允許離線存取，否則請求<strong>必須（MUST）</strong>同時帶上 `prompt=consent`，否則 OP <strong>必須（MUST）</strong>忽略 `offline_access`；此外，若 `response_type` 不會回傳授權碼（如純 Implicit Flow），OP 也<strong>必須（MUST）</strong>忽略 `offline_access`。
+
+### 標準聲明的格式重點與唯一性警告
+
+[§5.1](https://openid.net/specs/openid-connect-core-1_0.html#StandardClaims) 對數個標準聲明的資料型別與格式做了明確約定：
+
+- **`email` 與 `email_verified`**：`email` <strong>必須（MUST）</strong>符合 RFC 5322 `addr-spec` 語法；`email_verified` 為布林值，為 `true` 表示 OP 曾採取實質步驟確認該信箱由終端使用者控制。
+- **`phone_number` 與 `phone_number_verified`**：`phone_number` <strong>建議（RECOMMENDED）</strong>使用 E.164 格式（分機用 RFC 3966 語法，如 `+886-2-5555-1234;ext=100`）；當 `phone_number_verified` 為 `true` 時，E.164 與 RFC 3966 格式轉為<strong>必須（MUST）</strong>。
+- **`birthdate`**：ISO 8601-1 `YYYY-MM-DD` 格式；若省略年份，年份<strong>可以（MAY）</strong>填 `0000`（如 `0000-08-15`）；亦允許僅填 `YYYY`。
+- **`zoneinfo` 與 `locale`**：`zoneinfo` 使用 IANA 時區名稱（如 `Asia/Taipei`）；`locale` 使用 BCP 47 語言標籤（如 `zh-TW`、`en-US`）。
+- **`updated_at`**：JSON 數值，代表個人資料最後更新的 Unix 時間戳記（自 `1970-01-01T00:00:00Z` 起的 UTC 秒數）。
+
+<Aside type="caution" title="只有 iss + sub 才是唯一且穩定的使用者識別碼">
+  [OpenID Connect Core 1.0
+  §5.7](https://openid.net/specs/openid-connect-core-1_0.html#ClaimStability)
+  明確規定：ID Token 中的 **`iss` 與 `sub`
+  組合**是依賴方唯一可以信賴的穩定使用者識別碼（同一簽發者內的 `sub`{" "}
+  <strong>必須（MUST）</strong>
+  唯一且永不重複指派）。`email`、`phone_number`、`preferred_username` 與 `name`
+  等聲明都可能隨時間變動，甚至在不同時期被簽發者重新指派給其他使用者，因此
+  <strong>絕對不能（MUST NOT）</strong>用作使用者的唯一識別碼（不論是取自 ID
+  Token 或 UserInfo 端點）。
+</Aside>
+
+### 以 `claims` 參數請求個別聲明
+
+如果預定義的 `scope` 粒度太粗，或需要將特定聲明指定放進 ID Token 而非 UserInfo，[§5.5](https://openid.net/specs/openid-connect-core-1_0.html#ClaimsParameter) 定義了選用的 `claims` 請求參數（以 UTF-8 JSON 字串傳遞，OP 支援此參數亦屬選用），可分別宣告 `userinfo` 與 `id_token` 所需的個別聲明，並透過 `{"essential": true}` 標記為必要聲明（Essential Claim）：
+
+```json
+{
+  "userinfo": {
+    "given_name": { "essential": true },
+    "email": { "essential": true },
+    "email_verified": { "essential": true }
+  },
+  "id_token": {
+    "auth_time": { "essential": true },
+    "acr": { "values": ["urn:mace:incommon:iap:silver"] }
+  }
+}
+```
+
+## Implicit Flow 與 Hybrid Flow 的現況
+
+OpenID Connect Core 1.0 [§3](https://openid.net/specs/openid-connect-core-1_0.html#Authentication) 原本依 `response_type` 定義了六種組合，分別對應 Authorization Code、Implicit（[§3.2](https://openid.net/specs/openid-connect-core-1_0.html#ImplicitFlowAuth)）與 Hybrid（[§3.3](https://openid.net/specs/openid-connect-core-1_0.html#HybridFlowAuth)）三種流程（純 OAuth 2.0 的 `response_type=token` 不會核發 ID Token，因此不屬於 OIDC）：
+
+| `response_type`       | 所屬流程           | 授權端點回傳                                                 | 權杖端點回傳                                       | 請求中的 `nonce`                   | 現行建議                                         |
+| --------------------- | ------------------ | ------------------------------------------------------------ | -------------------------------------------------- | ---------------------------------- | ------------------------------------------------ |
+| `code`                | Authorization Code | `code`                                                       | `id_token`、`access_token`（選用 `refresh_token`） | OPTIONAL（建議一律搭配 PKCE 使用） | **建議使用**                                     |
+| `id_token`            | Implicit           | `id_token`                                                   | 不使用                                             | **REQUIRED**                       | 僅限特定純登入情境；一般建議改用 `code` + PKCE   |
+| `id_token token`      | Implicit           | `id_token`（含 `at_hash`）、`access_token`                   | 不使用                                             | **REQUIRED**                       | **不建議使用**（RFC 9700 §2.1.2）                |
+| `code id_token`       | Hybrid             | `code`、`id_token`（含 `c_hash`）                            | `id_token`、`access_token`（選用 `refresh_token`） | **REQUIRED**                       | 僅特定既有相容需求；新系統建議改用 `code` + PKCE |
+| `code token`          | Hybrid             | `code`、`access_token`                                       | `id_token`、`access_token`（選用 `refresh_token`） | OPTIONAL                           | **不建議使用**（RFC 9700 §2.1.2）                |
+| `code id_token token` | Hybrid             | `code`、`id_token`（含 `c_hash`、`at_hash`）、`access_token` | `id_token`、`access_token`（選用 `refresh_token`） | **REQUIRED**                       | **不建議使用**（RFC 9700 §2.1.2）                |
+
+### 為什麼大多數 Implicit 與 Hybrid 組合已不建議使用？
+
+在現行 OAuth 2.0 安全最佳實務（[RFC 9700](https://www.rfc-editor.org/rfc/rfc9700)）與 [OAuth 2.1（`draft-ietf-oauth-v2-1-18`）](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-18) 下，判斷標準的核心在於：**是否透過授權端點（瀏覽器前端管道）直接核發存取權杖**。
+
+1. **任何在授權回應中回傳 `access_token` 的流程都明確不建議使用**：包含 Implicit 的 `id_token token`，以及 Hybrid 的 `code token` 與 `code id_token token`。[RFC 9700 §2.1.2](https://www.rfc-editor.org/rfc/rfc9700#section-2.1.2) 指出，存取權杖在授權回應中容易透過瀏覽器歷史紀錄、Referer 標頭與重新導向 fragment 外洩，且目前沒有標準方式能在前端授權回應中將存取權杖綁定發送者（如 DPoP 或 mTLS）；因此除非能防範授權回應中的存取權杖注入，並緩解上述外洩管道，否則用戶端<strong>不應該（SHOULD NOT）</strong>使用任何在授權回應中核發存取權杖的回應類型。雖然 OIDC 在前端 ID Token 中加入 `at_hash` 與 `nonce` 來偵測存取權杖注入（[§3.2.2.10](https://openid.net/specs/openid-connect-core-1_0.html#ImplicitIDToken)、[§3.3.2.11](https://openid.net/specs/openid-connect-core-1_0.html#HybridIDToken)），[RFC 9700 §4.6.1](https://www.rfc-editor.org/rfc/rfc9700#section-4.6.1) 仍提醒這無法防止攻擊者直接拿外洩的存取權杖去呼叫資源伺服器（完整分析見 [Implicit（不建議使用）](/grant-types/implicit/)）。
+2. **只回傳 `id_token` 或 `code id_token` 的微妙定位**：
+   - [`draft-ietf-oauth-v2-1-18` §10.1](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-18#section-10.1) 移除的是核發存取權杖的 `response_type=token`，並說明不影響不回傳存取權杖的擴充（如 `response_type=id_token`）；[RFC 9700 §2.1.2](https://www.rfc-editor.org/rfc/rfc9700#section-2.1.2) 亦把 `code id_token` 列為與 `code` 並列、只在權杖回應核發存取權杖的替代選項。
+   - 不過在現代架構中，這兩種組合對新系統仍非首選：
+     - **`response_type=id_token`**：預設透過瀏覽器 URL fragment 傳遞（[§3.2.2.5](https://openid.net/specs/openid-connect-core-1_0.html#ImplicitAuthResponse)），仍會把含個人資料的 ID Token 暴露於瀏覽器歷史紀錄與頁面腳本（除非改用 `response_mode=form_post`），且 OP 無法認證用戶端、也無法核發存取權杖或更新權杖。
+     - **`response_type=code id_token`**：過去主要用於讓用戶端在呼叫權杖端點前先以簽章驗證授權碼雜湊（`c_hash`，[§3.3.2.11](https://openid.net/specs/openid-connect-core-1_0.html#HybridIDToken)）與簽發者，但如今已有更單純的標準防禦（PKCE 與 [RFC 9207](https://www.rfc-editor.org/rfc/rfc9207) 的 `iss` 參數）。此外，[RFC 9700 §4.7.1](https://www.rfc-editor.org/rfc/rfc9700#section-4.7.1) 提醒，若攻擊者可讀取前端授權回應，便能從前端 ID Token 讀出 `nonce`；[§4.5.3.2](https://www.rfc-editor.org/rfc/rfc9700#section-4.5.3.2) 也強調即使收到前端 ID Token，用戶端仍<strong>必須（MUST）</strong>驗證從權杖端點取得的 ID Token 裡的 `nonce`，反而增加實作複雜度。
+
+因此，無論是[伺服器端 Web 應用程式](/app-types/web-apps/)、[瀏覽器應用程式（SPA）](/app-types/browser-based-apps/)或[行動與原生應用程式](/app-types/native-apps/)，新實作一律採用 **Authorization Code Flow（`response_type=code`）搭配 PKCE（`S256`）與 `nonce`**，即可同時享有最簡潔的流程與最完整的安全防護。
+
+## 參考資料
+
+- [OpenID Connect Core 1.0 incorporating errata set 2](https://openid.net/specs/openid-connect-core-1_0.html)
+- [RFC 6749: The OAuth 2.0 Authorization Framework](https://www.rfc-editor.org/rfc/rfc6749)
+- [RFC 7636: Proof Key for Code Exchange by OAuth Public Clients](https://www.rfc-editor.org/rfc/rfc7636)
+- [RFC 9207: OAuth 2.0 Authorization Server Issuer Identification](https://www.rfc-editor.org/rfc/rfc9207)
+- [RFC 9700: Best Current Practice for OAuth 2.0 Security](https://www.rfc-editor.org/rfc/rfc9700)
+- [The OAuth 2.1 Authorization Framework (`draft-ietf-oauth-v2-1-18`)](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-18)

@@ -7,7 +7,7 @@ sidebar:
 
 > 本文依據 OpenID Connect Core 1.0 §2、§3.1.3.7、RFC 9068 §2.1、§4–§6、RFC 8725 與 `draft-ietf-oauth-v2-1-18` §1.4，內容查證於 2026 年 12 月。
 
-OpenID Connect 在 OAuth 之上多了一種權杖：ID Token。它和[存取權杖](/tokens/access-tokens/)常常一起出現在同一個權杖回應裡，而且兩者都可能是 [JWT](/tokens/jwt/)，聲明名稱也有重疊（`iss`、`sub`、`aud`、`exp`、`iat`），所以很容易被混用。本文說明兩者各自的用途，並整理常見的誤用。OAuth 與 OIDC 的整體關係見 [OAuth 與 OpenID Connect 的差別](/getting-started/oauth-vs-oidc/)。
+[OpenID Connect](/oidc/core/) 在 OAuth 之上多了一種權杖：ID Token。它和[存取權杖](/tokens/access-tokens/)常常一起出現在同一個權杖回應裡，而且兩者都可能是 [JWT](/tokens/jwt/)，聲明名稱也有重疊（`iss`、`sub`、`aud`、`exp`、`iat`），所以很容易被混用。本文說明兩者各自的用途，並整理常見的誤用。OAuth 與 OIDC 的整體關係見 [OAuth 與 OpenID Connect 的差別](/getting-started/oauth-vs-oidc/)。
 
 一句話：**ID Token 是給用戶端的，證明某位使用者完成了登入；存取權杖是給資源伺服器的，證明用戶端被授權做某些事。**
 
@@ -58,6 +58,8 @@ OIDC Core §2 另外提醒：`The ID Token expiration time is unrelated the life
 - 簽章：直接從權杖端點以 TLS 收到時，可以用 TLS 伺服器驗證取代簽章檢查；其他情況<strong>必須（MUST）</strong>驗證簽章，並使用簽發者提供的金鑰。`alg` 預設是 `RS256`。
 - 目前時間<strong>必須（MUST）</strong>在 `exp` 之前。
 - 授權請求有送 `nonce` 時，ID Token <strong>必須（MUST）</strong>帶有 `nonce` 並核對相同。
+
+完整的十三步驗證流程、加密（JWE）與 `azp`／`acr`／`amr` 等聲明細節，見 [ID Token 與驗證](/oidc/id-token/)。
 
 ### 存取權杖：資源伺服器
 
