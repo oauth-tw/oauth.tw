@@ -106,3 +106,9 @@ sidebar:
 | Certificate Thumbprint                              | 憑證指紋                            | 對 X.509 憑證 DER 編碼計算 SHA-256 雜湊後以無填充 Base64url 表示的摘要值，對應 `x5t#S256`，RFC 8705 §3.1                    |
 | Proof of Possession                                 | 持有證明                            | 用戶端透過私鑰簽章或 TLS 憑證交握向伺服器證明自己持有對應金鑰的機制，RFC 7800／RFC 8705                                     |
 | JSON Object Signing and Encryption (JOSE)           | JOSE                                | 不翻譯；涵蓋 JWS、JWE、JWK 與 JWA 等 JSON 簽章、加密與金鑰表示標準的規格家族（RFC 7515–7518）                               |
+| WebAuthn                                            | WebAuthn                            | W3C 制定的 Web 公鑰身分驗證 API 標準（Web Authentication Level 3），屬於 FIDO2 核心組件                                     |
+| Passkey                                             | passkey（通行金鑰）                 | 建立於 WebAuthn／FIDO2 之上的可探索公鑰憑證，分為同步型（多裝置）與裝置綁定型（單一裝置）                                   |
+| FIDO2                                               | FIDO2                               | 由 W3C WebAuthn 與 FIDO Alliance CTAP2 共同組成的無密碼、抗釣魚公鑰身分驗證標準架構                                         |
+| Authenticator                                       | 驗證器                              | 負責產生並保管私密金鑰、驗證使用者並在挑戰上簽章的硬體或軟體元件（含平台與漫遊驗證器）                                      |
+| Client to Authenticator Protocol (CTAP)             | CTAP                                | FIDO Alliance 定義之用戶端平台與外部／漫遊驗證器之間的通訊協定（如 USB、NFC、BLE 與 hybrid 傳輸）                           |
+| Discoverable Credential                             | 可探索憑證                          | 由驗證器端保存使用者與依賴方資訊的 WebAuthn 公鑰憑證，登入時無須先輸入帳號即可挑選使用                                      |

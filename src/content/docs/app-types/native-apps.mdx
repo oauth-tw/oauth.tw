@@ -55,7 +55,7 @@ sequenceDiagram
 1. **違反最小權限原則與帳密側錄**：在典型的內嵌 WebView 中，宿主 App 可以記錄使用者在登入表單輸入的每一個按鍵（竊取帳號密碼）、自動送出表單以繞過使用者同意（Consent），甚至複製授權伺服器的工作階段 Cookie（Session Cookie）。即便 App 與授權伺服器屬於同一方，也違反了最小權限原則。
 2. **助長網路釣魚習慣**：內嵌 WebView 沒有系統瀏覽器的網址列與 TLS 憑證指示，使用者無從確認自己正在真正的授權伺服器上輸入密碼，長期下來會養成不檢查網址就輸入憑證的危險習慣。
 3. **無法共享單一登入（SSO）狀態**：內嵌 WebView 的 Cookie 與系統瀏覽器隔離，使用者每次授權請求都得重新登入。
-4. **不支援 WebAuthn / Passkeys**：[`draft-ietf-oauth-v2-1-18` §8.5.1](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-18#section-8.5.1) 指出，作業系統通常會對內嵌 WebView 進行沙盒限制，導致依賴網站 Origin 的安全認證機制（如 WebAuthn 通行密鑰）無法運作。
+4. **不支援 WebAuthn / passkeys**：[`draft-ietf-oauth-v2-1-18` §8.5.1](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-18#section-8.5.1) 指出，作業系統通常會對內嵌 WebView 進行沙盒限制，導致依賴網站 Origin 的安全認證機制（如 [WebAuthn](/related/webauthn/) 與 [passkeys](/related/passkeys/)）無法運作。
 
 ### 使用外部瀏覽器仍有的風險
 

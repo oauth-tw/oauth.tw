@@ -1,0 +1,128 @@
+---
+title: WebAuthn
+description: W3C WebAuthn 與 FIDO2 公鑰身分驗證架構、註冊與登入流程、抗釣魚來源綁定機制，以及如何與 OAuth 2.0 和 OpenID Connect 搭配運作
+sidebar:
+  order: 3
+  label: WebAuthn
+---
+
+> 本文依據 W3C Web Authentication Level 3（W3C Recommendation，2026 年 8 月 25 日）、FIDO Client to Authenticator Protocol（CTAP）2.3（Proposed Standard，2026 年 2 月 26 日）、RFC 6749、RFC 8176、RFC 9470、OpenID Connect Core 1.0 與 `oauth.net/webauthn/`，內容查證於 2026 年 12 月。
+
+由 W3C 制定的 <strong>WebAuthn（Web Authentication）</strong>是瀏覽器與平台標準 API（現行正式標準為 [W3C Web Authentication Level 3](https://www.w3.org/TR/webauthn-3/)），讓網站能以<strong>公開金鑰密碼學（Public-Key Cryptography）</strong>驗證使用者身分，徹底取代傳統密碼與易受釣魚攻擊的一次性驗證碼。對於建立在 WebAuthn 之上的使用者端體驗與跨裝置同步模式，請一併參閱 [passkeys](/related/passkeys/)。
+
+## 驗證使用者與授權是兩件事
+
+開發者常會問：「導入 WebAuthn 之後，還需要 OAuth 2.0 或 OpenID Connect 嗎？」答案是**需要，而且兩者解決的是完全不同層次的問題**：
+
+- **WebAuthn 解決的是單一網站的使用者身分驗證（Authentication）**：它定義瀏覽器如何協調本機或外接**驗證器（Authenticator）**，向單一網站（在規範中稱為**依賴方（Relying Party，RP）**）證明「目前在場的使用者持有對應此來源（Origin）的私密金鑰（Private Key）」。WebAuthn 本身不涉及 API 權限委託，也不負責跨網站或跨應用程式的單一登入（SSO）。
+- **[OAuth 2.0（RFC 6749）](/getting-started/what-is-oauth/)解決的是委託授權（Authorization）**：它讓資源擁有者（Resource Owner）授權第三方或第一方<strong>用戶端（Client）</strong>取得**存取權杖（Access Token）**，以限定範圍（`scope`）呼叫<strong>資源伺服器（Resource Server）</strong>上的受保護 API。
+- **[OpenID Connect（OIDC）](/oidc/core/)解決的是跨應用聯邦身分驗證**：建立於 OAuth 2.0 之上，由 <strong>OpenID Provider（OP）</strong>完成使用者驗證後，透過簽章的 [ID Token](/oidc/id-token/) 將身分資訊安全傳遞給不同的依賴方應用程式。
+
+換言之，WebAuthn 不會取代 OAuth 2.0 或 OIDC；在現代架構中，它們是上下互補的組合：由授權伺服器（Authorization Server）／OP 以 WebAuthn 驗證使用者，再透過 OAuth 2.0／OIDC 核發權杖給各個應用程式。
+
+## FIDO2 架構：WebAuthn 與 CTAP2
+
+業界常並稱的 **FIDO2** 並非單一規格，而是由兩組互補標準構成的架構：
+
+1. **W3C WebAuthn（[WebAuthn Level 3](https://www.w3.org/TR/webauthn-3/)）**：定義依賴方伺服器、瀏覽器（用戶端平台）與驗證器之間的 JavaScript API（`navigator.credentials.create()` 與 `navigator.credentials.get()`）以及資料格式與驗證程序。
+2. **FIDO CTAP（[CTAP 2.3](https://fidoalliance.org/specs/fido-v2.3-ps-20260226/fido-client-to-authenticator-protocol-v2.3-ps-20260226.html)）**：定義用戶端作業系統／瀏覽器與外部<strong>漫遊驗證器（Roaming Authenticator）</strong>之間的底層通訊協定，涵蓋 `usb`、`nfc`、`ble`、`smart-card` 與跨裝置的 `hybrid` 等傳輸方式（[WebAuthn Level 3 §5.8.4](https://www.w3.org/TR/webauthn-3/#enum-transport)）。
+
+驗證器依硬體位置分為兩類（[WebAuthn Level 3 §6](https://www.w3.org/TR/webauthn-3/#sctn-authenticator-model)）：
+
+- **平台驗證器（Platform Authenticator）**：內建於使用者裝置的驗證器（傳輸類型為 `internal`），例如 macOS／iOS 的 Touch ID／Face ID、Windows Hello 或 Android 裝置生物辨識鎖。
+- **漫遊驗證器（Roaming Authenticator）**：可跨多部裝置攜帶或連線的外部驗證器，例如 USB／NFC 硬體安全金鑰，或透過 `hybrid`（QR Code 搭配 BLE 近距離驗證）連線的智慧型手機。
+
+無論使用哪一種驗證器，每當使用者向某個依賴方註冊憑證時，驗證器都會為該依賴方獨立產生一對非對稱金鑰：<strong>私密金鑰（Private Key）</strong>絕不傳送給伺服器，<strong>公開金鑰（Public Key）</strong>則交由依賴方儲存。即使伺服器資料庫遭竊，攻擊者也無法從公開金鑰反推出可重用的登入憑證。
+
+## 註冊與驗證流程
+
+WebAuthn 的核心分為「憑證註冊」與「身分驗證」兩個階段，兩者都採用伺服器端產生的隨機<strong>挑戰值（Challenge）</strong>以防止重放攻擊。
+
+### 1. 註冊流程（`navigator.credentials.create()`）
+
+當使用者為帳號建立新的 WebAuthn 憑證時，流程依 [WebAuthn Level 3 §5.1.3](https://www.w3.org/TR/webauthn-3/#sctn-createCredential) 與 [§7.1](https://www.w3.org/TR/webauthn-3/#sctn-registering-a-new-credential) 執行：
+
+```mermaid
+sequenceDiagram
+  participant RP as 依賴方伺服器<br/>(RP)
+  participant UA as 瀏覽器<br/>(Client)
+  participant Auth as 驗證器<br/>(Authenticator)
+  UA->>RP: (1) 請求建立新憑證
+  RP-->>UA: (2) 回傳 challenge、<br/>rp.id、user 與演算法清單
+  UA->>Auth: (3) credentials.create()<br/>含 clientDataHash
+  Note over Auth: 確認使用者在場／驗證<br/>產生綁定 rpId 之金鑰對
+  Auth-->>UA: (4) 回傳憑證 ID、<br/>公鑰與 attestationObject
+  UA->>RP: (5) 提交 clientDataJSON<br/>與 attestationObject
+  Note over RP: 驗證 challenge、origin、<br/>rpIdHash 並儲存公鑰
+```
+
+1. **發起註冊請求（步驟 1–2）**：依賴方伺服器產生高熵隨機 `challenge`，連同 `rp.id`（依賴方識別碼）、使用者識別資訊與允許的簽章演算法（`pubKeyCredParams`）回傳給瀏覽器。
+2. **建立公鑰憑證（步驟 3–4）**：前端呼叫 `navigator.credentials.create()`；瀏覽器組裝 `clientDataJSON`（內含 `type: "webauthn.create"`、`challenge` 與目前頁面的 `origin`）並將其 SHA-256 雜湊交給驗證器。使用者透過生物辨識、裝置 PIN 或觸碰按鍵確認後，驗證器產生專屬金鑰對，將公開金鑰與 `authenticatorData` 封裝為 `attestationObject` 回傳。
+3. **伺服器驗證並儲存（步驟 5）**：依賴方依 [§7.1](https://www.w3.org/TR/webauthn-3/#sctn-registering-a-new-credential) 驗證 `type`、`challenge`（一次性比對）、`origin`、`rpIdHash` 與旗標（`UP`、`UV`），確認無誤後將 `credentialId`、公開金鑰、備份旗標（`BE`／`BS`）與 `signCount` 綁定至該使用者帳號。
+
+### 2. 驗證流程（`navigator.credentials.get()`）
+
+後續使用者登入時，流程依 [WebAuthn Level 3 §5.1.4](https://www.w3.org/TR/webauthn-3/#sctn-getAssertion) 與 [§7.2](https://www.w3.org/TR/webauthn-3/#sctn-verifying-assertion) 執行：
+
+```mermaid
+sequenceDiagram
+  participant RP as 依賴方伺服器<br/>(RP)
+  participant UA as 瀏覽器<br/>(Client)
+  participant Auth as 驗證器<br/>(Authenticator)
+  UA->>RP: (1) 請求登入驗證
+  RP-->>UA: (2) 回傳新 challenge<br/>與 rpId（選填 allowCredentials）
+  UA->>Auth: (3) credentials.get()<br/>含 clientDataHash
+  Note over Auth: 確認使用者在場／驗證<br/>以私鑰簽署資料
+  Auth-->>UA: (4) 回傳 authenticatorData<br/>與 signature
+  UA->>RP: (5) 提交 clientDataJSON、<br/>authenticatorData 與 signature
+  Note over RP: 驗證 challenge、origin、<br/>rpIdHash 與公鑰簽章
+```
+
+1. **發送登入挑戰（步驟 1–2）**：依賴方產生全新的隨機 `challenge`，連同 `rpId`（若非使用可探索憑證，另附該帳號的 `allowCredentials` 清單）交給瀏覽器。
+2. **驗證器簽署斷言（步驟 3–4）**：前端呼叫 `navigator.credentials.get()`；瀏覽器填入實際頁面來源組出 `clientDataJSON`（`type: "webauthn.get"`），驗證器在確認使用者在場（UP）或身分驗證（UV）後，以對應 `rpId` 的私密金鑰簽署 `authenticatorData || SHA-256(clientDataJSON)`。
+3. **依賴方核驗簽章（步驟 5）**：依賴方依 [§7.2](https://www.w3.org/TR/webauthn-3/#sctn-verifying-assertion) 檢查 `challenge` 相符且未重放、`origin` 屬於允許清單、`rpIdHash` 與自身 `rpId` 的 SHA-256 雜湊一致、確認 `UP`／`UV` 旗標滿足政策，最後以先前儲存的公開金鑰驗證 `signature`。
+
+以下為瀏覽器於驗證階段產生之 `clientDataJSON` 解碼範例：
+
+```json
+{
+  "type": "webauthn.get",
+  "challenge": "bW9ja19yYW5kb21fY2hhbGxlbmdlXzIwMjYxMg",
+  "origin": "https://auth.example.com",
+  "crossOrigin": false
+}
+```
+
+### 為什麼具備密碼學抗釣魚能力？
+
+WebAuthn 之所以能從根本防堵釣魚網站與中間人代理攻擊，關鍵在於<strong>來源綁定（Origin Binding）</strong>由瀏覽器與驗證器共同強制執行，網頁程式碼無法偽造：
+
+- **`rpId` 範圍限定**：依賴方識別碼（[RP ID](https://www.w3.org/TR/webauthn-3/#relying-party-identifier)）預設為目前來源的有效網域（或受限於該有效網域之可註冊網域後綴）；驗證器只會取出對應 `rpId` 的金鑰，並在 `authenticatorData` 中寫入 `rpIdHash`（[§6.1](https://www.w3.org/TR/webauthn-3/#sctn-authenticator-data)）。
+- **瀏覽器填寫 `origin` 並納入簽章**：即使攻擊者架設高度相似的釣魚網域（例如 `https://auth.example.com.evil.test`）並即時轉發真實伺服器的 `challenge`，受害者瀏覽器填入 `clientDataJSON.origin` 的仍是釣魚網域，且不會匹配 `example.com` 的憑證；就算強行轉傳任何簽章結果，真實依賴方也會在比對 `origin` 與 `rpIdHash` 時直接拒絕。
+
+此外，`authenticatorData` 中的 `flags` 位元組（[§6.1](https://www.w3.org/TR/webauthn-3/#sctn-authenticator-data)）讓依賴方能精確掌握驗證器端發生的驗證行為，包含：
+
+- **`UP`（User Present，bit 0）**：使用者在場確認（例如觸碰安全金鑰）。
+- **`UV`（User Verified，bit 2）**：使用者已完成本機驗證（例如生物辨識或驗證器 PIN），可使單次操作同時滿足「持有裝置」與「驗證本人」雙重因素。
+- **`BE`（Backup Eligibility，bit 3）與 `BS`（Backup State，bit 4）**：標示此憑證是否可跨裝置備份同步以及目前的備份狀態（[§6.1.3](https://www.w3.org/TR/webauthn-3/#sctn-credential-backup)），詳見 [passkeys](/related/passkeys/)。
+
+## WebAuthn 如何與 OAuth 2.0 及 OpenID Connect 搭配
+
+在 OAuth 2.0 與 OpenID Connect 系統中，<strong>由授權伺服器（或 OpenID Provider）扮演 WebAuthn 依賴方</strong>是最標準且具擴展性的做法：
+
+1. **集中於授權端點驗證**：用戶端應用程式透過 [Authorization Code 流程](/grant-types/authorization-code/)搭配 [PKCE](/grant-types/pkce/) 將使用者瀏覽器導向授權伺服器的授權端點（Authorization Endpoint；原生 App 則依[原生應用程式規範](/app-types/native-apps/)開啟系統外部瀏覽器，切勿使用內嵌 WebView，以免因沙盒限制而無法呼叫 WebAuthn）。
+2. **以 WebAuthn 完成登入並取得同意（Consent）**：授權伺服器在自己的來源網域（例如 `https://auth.example.com`）執行 `navigator.credentials.get()` 驗證使用者，確認後再請使用者同意授權並核發**授權碼（Authorization Code）**。
+3. **跨應用傳遞驗證脈絡（`amr` 與 `acr` 聲明）**：用戶端以授權碼向權杖端點（Token Endpoint）兌換存取權杖與 [ID Token](/oidc/id-token/)。OP 可在 ID Token 或存取權杖的<strong>聲明（Claims）</strong>中記錄此次驗證方式與等級——例如以 [RFC 8176 §2](https://www.rfc-editor.org/rfc/rfc8176#section-2) 定義的 `amr` 值（如硬體保護金鑰持有證明 `hwk`、使用者在場 `user`、指紋 `fpt`、臉部辨識 `face` 或裝置 `pin`），以及 [OpenID Connect Core 1.0 §2](https://openid.net/specs/openid-connect-core-1_0.html#IDToken) 的 `acr`（驗證脈絡類別參考）。
+4. **結合 Step-up 驗證保護高風險 API**：當資源伺服器在執行期偵測到高金額轉帳或敏感設定變更時，可依 [Step-up 驗證挑戰（RFC 9470）](/extensions/step-up-authentication/)回傳 HTTP `401` 與所需的 `acr_values`／`max_age`；用戶端重新導向授權伺服器後，授權伺服器即可強制要求一次新鮮的 WebAuthn 驗證（設定 `userVerification: "required"`）再核發新權杖。
+
+這也是為何現行安全最佳實務全面禁止 [Password 流程](/grant-types/password/)的關鍵原因之一：一旦用戶端直接代收帳號密碼，授權伺服器便失去在自身來源網域執行 WebAuthn 抗釣魚驗證的能力。
+
+## 參考資料
+
+- [W3C Web Authentication: An API for accessing Public Key Credentials - Level 3](https://www.w3.org/TR/webauthn-3/)（W3C Recommendation，2026-08-25）
+- [FIDO Client to Authenticator Protocol (CTAP) v2.3](https://fidoalliance.org/specs/fido-v2.3-ps-20260226/fido-client-to-authenticator-protocol-v2.3-ps-20260226.html)（Proposed Standard，2026-02-26）
+- [OAuth.net: WebAuthn and OAuth](https://oauth.net/webauthn/)
+- [RFC 6749: The OAuth 2.0 Authorization Framework](https://www.rfc-editor.org/rfc/rfc6749)
+- [RFC 8176: Authentication Method Reference Values](https://www.rfc-editor.org/rfc/rfc8176)
+- [RFC 9470: OAuth 2.0 Step Up Authentication Challenge Protocol](https://www.rfc-editor.org/rfc/rfc9470)
+- [OpenID Connect Core 1.0](https://openid.net/specs/openid-connect-core-1_0.html)
