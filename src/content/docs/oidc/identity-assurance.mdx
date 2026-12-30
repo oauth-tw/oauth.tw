@@ -1,0 +1,289 @@
+---
+title: OpenID Connect for Identity Assurance 1.0
+description: OpenID Connect for Identity Assurance 1.0（eKYC）詳解：verified_claims 資料結構與證據模型、claims 參數查詢與限制條件、OP Metadata 探索、安全實務，以及與 OpenID4VC 的比較
+sidebar:
+  order: 7
+  label: Identity Assurance 1.0
+---
+
+> 本文依據 OpenID Connect for Identity Assurance 1.0 incorporating errata set 1（Final，2026 年 7 月 1 日）、OpenID Identity Assurance Schema Definition 1.0 incorporating errata set 1（Final，2026 年 7 月 1 日）與 OpenID Connect for Identity Assurance Claims Registration 1.0（Final，2024 年 10 月 1 日），並參考 OpenID Connect for Identity Assurance 1.0 Implementer's Draft 4（用於說明草案與正式版差異）、OpenID Connect Core 1.0（incorporating errata set 2）、OpenID Connect Discovery 1.0（incorporating errata set 2）、FAPI 2.0 Security Profile、OpenID4VCI 1.0、OpenID4VP 1.0 與 RFC 7519，內容查證於 2026 年 12 月。
+
+標準的 [OpenID Connect（OIDC）](/oidc/core/)非常適合處理「使用者登入」，但面對金融開戶（eKYC）、洗錢防制（AML）、醫療資料存取或電子簽章等高法遵場景時，單純的 `name`、`birthdate` 或 `address` 聲明（Claims）並不夠用。OpenID Foundation 制定的 **[OpenID Connect for Identity Assurance 1.0](https://openid.net/specs/openid-connect-4-identity-assurance-1_0.html)**（簡稱 OIDC4IDA）透過結構化的 `verified_claims` 容器，讓依賴方（Relying Party，RP）能以標準化方式請求並接收「經查驗的身分屬性」以及完整的查驗脈絡與證據。
+
+## 為什麼基本 OIDC Claims 不足以應付 eKYC 與法遵場景
+
+在 [OpenID Connect Core 1.0](/oidc/core/) 中，多數個人資料聲明（如 `given_name`、`family_name`、`birthdate`、`address`）並沒有伴隨「如何驗證」的稽核資訊——除 `email_verified` 與 `phone_number_verified` 兩個布林值外，依賴方無從判斷這些屬性究竟是使用者自行填寫，還是經過政府證件實名查驗。
+
+此外，許多實作者容易混淆「驗證強度」與「身分保證」（[IDA 1.0 Introduction](https://openid.net/specs/openid-connect-4-identity-assurance-1_0.html#name-introduction)）：
+
+- **`acr` 聲明（Authentication Context Class Reference）**：描述的是**這一次登入交易**所採用的認證強度（例如密碼 vs. 多因素驗證），屬於單次驗證事件的性質。
+- **身分保證（Identity Assurance）**：描述的是**特定一組使用者聲明**的可信度與查驗脈絡——包含由誰查驗、遵循哪一套信任框架（Trust Framework）或法規（如歐盟 eIDAS、德國洗錢防制法或各國 eKYC 規範）、在何時查驗，以及使用了哪些實體證件或電子紀錄作為證據。
+
+為滿足跨國與跨法規的模組化複用，OpenID Foundation eKYC & IDA 工作小組將正式版拆分為三份互補的 Final 規格：
+
+1. **[OpenID Connect for Identity Assurance 1.0](https://openid.net/specs/openid-connect-4-identity-assurance-1_0.html)**（incorporating errata set 1）：定義透過 OIDC 請求、傳遞與探索 `verified_claims` 的協定機制。
+2. **[OpenID Identity Assurance Schema Definition 1.0](https://openid.net/specs/openid-ida-verified-claims-1_0.html)**（incorporating errata set 1）：定義與協定無關的 `verified_claims` 與 `verification` JSON 資料綱要，並將 `verified_claims` 註冊至 IANA JWT Claims Registry（[RFC 7519](https://www.rfc-editor.org/rfc/rfc7519)）。
+3. **[OpenID Connect for Identity Assurance Claims Registration 1.0](https://openid.net/specs/openid-connect-4-ida-claims-1_0.html)**：額外註冊 9 個自然人實名查驗常用聲明（`place_of_birth`、`nationalities`、`birth_family_name`、`birth_given_name`、`birth_middle_name`、`salutation`、`title`、`msisdn`、`also_known_as`），並為標準 `address` 擴充 ISO 國碼欄位 `country_code`（[§4.1](https://openid.net/specs/openid-connect-4-ida-claims-1_0.html#name-additional-claims-about-end)、[§4.2](https://openid.net/specs/openid-connect-4-ida-claims-1_0.html#name-extended-address-claim)）。
+
+透過把經查驗的屬性獨立收攏在 `verified_claims` 容器中，同一個 [ID Token](/oidc/id-token/) 或 [UserInfo 回應](/oidc/userinfo/)仍可並存未經實名查驗的一般聲明（如 `email`、`preferred_username`），且依賴方不會誤把未查驗資料當成已查驗資料處理（[IDA 1.0 §5.1](https://openid.net/specs/openid-connect-4-identity-assurance-1_0.html#name-verified-claims-schema)）。
+
+## `verified_claims` 資料結構與證據模型
+
+根據 [Schema Definition 1.0 §5.2](https://openid.net/specs/openid-ida-verified-claims-1_0.html#name-base-elements)，`verified_claims` 可以是一個單一 JSON 物件，也可以是 JSON 物件陣列（用於不同屬性套用不同信任框架或查驗流程的情境）。每個物件都包含兩個必填成員：
+
+- **`verification`（Required）**：記錄身分驗證流程的保證中繼資料與證據。
+- **`claims`（Required）**：承載經該 `verification` 流程查驗並綁定至使用者帳號的終端使用者聲明（可為 OIDC Core §5.1 標準聲明、Claims Registration 1.0 新增聲明或信任框架自訂聲明；若場景僅需證明已完成查驗而無須揭露屬性，`claims` 亦可為空物件 `{}`，見 [§5.3](https://openid.net/specs/openid-ida-verified-claims-1_0.html#name-claims-element)）。
+
+`verified_claims` 可放入 ID Token、UserInfo 回應，亦可於需要時放進 OAuth 存取權杖或權杖內省回應（[IDA 1.0 §4](https://openid.net/specs/openid-connect-4-identity-assurance-1_0.html#name-requirements)、[§5.2](https://openid.net/specs/openid-connect-4-identity-assurance-1_0.html#name-verified-claims-delivery)）。
+
+### `verification` 物件核心欄位
+
+[Schema Definition 1.0 §5.4.2](https://openid.net/specs/openid-ida-verified-claims-1_0.html#name-element-structure) 定義了以下六個標準成員（接收端<strong>必須（shall）</strong>忽略未定義於規格或其擴充中的未知子欄位）：
+
+| 欄位名稱               | 必要性   | 型別   | 說明                                                                                                                                                                                                                   |
+| ---------------------- | -------- | ------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `trust_framework`      | Required | string | 規範此身分驗證流程的信任框架識別碼（例如 `eidas`、`de_aml`、`nist_800_63A`、`uk_diatf`）；若接收端不認識該識別碼，<strong>應該（should）</strong>忽略整個 `verified_claims`                                            |
+| `assurance_level`      | Optional | string | 對應所屬 `trust_framework` 的保證等級（例如 eIDAS 的 `low`、`substantial`、`high`，或 NIST 的 `ial2`）                                                                                                                 |
+| `assurance_process`    | Optional | object | 描述證據如何對應至框架政策與程序，包含 `policy`、`procedure` 與 `assurance_details` 陣列（可透過 `evidence_ref[].check_id` 關聯至具體證據檢查紀錄）                                                                    |
+| `time`                 | Optional | string | 整體身分驗證完成的 ISO 8601 時間戳記（`YYYY-MM-DDThh:mm[:ss]TZD`）；為避免時區洩漏地理位置，[§9](https://openid.net/specs/openid-connect-4-identity-assurance-1_0.html#name-privacy-consideration) 建議使用 UTC（`Z`） |
+| `verification_process` | Optional | string | OP 端該次身分驗證流程的唯一參考編號，供日後爭議調閱或法遵稽核使用                                                                                                                                                      |
+| `evidence`             | Optional | array  | 記錄實際用於驗證身分的證據物件陣列；在法定責任明確的受監管系統（如 eIDAS 通報 eID）下可省略，一般 OP 則通常需附帶以供 RP 自行評估風險                                                                                  |
+
+### 四種標準 `evidence` 類型
+
+[Schema Definition 1.0 §5.4.4](https://openid.net/specs/openid-ida-verified-claims-1_0.html#name-evidence-element) 定義了四種證據類型（每筆證據物件皆以必填的 `type` 區分；另可選填 `attachments` 附加影本／影音佐證〔見 [§5.4.5](https://openid.net/specs/openid-ida-verified-claims-1_0.html#name-attachments)〕，以及 `derived_claims` 標示各聲明出自哪一份證據）：
+
+| `evidence[].type`      | 意義與常見範例                                                           | 主要結構化子欄位                                                                                                                                                                                                         |
+| ---------------------- | ------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `document`             | 終端使用者提供的實體或電子身分證件（護照、身分證、駕照、水電帳單等）     | `check_details`（陣列，含必填 `check_method` 及選填 `organization`、`check_id`、`time`）、`document_details`（含必填 `type`，及選填 `document_number`、`serial_number`、`date_of_issuance`、`date_of_expiry`、`issuer`） |
+| `electronic_record`    | 向經核准或受監管的權威電子資料庫查得的紀錄（戶政、銀行、電信、徵信機構） | `check_details`（結構同上）、`record`（含必填 `type`，及選填 `created_at`、`date_of_expiry`、`source`）                                                                                                                  |
+| `vouch`                | 由受認可自然人或機構出具的身分擔保聲明                                   | `check_details`（結構同上）、`attestation`（含必填 `type`，及選填 `reference_number`、`date_of_issuance`、`date_of_expiry`、`voucher`）                                                                                  |
+| `electronic_signature` | 可唯一連結並識別簽署者的電子簽章（例如 eIDAS AES 或合格電子簽章 QES）    | 必填 `signature_type`、`issuer`（憑證簽發機構）、`serial_number`（憑證序號），以及選填 `created_at`（註：早期草案中獨立的 `qes` 類型在 Final 1.0 已統一整併至此類型）                                                    |
+
+規範刻意不硬性寫死信任框架、證件類型或查核方式的枚舉清單（[IDA 1.0 §12](https://openid.net/specs/openid-connect-4-identity-assurance-1_0.html#name-predefined-values)），而是要求各定義單位確保識別碼具備防碰撞性（例如帶入自身網域），並由工作小組於 [Predefined Values](https://openid.net/wg/ekyc-ida/identifiers/) 索引頁彙整社群常用代碼（如 `pipp` 代表實體臨櫃核驗、`idcard`、`passport`、`driving_permit`）。
+
+### 完整 JSON 回應範例（UserInfo 回應）
+
+以下示範一份符合 Final 1.0 綱要的 UserInfo 回應，同時包含一般未實名查驗的 `email` 與封裝於 `verified_claims` 內的實名資料：
+
+```json
+{
+  "sub": "248289761001",
+  "email": "ming@example.com",
+  "email_verified": true,
+  "verified_claims": {
+    "verification": {
+      "trust_framework": "https://kyc.example.com/tf/aml-v1",
+      "assurance_level": "high",
+      "time": "2026-08-15T06:30:00Z",
+      "verification_process": "vp-7675d80f-57e0-4b14-9543-26b41fc22",
+      "evidence": [
+        {
+          "type": "document",
+          "check_details": [
+            {
+              "check_method": "pipp",
+              "organization": "Example Bank Verification Desk",
+              "check_id": "chk-1aa05779-0775-470f",
+              "time": "2026-08-15T06:25:00Z"
+            }
+          ],
+          "document_details": {
+            "type": "passport",
+            "document_number": "300012345",
+            "date_of_issuance": "2022-04-01",
+            "date_of_expiry": "2032-04-01",
+            "issuer": {
+              "name": "Example Passport Authority",
+              "country_code": "TWN"
+            }
+          }
+        }
+      ]
+    },
+    "claims": {
+      "given_name": "小明",
+      "family_name": "王",
+      "birthdate": "1990-05-20",
+      "place_of_birth": {
+        "country": "TW",
+        "locality": "Taipei"
+      },
+      "nationalities": ["TWN"]
+    }
+  }
+}
+```
+
+## 如何請求經查驗的聲明
+
+RP 主要有兩種方式向 OP 請求 `verified_claims`（[IDA 1.0 §7](https://openid.net/specs/openid-connect-4-identity-assurance-1_0.html#name-requesting-verified-claims)）：
+
+1. **透過 OIDC `claims` 請求參數（[§5.3](https://openid.net/specs/openid-connect-4-identity-assurance-1_0.html#name-requesting-end-user-claims)–[§5.6](https://openid.net/specs/openid-connect-4-identity-assurance-1_0.html#name-requesting-claims-sets-with)）**：精準指定每一個所需的使用者聲明、`verification` 欄位與過濾條件，最符合資料最小化原則。
+2. **透過預先約定的 `scope` 值（[§5.8](https://openid.net/specs/openid-connect-4-identity-assurance-1_0.html#name-requesting-sets-of-claims-b)）**：由 OP 端以管理設定將一組經查驗的聲明綁定至特定 `scope`；不過 [§9](https://openid.net/specs/openid-connect-4-identity-assurance-1_0.html#name-privacy-consideration) 提醒，使用 `scope` 捷徑容易回傳超出必要範圍的個人資料，實務上建議優先採用 `claims` 參數。
+
+無論採哪種方式，OP <strong>不得（shall not）</strong>提供 RP 未請求的任何資料（[§7](https://openid.net/specs/openid-connect-4-identity-assurance-1_0.html#name-requesting-verified-claims)）。
+
+### 使用 `claims` 參數、`essential` 與限制條件
+
+將 `verified_claims` 放入 OIDC Core §5.5 `claims` 參數的 `userinfo` 或 `id_token` 下，即可依階層語法同時請求終端使用者屬性與保證中繼資料：
+
+```json
+{
+  "userinfo": {
+    "verified_claims": {
+      "verification": {
+        "trust_framework": {
+          "values": ["https://kyc.example.com/tf/aml-v1", "eidas"]
+        },
+        "time": {
+          "max_age": 31536000
+        },
+        "verification_process": null,
+        "evidence": [
+          {
+            "type": {
+              "value": "document"
+            },
+            "check_details": [
+              {
+                "check_method": {
+                  "value": "pipp"
+                }
+              }
+            ],
+            "document_details": {
+              "type": {
+                "values": ["idcard", "passport"]
+              },
+              "date_of_expiry": null
+            }
+          }
+        ]
+      },
+      "claims": {
+        "given_name": { "essential": true },
+        "family_name": { "essential": true },
+        "birthdate": null
+      }
+    }
+  }
+}
+```
+
+撰寫與實作請求語法時，須留意以下規範重點：
+
+- **區分鍵值為 `null` 與鍵不存在（[附錄 C.1](https://openid.net/specs/openid-connect-4-identity-assurance-1_0.html#name-verification-of-claims-by-a)）**：在請求 JSON 中，將欄位值設為 `null` 代表「請回傳此欄位，且不對其值加條件」，與「完全不列該鍵名（不請求）」語意截然不同。許多語言的 JSON 序列化／解析函式庫預設會忽略 `null` 鍵，而規格強制要求 OP 實作支援 `null` 值查詢，開發初期務必驗證此行為。
+- **`essential`（[§5.3](https://openid.net/specs/openid-connect-4-identity-assurance-1_0.html#name-requesting-end-user-claims)）**：沿用 OIDC Core §5.5.1 語意，標記特定終端使用者聲明對本次流程屬於必要資訊（但與下方資料不符時的省略行為彼此獨立）。另請注意，OIDC Core 與本規格都不支援只請求複合聲明的子欄位（例如單獨請求 `address` 中的 `country`）。
+- **`value` 與 `values`（[§5.4](https://openid.net/specs/openid-connect-4-identity-assurance-1_0.html#name-requesting-verification-dat)、[§5.5.1](https://openid.net/specs/openid-connect-4-identity-assurance-1_0.html#name-value-values)）**：可用於限定 `trust_framework`、`evidence[].check_details` 與 `evidence[].document_details.type` 等欄位的允許值。特別注意 `evidence[].type` 只能使用 `value`，<strong>不得（shall not）</strong>使用 `values`；若要接受多種證據類型，應在 `evidence` 陣列中放入多個物件，彼此以邏輯 `OR` 連結。OP <strong>不得（shall not）</strong>忽略這些條件或回傳不符合條件的驗證資料。
+- **`max_age`（[§5.5.2](https://openid.net/specs/openid-connect-4-identity-assurance-1_0.html#name-max_age)）**：本規格新增的查詢成員，型別為 JSON 數值（單位為秒），適用於任何日期或時間戳記欄位（如 `verification.time`、`date_of_issuance`、`date_of_expiry`），用來限制距離該時間點至今經過的秒數（日期型別從該日最後一有效秒起算）。若現有紀錄已過舊，OP <strong>應該（should）</strong>嘗試滿足條件，例如即時引導使用者重新完成線上身分驗證。
+- **多組不同保證需求（[§5.6](https://openid.net/specs/openid-connect-4-identity-assurance-1_0.html#name-requesting-claims-sets-with)）**：RP 可將 `verified_claims` 設為陣列，為不同屬性分別要求不同的信任框架、保證等級或證據類型（例如姓名要求 `eidas` `high`，出生日期接受 `high` 或 `substantial`）；OP 會獨立處理陣列中的每一項並回傳所有可滿足的集合。
+
+<Aside type="note" title="從早期草案（ID4）到 Final 1.0 的變動：purpose 與資料最小化">
+
+參考較早文章或 [Implementer's Draft 4](https://openid.net/specs/openid-connect-4-identity-assurance-1_0-ID4.html)（ID4）的開發者，常會看到以 `purpose` 參數（當時規定長度須介於 3 至 300 字元，違規時回傳 `invalid_request`）向終端使用者說明蒐集目的的範例。但在 **Final 1.0（incorporating errata set 1）中，`purpose` 參數已正式移除**；現行規格透過精細的 `claims` 請求語法落實資料最小化（[§5.3](https://openid.net/specs/openid-connect-4-identity-assurance-1_0.html#name-requesting-end-user-claims)、[§9](https://openid.net/specs/openid-connect-4-identity-assurance-1_0.html#name-privacy-consideration)），而同意畫面上的蒐集目的文案則交由各信任框架規範或 OP 預先註冊的用戶端組態提供。
+
+</Aside>
+
+### 資料不足、未同意或不符合條件時的省略規則（§5.7）
+
+當 OP 無法完整提供 RP 請求的資料時，[IDA 1.0 §5.7](https://openid.net/specs/openid-connect-4-identity-assurance-1_0.html#name-returning-less-data-than-re) 訂有明確且與 `essential` 獨立的處理邏輯：
+
+- **查無資料或不支援（§5.7.2）**：OP <strong>必須（shall）</strong>在回應中直接省略該聲明。
+- **使用者僅同意部分資料（§5.7.3）**：OP <strong>必須（shall）</strong>省略未獲同意的項目；若使用者拒絕釋出任何請求資料，則回歸 OIDC Core §3.1.2.6 標準錯誤回應（如 `access_denied`）。
+- **現有資料不符合 `value`、`values` 或 `max_age` 條件（[§5.7.4](https://openid.net/specs/openid-connect-4-identity-assurance-1_0.html#name-data-not-matching-requireme)）**：
+  - 若不符條件的欄位位於 `verified_claims.verification` 內，OP <strong>必須（shall）</strong>省略**整個 `verified_claims` 元素**。
+  - 若不符條件的是一般聲明，則省略該筆聲明。
+  - 上述兩種情況下，OP 都<strong>不得（shall not）</strong>向 RP 回傳錯誤；RP 應自行檢視實際取得的回應再決定後續業務流程（例如改走人工補件）。
+- **層級連帶省略（§5.7.5）**：若省略某子元素會導致父層物件不再符合 JSON 綱要，OP <strong>必須（shall）</strong>連同父層元素一併省略，遞迴直到回應合法為止。
+
+### 聚合與分散式經查驗聲明（Aggregated & Distributed Claims）
+
+若身分驗證是由外部專責機構（Claim Provider）執行而非 OP 本身，[IDA 1.0 §6](https://openid.net/specs/openid-connect-4-identity-assurance-1_0.html#name-aggregated-and-distributed-) 擴充了 OIDC Core §5.6.2 的 `_claim_names` 與 `_claim_sources` 機制，允許以聚合（直接內嵌簽章 JWT）或分散式（透過 `https` `endpoint` 搭配 `access_token` 抓取）方式傳遞 `verified_claims`。外部聲明來源簽發的 JWT <strong>必須（shall）</strong>設定標頭 `typ: provided-claims+jwt`（對應 IANA 註冊媒體類型 `application/provided-claims+jwt`，[附錄 A.1](https://openid.net/specs/openid-connect-4-identity-assurance-1_0.html#name-media-type-registration)），包含 `iss`、`sub` 與 `verified_claims`，且為防止與 ID Token 混淆，<strong>不得（shall not）</strong>包含 `exp` 或 `aud` 聲明。
+
+## OP Discovery Metadata 與安全實務
+
+支援 Identity Assurance 1.0 的 OP 會在 [OpenID Connect Discovery](/oidc/discovery/)（`/.well-known/openid-configuration`）中宣告下列專屬欄位（[IDA 1.0 §8](https://openid.net/specs/openid-connect-4-identity-assurance-1_0.html#name-op-metadata)）：
+
+| Metadata 欄位                         | 必要性                                                             | 說明                                                                                      |
+| ------------------------------------- | ------------------------------------------------------------------ | ----------------------------------------------------------------------------------------- |
+| `trust_frameworks_supported`          | **Required**                                                       | 支援的信任框架識別碼陣列，至少包含 1 個成員                                               |
+| `claims_in_verified_claims_supported` | **Required**                                                       | 可於 `verified_claims.claims` 內回傳的聲明名稱陣列（至少 1 個成員；未列出者不得回傳）     |
+| `evidence_supported`                  | 當支援至少一種證據時為 **Required**                                | 支援的證據類型陣列（如 `document`、`electronic_record`、`vouch`、`electronic_signature`） |
+| `documents_supported`                 | 當 `evidence_supported` 含 `"document"` 時為 **Required**          | 支援的證件類型陣列（至少 1 個成員）                                                       |
+| `documents_check_methods_supported`   | Optional                                                           | 針對 `document` 證據支援的核驗方式陣列（存在時至少 1 個成員）                             |
+| `electronic_records_supported`        | 當 `evidence_supported` 含 `"electronic_record"` 時為 **Required** | 支援的電子紀錄類型陣列（存在時至少 1 個成員）                                             |
+| `claims_parameter_supported`          | 支援 `claims` 參數時 **Required**                                  | 沿用 OIDC Discovery，宣告 OP 是否支援 `claims` 請求參數                                   |
+| `claim_types_supported`               | 支援聚合／分散式聲明時 **Required**                                | 沿用 OIDC Discovery，宣告支援 `normal`、`aggregated`、`distributed` 類型                  |
+
+<Aside type="caution" title="兩個常見的 Metadata 欄位名稱陷阱">
+
+1. **Final 1.0 已移除 `verified_claims_supported`**：在早期 Implementer's Draft 4 中曾有布林值 `verified_claims_supported: true`，但 Final 1.0 §8 已將其移除，改以必填的 `trust_frameworks_supported` 與 `claims_in_verified_claims_supported` 陣列來宣告支援。
+2. **`documents_check_methods_supported` 規範正文與範例差異**：Final 1.0（含 errata set 1）§8 規範正文定義的欄位名為 `documents_check_methods_supported`，但同節下方的非規範 JSON 範例仍殘留舊稱 `documents_methods_supported`。實作探索解析器時應以規範正文 `documents_check_methods_supported` 為準。
+
+</Aside>
+
+符合 §8 規範正文的 Discovery 片段範例如下：
+
+```json
+{
+  "issuer": "https://op.example.com",
+  "claims_parameter_supported": true,
+  "trust_frameworks_supported": ["https://kyc.example.com/tf/aml-v1", "eidas"],
+  "evidence_supported": [
+    "document",
+    "electronic_record",
+    "vouch",
+    "electronic_signature"
+  ],
+  "documents_supported": ["idcard", "passport", "driving_permit"],
+  "documents_check_methods_supported": ["pipp", "sripp", "eid"],
+  "electronic_records_supported": ["population_register"],
+  "claims_in_verified_claims_supported": [
+    "given_name",
+    "family_name",
+    "birthdate",
+    "place_of_birth",
+    "nationalities",
+    "address"
+  ]
+}
+```
+
+### 安全與隱私實務要求（§9、§10）
+
+由於 `verified_claims` 承載高度敏感的實名個人資料與稽核資訊，[IDA 1.0 §10](https://openid.net/specs/openid-connect-4-identity-assurance-1_0.html#name-security-considerations) 訂有明確的安全前提：
+
+- **搭配高安全設定檔（§10.1）**：實作者<strong>必須（shall）</strong>將本規格結合適當的 OIDC 安全設定檔（規格列舉 [FAPI 2.0 Security Profile](/related/fapi/) 作為參考），並確保所有斷言的完整性、真實性與傳輸／應用層機密性（例如透過簽章與加密 JWT 保護 UserInfo 或 ID Token）。
+- **強實名查驗必須配對強登入認證（[§10.2](https://openid.net/specs/openid-connect-4-identity-assurance-1_0.html#name-end-user-authentication)）**：若 OP 花了高成本完成嚴謹的臨櫃實名查驗，卻允許使用者以容易被猜中的簡單 PIN 碼登入，攻擊者便能輕易冒用他人的高保證身分。因此 RP 在請求 `verified_claims` 時，<strong>應該（should）</strong>一併透過 `acr_values` 請求多因素驗證（MFA）或等價強認證。
+- **時間戳記採 UTC（[§9](https://openid.net/specs/openid-connect-4-identity-assurance-1_0.html#name-privacy-consideration)）**：除非業務上明確需要使用者同意揭露時區，否則 `verification` 與已驗證聲明中的時間戳記<strong>應該（should）</strong>以 UTC 表示，避免透過時區偏移間接洩漏個人所在地區。
+
+## 與 OpenID4VC 的比較
+
+OpenID Connect for Identity Assurance 1.0 與 [OpenID4VC](/related/openid-for-verifiable-credentials/)（OpenID4VCI 1.0 + OpenID4VP 1.0）都能解決「如何向依賴方證明經核驗的實名屬性」，但兩者的信任拓撲與架構取捨截然不同：
+
+| 比較面向             | OpenID Connect for Identity Assurance 1.0                        | [OpenID4VC](/related/openid-for-verifiable-credentials/)（OpenID4VCI／OpenID4VP） |
+| -------------------- | ---------------------------------------------------------------- | --------------------------------------------------------------------------------- |
+| **信任架構**         | 中心化線上聯邦：RP 每次交易直接向 eKYC OP 請求 `verified_claims` | 去中心化信任三角：簽發者發 VC 進使用者錢包，驗證者直接向錢包驗證 VP               |
+| **OP／簽發者可見度** | OP 得知終端使用者何時向哪個 RP 分享實名資料                      | 出示階段無須即時回連簽發者，大幅降低跨服務追蹤風險                                |
+| **使用者端元件**     | 不需要額外錢包 App，一般瀏覽器與既有用戶端流程即可運作           | 需要使用者持有符合規格的數位憑證錢包（或平台支援的 DC API）                       |
+| **選擇性揭露機制**   | 由 RP 透過 `claims` 請求參數向 OP 指定最小欄位，OP 端動態過濾    | 錢包端搭配 SD-JWT 或 ISO mdoc 等憑證格式按欄位選擇性揭露                          |
+| **資料即時性**       | 每次連線可即時取得 OP 端最新查驗狀態，甚至觸發即時重新核驗       | 取決於錢包內憑證效期與撤銷／狀態清單檢查機制                                      |
+| **現有系統導入成本** | 低：可直接疊加在既有 OIDC／FAPI 2.0 授權伺服器與登入架構之上     | 較高：需建置或串接憑證簽發、錢包生態與 DCQL 驗證端                                |
+| **典型應用場景**     | 銀行／證券線上開戶（eKYC）、聯邦式 eID 入口（如 eIDAS、BankID）  | 政府行動數位駕照／身分證、跨國可攜式學歷與執照、強調無追蹤隱私的年齡與資格查驗    |
+
+兩者並非互斥：事實上，[OpenID Identity Assurance Schema Definition 1.0 §4](https://openid.net/specs/openid-ida-verified-claims-1_0.html#name-requirements) 與 [§5.4.2](https://openid.net/specs/openid-ida-verified-claims-1_0.html#name-element-structure) 特地將 `verified_claims` 與 `verification` 設計為協定無關的 JSON 綱要，使同一套身分保證中繼資料不僅能透過 OIDC 傳遞，也能嵌入 W3C Verifiable Credentials 或其他 JSON 數位憑證格式中互通使用。
+
+## 參考資料
+
+- [OpenID Connect for Identity Assurance 1.0 incorporating errata set 1](https://openid.net/specs/openid-connect-4-identity-assurance-1_0.html)（Final，2026 年 7 月 1 日）
+- [OpenID Identity Assurance Schema Definition 1.0 incorporating errata set 1](https://openid.net/specs/openid-ida-verified-claims-1_0.html)（Final，2026 年 7 月 1 日）
+- [OpenID Connect for Identity Assurance Claims Registration 1.0](https://openid.net/specs/openid-connect-4-ida-claims-1_0.html)（Final，2024 年 10 月 1 日）
+- [OpenID Connect for Identity Assurance 1.0 - Implementer's Draft 4](https://openid.net/specs/openid-connect-4-identity-assurance-1_0-ID4.html)（歷史草案，用於對照 `purpose` 與 `verified_claims_supported` 演變）
+- [OpenID Foundation eKYC & IDA Working Group: Predefined Values](https://openid.net/wg/ekyc-ida/identifiers/)
+- [OpenID Connect Core 1.0 incorporating errata set 2](https://openid.net/specs/openid-connect-core-1_0.html)
+- [OpenID Connect Discovery 1.0 incorporating errata set 2](https://openid.net/specs/openid-connect-discovery-1_0.html)
+- [OpenID Foundation: FAPI 2.0 Security Profile](https://openid.net/specs/fapi-security-profile-2_0-final.html)
+- [OpenID for Verifiable Credential Issuance 1.0](https://openid.net/specs/openid-4-verifiable-credential-issuance-1_0.html)
+- [OpenID for Verifiable Presentations 1.0](https://openid.net/specs/openid-4-verifiable-presentations-1_0.html)
+- [RFC 7519: JSON Web Token (JWT)](https://www.rfc-editor.org/rfc/rfc7519)
