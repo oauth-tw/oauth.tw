@@ -73,7 +73,7 @@ OAuth 透過引入一個獨立的<strong>授權層（Authorization Layer）</str
 5. **（E）請求受保護資源**：用戶端攜帶存取權杖，向資源伺服器發起 API 請求。
 6. **（F）回傳受保護資源**：資源伺服器驗證存取權杖的有效性與權限範圍（scope），確認無誤後處理請求並回傳受保護的資料。
 
-在授權碼流程（Authorization Code Grant）中，步驟（A）與（B）會透過**授權伺服器**作為中介來完成，由授權伺服器負責驗證資源擁有者並取得同意；而 Pushed Authorization Requests（PAR，[RFC 9126](https://www.rfc-editor.org/rfc/rfc9126)）與裝置授權流程（Device Authorization Grant，[RFC 8628](https://www.rfc-editor.org/rfc/rfc8628)）等擴充規格，則會在與資源擁有者互動之前，先由用戶端直接向授權伺服器發起請求（[`draft-ietf-oauth-v2-1-18` §1.2](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-18#section-1.2)）。至於無使用者參與的場景（如 Client Credentials Grant），則不經過（A）與（B），直接由用戶端向授權伺服器申請存取權杖。
+在授權碼流程（Authorization Code Grant）中，步驟（A）與（B）會透過**授權伺服器**作為中介來完成，由授權伺服器負責驗證資源擁有者並取得同意；而 [Pushed Authorization Requests（PAR）](/security/pushed-authorization-requests/)（[RFC 9126](https://www.rfc-editor.org/rfc/rfc9126)）與裝置授權流程（Device Authorization Grant，[RFC 8628](https://www.rfc-editor.org/rfc/rfc8628)）等擴充規格，則會在與資源擁有者互動之前，先由用戶端直接向授權伺服器發起請求（[`draft-ietf-oauth-v2-1-18` §1.2](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-18#section-1.2)）。至於無使用者參與的場景（如 Client Credentials Grant），則不經過（A）與（B），直接由用戶端向授權伺服器申請存取權杖。
 
 ## 參考資料
 
