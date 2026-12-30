@@ -108,7 +108,7 @@ RFC 9700 適用於**所有參與 OAuth 2.0 實作與維運的角色**：用戶�
 
 在 Implicit 流程下，用戶端更會直接把 `H-AS` 核發的存取權杖送到 `A-AS` 的 UserInfo 端點或攻擊者的資源伺服器。
 
-- **核心對策（[§4.4.2](https://www.rfc-editor.org/rfc/rfc9700#section-4.4.2)）**：用戶端<strong>必須（MUST）</strong>在工作階段中記錄每次授權請求送往的簽發者（Issuer，用以唯一識別該組授權端點與權杖端點，不能只比對授權端點網址）。防禦方式上，用戶端<strong>應該（SHOULD）</strong>採用 [RFC 9207](https://www.rfc-editor.org/rfc/rfc9207) 的 `iss` 參數（或回應中 ID Token／JARM 的 `iss` 聲明）作為防禦；收到回應後<strong>必須（MUST）</strong>與記錄的簽發者比對，不符<strong>必須（MUST）</strong>中止流程（[§4.4.2.1](https://www.rfc-editor.org/rfc/rfc9700#section-4.4.2.1)）。僅在沒有 `iss` 可用時，才退而求其次為每個簽發者使用獨立的 `redirect_uri`，且收到回應時同樣<strong>必須（MUST）</strong>比對實際接收回應的 URI 與該簽發者對應的 URI，不符<strong>必須（MUST）</strong>中止流程（[§4.4.2.2](https://www.rfc-editor.org/rfc/rfc9700#section-4.4.2.2) 亦指出單靠獨立 `redirect_uri` 仍有遭攻擊者於 `H-AS` 註冊相同回呼網址繞過的風險）。
+- **核心對策（[§4.4.2](https://www.rfc-editor.org/rfc/rfc9700#section-4.4.2)）**：用戶端<strong>必須（MUST）</strong>在工作階段中記錄每次授權請求送往的簽發者（Issuer，用以唯一識別該組授權端點與權杖端點，不能只比對授權端點網址）。防禦方式上，用戶端<strong>應該（SHOULD）</strong>採用[授權伺服器 Issuer 識別](/extensions/issuer-identification/)（[RFC 9207](https://www.rfc-editor.org/rfc/rfc9207)）的 `iss` 參數（或回應中 ID Token／JARM 的 `iss` 聲明）作為防禦；收到回應後<strong>必須（MUST）</strong>與記錄的簽發者比對，不符<strong>必須（MUST）</strong>中止流程（[§4.4.2.1](https://www.rfc-editor.org/rfc/rfc9700#section-4.4.2.1)）。僅在沒有 `iss` 可用時，才退而求其次為每個簽發者使用獨立的 `redirect_uri`，且收到回應時同樣<strong>必須（MUST）</strong>比對實際接收回應的 URI 與該簽發者對應的 URI，不符<strong>必須（MUST）</strong>中止流程（[§4.4.2.2](https://www.rfc-editor.org/rfc/rfc9700#section-4.4.2.2) 亦指出單靠獨立 `redirect_uri` 仍有遭攻擊者於 `H-AS` 註冊相同回呼網址繞過的風險）。
 
 ### 3. 權杖外洩與重放（RFC 9700 §4.2、§4.3、§4.6、§4.9、§4.10、§4.14）
 
@@ -129,7 +129,7 @@ OAuth 憑證可能在前端瀏覽器或後端服務多個環節外洩：
 
 另一方面，授權伺服器本身也可能遭濫用為釣魚跳板（[§4.11.2](https://www.rfc-editor.org/rfc/rfc9700#section-4.11.2)）：攻擊者以合法註冊的 `client_id` 與 `redirect_uri` 刻意發送錯誤請求（例如無效 `scope`）、誘導使用者在同意畫面按拒絕，或發送 `prompt=none` 靜默請求，藉授權伺服器的高信任度網域將受害者轉導至釣魚網站。
 
-- **核心對策**：授權伺服器<strong>必須（MUST）</strong>對 `redirect_uri` 做精確字串比對（原生 App Loopback 埠號除外；若使用經用戶端認證的 PAR [RFC 9126](https://www.rfc-editor.org/rfc/rfc9126) 或 JAR [RFC 9101](https://www.rfc-editor.org/rfc/rfc9101) 驗證請求來源與完整性，則<strong>可以（MAY）</strong>免除額外比對，見 [§4.1.3](https://www.rfc-editor.org/rfc/rfc9700#section-4.1.3)）；用戶端與授權伺服器皆<strong>絕對不能（MUST NOT）</strong>暴露開放重新導向器；授權伺服器在轉導前<strong>必須（MUST）</strong>先完成使用者認證，並評估目標 URI 是否可信。伺服器亦<strong>可以（MAY）</strong>在轉導的 `Location` 標頭加上 `#_` 等佔位 fragment，阻止瀏覽器重新附加舊 fragment。完整比對規則、繞過手法與防護細節，見[重新導向 URI 驗證](/security/redirect-uri/)。
+- **核心對策**：授權伺服器<strong>必須（MUST）</strong>對 `redirect_uri` 做精確字串比對（原生 App Loopback 埠號除外；若使用經用戶端認證的 [PAR](/security/pushed-authorization-requests/)（[RFC 9126](https://www.rfc-editor.org/rfc/rfc9126)）或 JAR（[RFC 9101](https://www.rfc-editor.org/rfc/rfc9101)）驗證請求來源與完整性，則<strong>可以（MAY）</strong>免除額外比對，見 [§4.1.3](https://www.rfc-editor.org/rfc/rfc9700#section-4.1.3)）；用戶端與授權伺服器皆<strong>絕對不能（MUST NOT）</strong>暴露開放重新導向器；授權伺服器在轉導前<strong>必須（MUST）</strong>先完成使用者認證，並評估目標 URI 是否可信。伺服器亦<strong>可以（MAY）</strong>在轉導的 `Location` 標頭加上 `#_` 等佔位 fragment，阻止瀏覽器重新附加舊 fragment。完整比對規則、繞過手法與防護細節，見[重新導向 URI 驗證](/security/redirect-uri/)。
 
 ### 其他常見攻擊面速覽
 
