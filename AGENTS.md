@@ -44,7 +44,7 @@ src/
 │   └── partials/*.mdx         # used via <Render file="..." />
 ├── content.config.ts    # docsCollection() (+ optional `audience: human`) and partialsCollection()
 ├── layouts/             # BaseLayout (head, fonts, ClientRouter, GA, AgentDirective), DocsLayout (sidebar/TOC)
-├── lib/                 # cn, llms-disclaimer (unofficial notice in llms.txt), sitemap-lastmod
+├── lib/                 # cn, llms-disclaimer (unofficial notice in llms.txt), sitemap-lastmod, mermaid-diagrams
 ├── pages/               # [...slug] page + .md/.mdx endpoints, llms.txt, per-section llms.txt, og images, robots.txt, 404
 └── styles/              # globals.css (tokens), prose.css (article typography)
 ```
@@ -93,7 +93,10 @@ The split follows the OAuth 2.0 page on oauth.net (`public/2/index.php` in aaron
 - MDX components are PascalCase. Register a component in `src/components.ts` to use it without an import. Partials go through `<Render file="<slug>" />`; never import `.mdx` directly.
 - Icons: `<Icon name="ph:<glyph>" class="w-4 h-4" />` from `@cloudflare/nimbus-docs/components/Icon.astro` (Phosphor glyphs).
 - Markdown is processed by Sätteri, not unified: remark/rehype plugins don't run. Extend via `markdown.mdastPlugins` / `markdown.hastPlugins` in `astro.config.ts` (`tableScroll()` is wired, as in tailscale.tw).
-- Diagrams (flows between client, browser, authorization server and resource server) should be text-based sequence diagrams or SVG committed to the repo, so they stay diffable and readable on mobile.
+- Diagrams (flows between client, browser, authorization server and resource server) are Mermaid `sequenceDiagram` blocks in ```` ```mermaid ```` fences, so they stay diffable. `src/lib/mermaid-diagrams.ts` renders them to inline SVG at build time with [`pele`](https://github.com/obsidianmd/pele) (pinned version; no client script), and a syntax error fails the build. The `.md` endpoints keep the Mermaid source.
+  - Participants: `participant AS as 授權伺服器<br/>(AS)`. Requests use `->>`, responses `-->>`; keep the step numbers (`(1)` / `(A)`) that the prose refers to; put a participant's own steps in `Note over`.
+  - `;` ends a statement in Mermaid, so write `<`, `>` and `#` as `#lt;`, `#gt;` and `#35;`, not as HTML entities.
+  - Wrap long labels with `<br/>` and keep diagrams within the article column (about 640px wide). On phones the diagram scrolls inside its own box; check that the page itself doesn't.
 
 ## Styling
 

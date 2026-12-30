@@ -33,36 +33,22 @@ Resource）透過標準的 well-known JSON 文件與 `WWW-Authenticate`
 
 當用戶端僅知道 API URL、事先不認識該資源伺服器時，可透過 `WWW-Authenticate` 與受保護資源 Metadata 串起完整的探索與授權流程（[RFC 9728 §5 Figure 1](https://www.rfc-editor.org/rfc/rfc9728#section-5)）：
 
-```text
-+--------+              +------------+        +------------+
-| 用戶端 |              | 資源伺服器 |        | 授權伺服器 |
-|(Client)|              |    (RS)    |        |    (AS)    |
-+--------+              +------------+        +------------+
-    |                         |                     |
-    |--(1) 請求受保護資源 --->|                     |
-    |      (未帶存取權杖)     |                     |
-    |<-(2) 401 Unauthorized --|                     |
-    |   WWW-Authenticate:     |                     |
-    |   Bearer resource_      |                     |
-    |   metadata="..."        |                     |
-    |                         |                     |
-    |--(3) GET RS Metadata -->|                     |
-    |<-(4) 200 OK (JSON) -----|                     |
-    |   resource,             |                     |
-    |   authorization_servers |                     |
-    |                         |                     |
-    |  (5) 驗證 resource      |                     |
-    |      組出 AS Metadata   |                     |
-    |                         |                     |
-    |--(6) GET AS Metadata (RFC 8414) ------------->|
-    |<-(7) 200 OK (端點與能力 JSON) ----------------|
-    |                         |                     |
-    |--(8) 授權流程 (帶 RFC 8707 resource 參數) --->|
-    |<-(9) 200 OK (回傳受眾受限存取權杖) -----------|
-    |                         |                     |
-    |--(10) 帶存取權杖重試 -->|                     |
-    |<-(11) 200 OK 資源回應 --|                     |
-    |                         |                     |
+```mermaid
+sequenceDiagram
+  participant C as 用戶端<br/>(Client)
+  participant RS as 資源伺服器<br/>(RS)
+  participant AS as 授權伺服器<br/>(AS)
+  C->>RS: (1) 請求受保護資源<br/>（未帶存取權杖）
+  RS-->>C: (2) 401 Unauthorized<br/>WWW-Authenticate:<br/>Bearer resource_metadata="..."
+  C->>RS: (3) GET RS Metadata
+  RS-->>C: (4) 200 OK (JSON)<br/>resource,<br/>authorization_servers
+  Note over C: (5) 驗證 resource<br/>組出 AS Metadata
+  C->>AS: (6) GET AS Metadata (RFC 8414)
+  AS-->>C: (7) 200 OK（端點與能力 JSON）
+  C->>AS: (8) 授權流程（帶 RFC 8707 resource 參數）
+  AS-->>C: (9) 200 OK（回傳受眾受限存取權杖）
+  C->>RS: (10) 帶存取權杖重試
+  RS-->>C: (11) 200 OK 資源回應
 ```
 
 整個流程分為四個階段：

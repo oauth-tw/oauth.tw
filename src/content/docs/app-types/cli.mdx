@@ -27,23 +27,19 @@ sidebar:
 
 CLI 在本機開一個臨時的 HTTP 伺服器，把授權碼流程的 `redirect_uri` 設為 `http://127.0.0.1:{port}/...`，再開啟瀏覽器。使用者授權完成後，瀏覽器被導向 loopback 位址，CLI 就收到授權碼。
 
-```text
-+------------+          +------------+          +------------+
-|    CLI     |          |   瀏覽器   |          | 授權伺服器 |
-|  (Client)  |          | (Browser)  |          |    (AS)    |
-+------------+          +------------+          +------------+
-      |                       |                       |
-      |--(1) 開本機監聽埠     |                       |
-      |--(2) 開啟瀏覽器 ----->|                       |
-      |  (+ code_challenge)   |--(3) GET /authorize ->|
-      |                       |  (登入並同意)         |
-      |                       |<-(4) 302 重新導向 ----|
-      |<-(5) GET 127.0.0.1 ---|                       |
-      |      ?code=...&state= |                       |
-      |                       |                       |
-      |--(6) POST /token (code + code_verifier) ----->|
-      |<-(7) access_token (與 refresh_token) ---------|
-      |                       |                       |
+```mermaid
+sequenceDiagram
+  participant C as CLI<br/>(Client)
+  participant B as 瀏覽器<br/>(Browser)
+  participant AS as 授權伺服器<br/>(AS)
+  Note over C: (1) 開本機監聽埠
+  C->>B: (2) 開啟瀏覽器<br/>(+ code_challenge)
+  B->>AS: (3) GET /authorize
+  Note over AS: 登入並同意
+  AS-->>B: (4) 302 重新導向
+  B->>C: (5) GET 127.0.0.1<br/>?code=...&state=
+  C->>AS: (6) POST /token (code + code_verifier)
+  AS-->>C: (7) access_token（與 refresh_token）
 ```
 
 規範要求與實作重點：

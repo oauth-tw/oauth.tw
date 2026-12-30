@@ -49,32 +49,20 @@ WAG 明確聚焦於<strong>工作負載以自身名義行動（acting on their o
 2. **建立代理（Per Agent）**：平台建立 Agent 並指派不可變的代理識別碼（[§4](https://datatracker.ietf.org/doc/html/draft-carleton-workload-authz-grant-02#section-4)）；此時**不需向授權伺服器或資源伺服器發送任何請求**。
 3. **每次存取（Per Access）**：Agent 向 Workload IdP 取得短效 WAG，在標準 OAuth 權杖端點請求中提交給授權伺服器；授權伺服器比對出唯一對應的註冊紀錄、以該註冊的公鑰驗章（允許先前未曾見過的 `sub`），依本地政策核發存取權杖，Agent 再持該存取權杖呼叫資源伺服器。
 
-```text
-+--------------+  +----------+      +----------+  +----------+
-| 工作負載 IdP |  |  Agent   |      |授權伺服器|  |資源伺服器|
-|(Workload IdP)|  |(工作負載)|      |   (AS)   |  |   (RS)   |
-+--------------+  +----------+      +----------+  +----------+
-       |               |                 |             |
-  (1) [管理員於 AS 一次性註冊 Workload IdP 與政策]     |
-       |               |                 |             |
-  (2) [平台建立 Agent 並指派 sub；不通知 AS 或 RS]     |
-       |               |                 |             |
-       |--(3a) 簽發 -->|                 |             |
-       |   WAG (JWT)   |                 |             |
-       |               |--(3b) POST ---->|             |
-       |               |  /token         |             |
-       |               |  (jwt-bearer +  |             |
-       |               |   assertion +   |             |
-       |               |   resource，    |             |
-       |               |   免用戶端認證) |             |
-       |               |    [比對註冊、驗章與評估政策] |
-       |               |<-(3c) 核發 -----|             |
-       |               |  access_token   |             |
-       |               |  (無 refresh)   |             |
-       |               |                 |             |
-       |               |--(3d) API 請求 (Bearer) ----->|
-       |               |<-(3e) 受保護資源回應 ---------|
-       |               |                 |             |
+```mermaid
+sequenceDiagram
+  participant I as 工作負載 IdP<br/>(Workload IdP)
+  participant A as Agent<br/>(工作負載)
+  participant AS as 授權伺服器<br/>(AS)
+  participant RS as 資源伺服器<br/>(RS)
+  Note over I,RS: (1) 管理員於 AS 一次性註冊 Workload IdP 與政策
+  Note over I,RS: (2) 平台建立 Agent 並指派 sub；不通知 AS 或 RS
+  I->>A: (3a) 簽發<br/>WAG (JWT)
+  A->>AS: (3b) POST /token<br/>（jwt-bearer + assertion +<br/>resource，免用戶端認證）
+  Note over AS: 比對註冊、驗章與評估政策
+  AS-->>A: (3c) 核發 access_token<br/>（無 refresh）
+  A->>RS: (3d) API 請求 (Bearer)
+  RS-->>A: (3e) 受保護資源回應
 ```
 
 > 步驟（3a）中，草案並未限定 Agent 取得 WAG 的具體內部介面；但若需要為 WAG 指定權杖類型識別碼（例如工作負載身分提供者透過 [Token Exchange（RFC 8693）](/tokens/token-exchange/)簽發 WAG，作為 `requested_token_type` 與 `issued_token_type`），規範指定使用 `urn:ietf:params:oauth:token-type:wag`（[§5](https://datatracker.ietf.org/doc/html/draft-carleton-workload-authz-grant-02#section-5)、[§11.2](https://datatracker.ietf.org/doc/html/draft-carleton-workload-authz-grant-02#section-11.2)）。

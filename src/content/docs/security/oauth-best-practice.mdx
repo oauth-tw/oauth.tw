@@ -91,19 +91,22 @@ RFC 9700 適用於**所有參與 OAuth 2.0 實作與維運的角色**：用戶�
 
 當用戶端同時對接兩個以上授權伺服器，且其中一個由攻擊者控制或遭入侵（`A-AS`），攻擊者便可能發動**混淆攻擊（Mix-Up Attack）**，誘使用戶端把誠實授權伺服器（`H-AS`）核發的授權碼或存取權杖送到 `A-AS`（[§4.4.1](https://www.rfc-editor.org/rfc/rfc9700#section-4.4.1)）：
 
-```text
-瀏覽器             用戶端             惡意 A-AS      誠實 H-AS
-  |                  |                   |               |
-  |--(1) 選 A-AS --->|                   |               |
-  |                  | (Session 記 A-AS) |               |
-  |<-(2) 導向 A-AS --|                   |               |
-  |--(3) /authorize -------------------->|               |
-  |<-(4) 303 轉 H-AS (換 client_id) -----|               |
-  |--(5) 在 H-AS 授權 ---------------------------------->|
-  |<-(6) 回傳 H-AS 的 code ------------------------------|
-  |--(7) 送回 code ->|                   |               |
-  |                  | (誤認來自 A-AS)   |               |
-  |                  |--(8) POST /token->|               |
+```mermaid
+sequenceDiagram
+  participant B as 瀏覽器
+  participant C as 用戶端
+  participant A as 惡意 A-AS
+  participant H as 誠實 H-AS
+  B->>C: (1) 選 A-AS
+  Note over C: Session 記 A-AS
+  C-->>B: (2) 導向 A-AS
+  B->>A: (3) /authorize
+  A-->>B: (4) 303 轉 H-AS<br/>（換 client_id）
+  B->>H: (5) 在 H-AS 授權
+  H-->>B: (6) 回傳 H-AS 的 code
+  B->>C: (7) 送回 code
+  Note over C: 誤認來自 A-AS
+  C->>A: (8) POST /token
 ```
 
 在 Implicit 流程下，用戶端更會直接把 `H-AS` 核發的存取權杖送到 `A-AS` 的 UserInfo 端點或攻擊者的資源伺服器。
