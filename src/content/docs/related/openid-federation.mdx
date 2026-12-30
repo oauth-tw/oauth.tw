@@ -18,7 +18,7 @@ OpenID Foundation 於 2026 年 2 月 17 日正式發布的 [**OpenID Federation 
 
 1. **組合爆炸（N × M 維運成本）**：若有 500 所大學各自營運 OP，同時有 2,000 個學術研究服務作為 RP，雙邊手動交換設定檔與輪替金鑰需要維護一百萬組對接關係。
 2. **缺乏可驗證的第三方背書**：[授權伺服器 Metadata（RFC 8414）](/discovery/authorization-server-metadata/)與 [Client ID Metadata Document（CIMD）](/ai/client-id-metadata-document/)雖然免除了手動抄寫端點，但 metadata 仍是由實體**自我宣告（self-asserted）**，仰賴網域與 TLS 憑證，無法表達「該服務已通過主管機關審核並隸屬特定信任聯盟」。
-3. **無法統一執行聯邦安全政策**：在政府跨機關 SSO、歐洲 eIDAS 2.0 數位身分錢包生態系（搭配 [OpenID4VC](/related/openid-for-verifiable-credentials/)）或國際學術聯盟（如 eduGAIN）中，聯盟營運者必須能強制所有成員遵守一致的安全基線（例如要求採用 `private_key_jwt`、禁止不安全的簽章演算法、限定可使用的 scope），並在成員違規或退出時迅速撤銷信任。
+3. **無法統一執行聯邦安全政策**：在政府跨機關 SSO、國家數位身分錢包生態系（如義大利 IT-Wallet 搭配 [OpenID4VC](/related/openid-for-verifiable-credentials/)）或國際學術聯盟（如 eduGAIN）中，聯盟營運者必須能強制所有成員遵守一致的安全基線（例如要求採用 `private_key_jwt`、禁止不安全的簽章演算法、限定可使用的 scope），並在成員違規或退出時迅速撤銷信任。
 
 OpenID Federation 1.0 把傳統公開金鑰基礎建設（PKI）的**階層簽署與遞移信任**概念帶入 OAuth／OIDC 世界，同時改用 Web 原生的 JSON、JWT 與 HTTPS 端點來承載 metadata、政策規則與第三方合規認證。
 
@@ -30,9 +30,7 @@ OpenID Federation 1.0 把傳統公開金鑰基礎建設（PKI）的**階層簽�
 
 聯邦中的每個參與者都是一個**實體（Entity）**，並擁有全域唯一的 **Entity Identifier**（[§1.2](https://openid.net/specs/openid-federation-1_0.html#section-1.2)）：
 
-- <strong>必須（MUST）</strong>是採用 `https` scheme 且包含 host 元件的 URL，
-  <strong>可以（MAY）</strong>含 port 與 path，但
-  <strong>絕對不能（MUST NOT）</strong>包含查詢字串（query）或片段（fragment）。
+- Entity Identifier <strong>必須（MUST）</strong>是採用 `https` scheme 且包含 host 元件的 URL，<strong>可以（MAY）</strong>含 port 與 path，但<strong>絕對不能（MUST NOT）</strong>包含查詢字串（query）或片段（fragment）。
 - 每個實體可透過 **Entity Type Identifier** 宣告自己扮演的角色（[§5.1](https://openid.net/specs/openid-federation-1_0.html#section-5.1)），標準定義包含 `federation_entity`、`openid_relying_party`、`openid_provider`、`oauth_authorization_server`、`oauth_client` 與 `oauth_protected_resource`；同一實體可同時身兼多種角色。
 
 在信任階層中，實體分為三種位置（[§1.2](https://openid.net/specs/openid-federation-1_0.html#section-1.2)）：
@@ -56,14 +54,9 @@ Entity Statement 依簽發者與主體的關係分為兩種（[§3](https://open
    - 除了內含經過上級驗證的下級公鑰 `jwks` 之外，還可攜帶**專屬於 Subordinate Statement 的治理欄位**（[§3.1.3](https://openid.net/specs/openid-federation-1_0.html#section-3.1.3)）：`metadata_policy`（套用於該下級與其所有更下層子孫）、`constraints`（路徑長度、網域與角色約束）、`metadata_policy_crit`（強制驗證的自訂政策運算子）與 `source_endpoint`；亦可使用 `metadata` 欄位直接覆寫直屬下級的特定設定（僅影響該直屬下級本身，見 [§3.1.1](https://openid.net/specs/openid-federation-1_0.html#section-3.1.1)）。
 
 <Aside type="note" title="聯邦金鑰與 OIDC／OAuth 協定金鑰應分開管理">
-  [§3.1.1](https://openid.net/specs/openid-federation-1_0.html#section-3.1.1)
-  明確規定：Entity Statement 頂層 `jwks`
-  聲明中的公開金鑰屬於**聯邦實體金鑰（Federation Entity Keys）**，專門用來簽署
-  Entity Configuration、Subordinate Statement、Trust Mark 等聯邦文件，
-  <strong>不應該（SHOULD NOT）</strong>混用於其他協定；實際執行 OIDC／OAuth
-  簽章或 `private_key_jwt` 的金鑰應放在對應 Entity Type 的 `metadata` 內（例如
-  `metadata.openid_provider.jwks_uri` 或
-  `metadata.openid_relying_party.jwks`）。
+
+[§3.1.1](https://openid.net/specs/openid-federation-1_0.html#section-3.1.1) 明確規定：Entity Statement 頂層 `jwks` 聲明中的公開金鑰屬於**聯邦實體金鑰（Federation Entity Keys）**，專門用來簽署 Entity Configuration、Subordinate Statement、Trust Mark 等聯邦文件，<strong>不應該（SHOULD NOT）</strong>混用於其他協定；實際執行 OIDC／OAuth 簽章或 `private_key_jwt` 的金鑰應放在對應 Entity Type 的 `metadata` 內（例如 `metadata.openid_provider.jwks_uri` 或 `metadata.openid_relying_party.jwks`）。
+
 </Aside>
 
 以下是一份 RP 的 Entity Configuration（JWT Claims Set）簡化範例：
@@ -93,6 +86,7 @@ Entity Statement 依簽發者與主體的關係分為兩種（[§3](https://open
       "redirect_uris": ["https://rp.example.com/callback"],
       "grant_types": ["authorization_code"],
       "response_types": ["code"],
+      "token_endpoint_auth_method": "private_key_jwt",
       "jwks_uri": "https://rp.example.com/oauth/jwks.json",
       "client_registration_types": ["automatic"]
     }
@@ -127,7 +121,8 @@ Entity Statement 依簽發者與主體的關係分為兩種（[§3](https://open
         "one_of": ["ES256", "ES384", "RS256"]
       },
       "token_endpoint_auth_method": {
-        "one_of": ["private_key_jwt", "self_signed_tls_client_auth"]
+        "one_of": ["private_key_jwt", "self_signed_tls_client_auth"],
+        "essential": true
       }
     }
   },
@@ -140,7 +135,7 @@ Entity Statement 依簽發者與主體的關係分為兩種（[§3](https://open
 
 ### 信任鏈解析流程與驗證規則
 
-當驗證方（例如 OP）收到未知 RP 的請求時，會從 RP 的 Entity Configuration 出發，沿 `authority_hints` 逐層向上抓取上級的 Subordinate Statement 與 Entity Configuration，直到抵達自己預先信任的 Trust Anchor（[§10.1](https://openid.net/specs/openid-federation-1_0.html#section-10.1)）：
+當驗證方（例如 OP）收到未知 RP 的請求時，會先抓取 RP 的 Entity Configuration，再沿 `authority_hints` 逐層向上**先抓上級的 Entity Configuration，以其中的 `federation_fetch_endpoint` 取得對下級簽發的 Subordinate Statement**，如此遞迴直到抵達自己預先信任的 Trust Anchor（[§8.1](https://openid.net/specs/openid-federation-1_0.html#section-8.1)、[§10.1](https://openid.net/specs/openid-federation-1_0.html#section-10.1)）：
 
 ```mermaid
 sequenceDiagram
@@ -150,12 +145,14 @@ sequenceDiagram
   participant TA as 錨點<br/>(TA)
   OP->>RP: (1) GET /.well-known/<br/>openid-federation
   RP-->>OP: (2) RP Entity Config<br/>(authority_hints: IA)
-  OP->>IA: (3) GET /fetch?sub=RP
-  IA-->>OP: (4) Subordinate Stmt<br/>(RP 金鑰 + 政策)
-  OP->>IA: (5) GET /.well-known/<br/>openid-federation
-  IA-->>OP: (6) IA Entity Config<br/>(authority_hints: TA)
-  OP->>TA: (7) GET /fetch?sub=IA
-  TA-->>OP: (8) Subordinate Stmt<br/>(IA 金鑰 + 政策)
+  OP->>IA: (3) GET /.well-known/<br/>openid-federation
+  IA-->>OP: (4) IA Entity Config<br/>(fetch 端點 + hints: TA)
+  OP->>IA: (5) GET /fetch?sub=RP
+  IA-->>OP: (6) IA Subordinate Stmt<br/>(RP 金鑰 + 政策)
+  OP->>TA: (7) GET /.well-known/<br/>openid-federation
+  TA-->>OP: (8) TA Entity Config<br/>(TA fetch 端點)
+  OP->>TA: (9) GET /fetch?sub=IA
+  TA-->>OP: (10) TA Subordinate Stmt<br/>(IA 金鑰 + 政策)
   Note over OP: 以預先信任 TA 公鑰驗鏈<br/>由上往下合併政策
 ```
 
@@ -163,7 +160,7 @@ sequenceDiagram
 
 1. **逐份檢查必要聲明與時效**：每份 `ES[j]` 都必須含必填聲明、`iat` 在過去、`exp` 在未來；整條信任鏈的有效到期時間為鏈中**所有 Entity Statement 的 `exp` 最小值**（[§10.4](https://openid.net/specs/openid-federation-1_0.html#section-10.4)）。
 2. **串接主體與簽發者並驗證簽章**：確認 `ES[0]` 為自簽（`iss == sub` 且以 `ES[0]["jwks"]` 驗章）；對每一層 `j = 0 .. i-1`，確認 `ES[j]["iss"] == ES[j+1]["sub"]` 且 `ES[j]` 的簽章能以 `ES[j+1]["jwks"]` 驗過；最後確認 `ES[i]` 的簽發者為目標 Trust Anchor，並以**本地預先信任的 Trust Anchor 公鑰**驗證簽章。
-3. **執行 `constraints` 約束檢查（[§6.2](https://openid.net/specs/openid-federation-1_0.html#section-6.2)）**：鏈中每一份 Subordinate Statement 的 `constraints` 都<strong>必須（MUST）</strong>獨立套用，任一項失敗即視為整條信任鏈無效。三個標準約束為 `max_path_length`（此機構與信任鏈主體之間最多允許幾層中繼機構，`0` 代表不得有中繼）、`naming_constraints`（以 `permitted`／`excluded` 限制下屬 Entity Identifier 的網域子樹，命中 `excluded` 一律無效）與 `allowed_entity_types`（限定下屬允許宣告的 Entity Type）。
+3. **執行 `constraints` 約束檢查（[§6.2](https://openid.net/specs/openid-federation-1_0.html#section-6.2)）**：鏈中每一份 Subordinate Statement 的 `constraints` 都<strong>必須（MUST）</strong>獨立套用，任一項失敗即視為整條信任鏈無效。三個標準約束為 `max_path_length`（此機構與信任鏈主體之間最多允許幾層中繼機構，`0` 代表不得有中繼）、`naming_constraints`（以 `permitted`／`excluded` 限制下屬 Entity Identifier 的網域子樹，命中 `excluded` 一律無效）與 `allowed_entity_types`（依 [§6.2.3](https://openid.net/specs/openid-federation-1_0.html#section-6.2.3)，未列於清單中的 Entity Type <strong>必須（MUST）</strong>在套用直屬上級 `metadata` 之後、套用 `metadata_policy` 之前從主體 metadata 移除，而 `federation_entity` 永遠視為允許）。
 4. **可選用 Resolve Endpoint 委外解析（[§8.3](https://openid.net/specs/openid-federation-1_0.html#section-8.3)、[§10.6](https://openid.net/specs/openid-federation-1_0.html#section-10.6)）**：若實體不想自行遞迴抓檔與合併政策，可向受信任的解析服務（`federation_resolve_endpoint`）查詢 `GET ?sub=...&trust_anchor=...&entity_type=...`，取回以 `typ: resolve-response+jwt`（`application/resolve-response+jwt`）簽章的解析結果（含已計算完成的 `metadata`、`trust_chain` 與已驗證的 `trust_marks`）。
 
 ### Metadata Policy 運算子與合併規則
@@ -205,7 +202,7 @@ sequenceDiagram
 
 1. **直接以 Entity Identifier 作為 `client_id`**：RP 在發送請求前<strong>必須（MUST）</strong>先解析並驗證 OP 的信任鏈與 metadata；確認無誤後，直接拿自己的 Entity Identifier 當 `client_id` 發起授權請求。
 2. **必須以非對稱密碼學證明私鑰持有**：由於沒有事前交換對稱密鑰的步驟，OP 不會核發 `client_secret`；授權請求<strong>必須（MUST）</strong>透過以下兩種方式之一證明 RP 掌握其 `openid_relying_party` metadata 中的私鑰（[§12.1.1](https://openid.net/specs/openid-federation-1_0.html#section-12.1.1)）：
-   - **已簽章的 Request Object（JAR，[RFC 9101](https://www.rfc-editor.org/rfc/rfc9101)）**：`typ` 為 `oauth-authz-req+jwt`，必填 `iss`（RP Entity Identifier）、`client_id`（RP Entity Identifier）、`aud`（**必須且僅能**為 OP Entity Identifier）、單次使用的 `jti` 與 `exp`；且<strong>絕對不能（MUST NOT）</strong>包含 `sub` 聲明，以防 Request Object 被拿去重放冒充 `private_key_jwt` 用戶端認證（[§12.1.1.1](https://openid.net/specs/openid-federation-1_0.html#section-12.1.1.1)）。
+   - **已簽章的 Request Object（JAR，[RFC 9101](https://www.rfc-editor.org/rfc/rfc9101)）**：建議設定 `typ` 為 `oauth-authz-req+jwt`，必填 `iss`（RP Entity Identifier）、`client_id`（RP Entity Identifier）、`aud`（**必須且僅能**為 OP Entity Identifier）、單次使用的 `jti` 與 `exp`；且<strong>絕對不能（MUST NOT）</strong>包含 `sub` 聲明，以防 Request Object 被拿去重放冒充 `private_key_jwt` 用戶端認證（[§12.1.1.1](https://openid.net/specs/openid-federation-1_0.html#section-12.1.1.1)）。
    - **[Pushed Authorization Requests（PAR，RFC 9126）](/security/pushed-authorization-requests/)**：將請求參數直接 `POST` 到 OP 的 PAR 端點，並以 Request Object 或非對稱用戶端認證（[`private_key_jwt`](/security/private-key-jwt/)，或搭配 RP JWK Set 內 `x5c` 自簽憑證的 `self_signed_tls_client_auth`，見 [RFC 8705](https://www.rfc-editor.org/rfc/rfc8705) 與 [§12.1.1.2](https://openid.net/specs/openid-federation-1_0.html#section-12.1.1.2)）證明身分。
 3. **可選擇夾帶信任鏈提示**：RP 可於 Request Object 的 JWS 標頭放入 `trust_chain`（與選用的 `peer_trust_chain`），省去 OP 多輪抓檔的往返延遲；無論由標頭提供或 OP 自行抓取，OP <strong>必須（MUST）</strong>完整驗證整條信任鏈並以解析出的 RP 公鑰驗證請求簽章（[§12.1.1.1.2](https://openid.net/specs/openid-federation-1_0.html#section-12.1.1.1.2)）。
 4. **信任失敗不得重新導向**：若 OP 無法為該 RP 建立信任或 metadata 與政策衝突，<strong>必須（MUST）</strong>將 `redirect_uri` 視為無效並拒絕重新導向；因此 `invalid_trust_anchor`、`invalid_trust_chain`、`invalid_metadata` 等錯誤碼<strong>應該（SHOULD）</strong>僅在 PAR 回應回傳，不導向瀏覽器（[§12.1.3](https://openid.net/specs/openid-federation-1_0.html#section-12.1.3)）。
@@ -226,7 +223,7 @@ sequenceDiagram
 
 ## 信任標記（Trust Marks）與實務治理
 
-在大型聯邦中，單靠樹狀階層往往不夠用：一所大學的 RP 隸屬於國家學術聯盟的中繼機構，但它同時可能通過了第三方獨立稽核機構頒發的「資安事件應變合規標章（如 REFEDS SIRTFI）」或「GDPR 資料保護認證」。這類跨階層、多面向的資格認證不適合硬塞進單一樹狀結構，這正是**信任標記**（Trust Marks，[§7](https://openid.net/specs/openid-federation-1_0.html#section-7)）解決的問題。
+在大型聯邦中，單靠樹狀階層往往不夠用：一所大學的 RP 隸屬於國家學術聯盟的中繼機構，但它同時可能持有由專門發證或信任標記簽發機構核發的「資安事件應變框架標記（如 REFEDS SIRTFI）」或「ISO 27001／GDPR 合規認證」。這類跨階層、多面向的資格認證不適合硬塞進單一樹狀結構，這正是**信任標記**（Trust Marks，[§7](https://openid.net/specs/openid-federation-1_0.html#section-7)）解決的問題。
 
 - **結構與簽章（[§7.1](https://openid.net/specs/openid-federation-1_0.html#section-7.1)、[§7.3](https://openid.net/specs/openid-federation-1_0.html#section-7.3)）**：Trust Mark 是由 **Trust Mark Issuer** 簽發給特定實體的簽章 JWT，JOSE 標頭<strong>必須（MUST）</strong>設為 `typ: trust-mark+jwt`（媒體類型 `application/trust-mark+jwt`）並包含 `kid`；必填聲明為 `iss`（Trust Mark Issuer Entity Identifier）、`sub`（獲頒實體的 Entity Identifier）、`trust_mark_type`（防碰撞的標記類型識別碼，<strong>建議（RECOMMENDED）</strong>使用聯盟專屬 URL；早期草案中此聲明曾名為 `trust_mark_id`，於 Final 規格已正名為 `trust_mark_type`）與 `iat`，並可選填 `exp`（省略表示無固定過期時間）、`logo_uri`、`ref`（說明文件 URL）與 `delegation`。獲頒實體可將 Trust Mark 放進自己 Entity Configuration 的 `trust_marks` 陣列中（[§3.1.2](https://openid.net/specs/openid-federation-1_0.html#section-3.1.2)）。
 - **Trust Anchor 授權清單與委託（[§3.1.2](https://openid.net/specs/openid-federation-1_0.html#section-3.1.2)、[§7.2](https://openid.net/specs/openid-federation-1_0.html#section-7.2)）**：
@@ -258,7 +255,7 @@ OpenID Federation 1.0 並不是要取代單純的一對一 OAuth 整合，而是
 | **Metadata 完整性** | 全程簽章 JWT（`entity-statement+jwt`），具明確到期時間與離線可驗性       | 純 JSON（僅 `software_statement` 內欄位具簽章）     | 純 JSON（依賴傳輸層 TLS）                        | 純 JSON（依賴傳輸層 TLS，可選 `signed_metadata`）                   |
 | **集中政策治理**    | **原生支援**（`metadata_policy` 7 種運算子由上往下合併 + `constraints`） | 無標準跨伺服器政策語言（由各 AS 自行審查）          | 無（由各 AS 各自決定信任政策與過濾規則）         | 無                                                                  |
 | **Well-Known 位置** | 附加於尾端：`<Entity ID>/.well-known/openid-federation`                  | 不適用（依 AS `registration_endpoint`）             | 直接抓取作為 `client_id` 的非根路徑 HTTPS URL    | 插入於 host 與 path 之間：`/.well-known/oauth-authorization-server` |
-| **適用規模與場景**  | 國家數位錢包（eIDAS 2.0）、學術聯盟、政府與金融跨機關大型聯邦            | 受控生態系或每裝置原生 App 動態配發憑證             | AI 代理／MCP 等無中央治理機構的開放分散式生態系  | 任何 OAuth 2.0／OIDC 授權伺服器的基本探索                           |
+| **適用規模與場景**  | 國家數位錢包（如義大利 IT-Wallet）、學術聯盟、政府與金融跨機關大型聯邦   | 受控生態系或每裝置原生 App 動態配發憑證             | AI 代理／MCP 等無中央治理機構的開放分散式生態系  | 任何 OAuth 2.0／OIDC 授權伺服器的基本探索                           |
 
 ### 實務選型指引
 
