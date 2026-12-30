@@ -22,25 +22,15 @@ sidebar:
 
 ## 運作流程
 
-```text
-+------------+                                +------------+
-|   用戶端   |                                | 授權伺服器 |
-|  (Client)  |                                |    (AS)    |
-+------------+                                +------------+
-      |                                              |
-      |--(1) GET /.well-known/                       |
-      |      oauth-authorization-server ------------>|
-      |<-(2) 200 OK (含 registration_endpoint) ------|
-      |                                              |
-      |--(3) POST /register (JSON metadata) -------->|
-      |      (選用 Initial Access Token /            |
-      |       software_statement)                    |
-      |<-(4) 201 Created ----------------------------|
-      |      (client_id、選用 client_secret、        |
-      |       實際生效的 metadata)                   |
-      |                                              |
-      |--(5) 使用取得的 client_id 進行 OAuth 流程 -->|
-      |                                              |
+```mermaid
+sequenceDiagram
+  participant C as 用戶端<br/>(Client)
+  participant AS as 授權伺服器<br/>(AS)
+  C->>AS: (1) GET /.well-known/<br/>oauth-authorization-server
+  AS-->>C: (2) 200 OK（含 registration_endpoint）
+  C->>AS: (3) POST /register (JSON metadata)<br/>（選用 Initial Access Token /<br/>software_statement）
+  AS-->>C: (4) 201 Created<br/>（client_id、選用 client_secret、<br/>實際生效的 metadata）
+  C->>AS: (5) 使用取得的 client_id 進行 OAuth 流程
 ```
 
 ## 註冊端點請求與回應

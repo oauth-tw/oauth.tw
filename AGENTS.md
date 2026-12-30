@@ -22,7 +22,7 @@ bun run lint:text    # autocorrect: CJK/Latin spacing in src/content/; fix:text 
 bun run preview:cf   # build + wrangler dev
 ```
 
-Bun is the package manager (version pinned by `packageManager` in `package.json`); Astro and wrangler still run on Node 22. There are no unit tests. CI (`.github/workflows/ci.yml`, on PRs) runs `lint:text`, `lint`, `format:check`, then `typecheck`, `build` and `lint:docs` (it needs `.nimbus/routes.json` written by the build). Run these before pushing.
+Bun is the package manager (version pinned by `packageManager` in `package.json`); Astro and wrangler still run on Node (24 in CI). There are no unit tests. CI (`.github/workflows/ci.yml`, on PRs) runs `lint:text`, `lint`, `format:check`, then `typecheck`, `build` and `lint:docs` (it needs `.nimbus/routes.json` written by the build). Run these before pushing.
 
 The Nimbus CLI is `bunx @cloudflare/nimbus-docs <command>` (uses the installed version; the scoped name avoids an unrelated `nimbus-docs` package).
 
@@ -44,7 +44,7 @@ src/
 │   └── partials/*.mdx         # used via <Render file="..." />
 ├── content.config.ts    # docsCollection() (+ optional `audience: human`) and partialsCollection()
 ├── layouts/             # BaseLayout (head, fonts, ClientRouter, GA, AgentDirective), DocsLayout (sidebar/TOC)
-├── lib/                 # cn, llms-disclaimer (unofficial notice in llms.txt), sitemap-lastmod
+├── lib/                 # cn, llms-disclaimer (unofficial notice in llms.txt), sitemap-lastmod, mermaid-diagrams
 ├── pages/               # [...slug] page + .md/.mdx endpoints, llms.txt, per-section llms.txt, og images, robots.txt, 404
 └── styles/              # globals.css (tokens), prose.css (article typography)
 ```
@@ -64,7 +64,7 @@ A section is a directory under `src/content/docs/` with an `index.mdx` that sets
 | `discovery` | 探索與註冊 | 3 | Authorization Server Metadata（RFC 8414）、Protected Resource Metadata（RFC 9728）、Dynamic Client Registration（RFC 7591／7592）（Discovery and Registration） |
 | `security` | 安全性 | 4 | Security BCP（RFC 9700）、威脅模型（RFC 6819）、redirect URI、state / CSRF、PAR、DPoP、mTLS、Private Key JWT（Security + High Security OAuth） |
 | `extensions` | 其他擴充 | 5 | Resource Indicators（RFC 8707）、Assertions（RFC 7521–7523）、Issuer Identification（RFC 9207）、RAR、Step-up（Additional Extensions） |
-| `ai` | 草案與 AI 代理 | 6 | MCP 授權、Client ID Metadata Document、Cross-App Access、Workload Authorization Grant（Draft Specs） |
+| `ai` | 草案與 AI 代理 | 6 | MCP 授權、Client ID Metadata Document、Cross-App Access、Workload Authorization Grant、Transaction Tokens（Draft Specs） |
 | `oidc` | OpenID Connect | 7 | OIDC Core、Discovery、UserInfo、登入流程實作（Protocols Built on OAuth 2.0） |
 | `related` | 相關協定 | 8 | FAPI、GNAP、WebAuthn / passkeys、HTTP Message Signatures、OpenID4VC、IPSIE、UMA、IndieAuth（Related Work） |
 | `specs` | 規格索引 | 9 | RFC / draft 對照表、各規格一句話說明與狀態、程式庫與服務 |
@@ -93,7 +93,10 @@ The split follows the OAuth 2.0 page on oauth.net (`public/2/index.php` in aaron
 - MDX components are PascalCase. Register a component in `src/components.ts` to use it without an import. Partials go through `<Render file="<slug>" />`; never import `.mdx` directly.
 - Icons: `<Icon name="ph:<glyph>" class="w-4 h-4" />` from `@cloudflare/nimbus-docs/components/Icon.astro` (Phosphor glyphs).
 - Markdown is processed by Sätteri, not unified: remark/rehype plugins don't run. Extend via `markdown.mdastPlugins` / `markdown.hastPlugins` in `astro.config.ts` (`tableScroll()` is wired, as in tailscale.tw).
-- Diagrams (flows between client, browser, authorization server and resource server) should be text-based sequence diagrams or SVG committed to the repo, so they stay diffable and readable on mobile.
+- Diagrams (flows between client, browser, authorization server and resource server) are Mermaid `sequenceDiagram` blocks in ```` ```mermaid ```` fences, so they stay diffable. `src/lib/mermaid-diagrams.ts` renders them to inline SVG at build time with [`pele`](https://github.com/obsidianmd/pele) (pinned version; no client script), and a syntax error fails the build. The `.md` endpoints keep the Mermaid source.
+  - Participants: `participant AS as 授權伺服器<br/>(AS)`. Requests use `->>`, responses `-->>`; keep the step numbers (`(1)` / `(A)`) that the prose refers to; put a participant's own steps in `Note over`.
+  - `;` ends a statement in Mermaid, so write `<`, `>` and `#` as `#lt;`, `#gt;` and `#35;`, not as HTML entities.
+  - Wrap long labels with `<br/>` and keep diagrams within the article column (about 640px wide). On phones the diagram scrolls inside its own box; check that the page itself doesn't.
 
 ## Styling
 

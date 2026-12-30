@@ -24,25 +24,17 @@ Token）過期或失效時，**不需要終端使用者再次介入操作**，�
 
 ## 協定流程圖
 
-```text
-+------------+          +------------+          +------------+
-|   用戶端   |          | 授權伺服器 |          | 資源伺服器 |
-|  (Client)  |          |    (AS)    |          |    (RS)    |
-+------------+          +------------+          +------------+
-      |                       |                       |
-      |--(1) 初始授權流程 --->|                       |
-      |<-(2) access_token ----|                       |
-      |      + refresh_token  |                       |
-      |                       |                       |
-      |--(3) 攜帶 access_token 呼叫 API ------------->|
-      |<-(4) access_token 已過期 (401 invalid_token) -|
-      |                       |                       |
-      |--(5) POST /token ---->|                       |
-      |      (grant_type=     |                       |
-      |       refresh_token)  |                       |
-      |<-(6) 新 access_token -|                       |
-      |   (+ 新 refresh_token)|                       |
-      |                       |                       |
+```mermaid
+sequenceDiagram
+  participant C as 用戶端<br/>(Client)
+  participant AS as 授權伺服器<br/>(AS)
+  participant RS as 資源伺服器<br/>(RS)
+  C->>AS: (1) 初始授權流程
+  AS-->>C: (2) access_token<br/>+ refresh_token
+  C->>RS: (3) 攜帶 access_token 呼叫 API
+  RS-->>C: (4) access_token 已過期 (401 invalid_token)
+  C->>AS: (5) POST /token<br/>(grant_type=<br/>refresh_token)
+  AS-->>C: (6) 新 access_token<br/>(+ 新 refresh_token)
 ```
 
 ## 更新權杖請求（Refresh Token Request）
@@ -113,7 +105,7 @@ Cache-Control: no-store
 
 ### 1. 綁定發送者的權杖（Sender-Constrained Refresh Tokens）
 
-將更新權杖以密碼學方式綁定在該用戶端實例持有的私鑰上，例如使用 **DPoP（Demonstrating Proof of Possession，[RFC 9449](https://www.rfc-editor.org/rfc/rfc9449)）** 或 **mTLS（[RFC 8705](https://www.rfc-editor.org/rfc/rfc8705)）**。即使攻擊者竊取了更新權杖字串，因為沒有對應的私鑰產生簽章或完成 TLS 交握，也無法在權杖端點使用它。
+將更新權杖以密碼學方式綁定在該用戶端實例持有的私鑰上，例如使用 **DPoP（Demonstrating Proof of Possession，[RFC 9449](https://www.rfc-editor.org/rfc/rfc9449)）** 或 **[mTLS（RFC 8705）](/security/mtls/)**。即使攻擊者竊取了更新權杖字串，因為沒有對應的私鑰產生簽章或完成 TLS 交握，也無法在權杖端點使用它。
 
 ### 2. 更新權杖輪替（Refresh Token Rotation）
 

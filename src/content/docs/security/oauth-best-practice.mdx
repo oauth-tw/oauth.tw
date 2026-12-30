@@ -53,7 +53,7 @@ RFC 9700 適用於**所有參與 OAuth 2.0 實作與維運的角色**：用戶�
 - **支援 PKCE 並防範 PKCE 降級攻擊（[§2.1.1](https://www.rfc-editor.org/rfc/rfc9700#section-2.1.1)、[§4.8.2](https://www.rfc-editor.org/rfc/rfc9700#section-4.8.2)）**：<strong>必須（MUST）</strong>支援 PKCE，並提供讓用戶端偵測 PKCE 支援的方式（<strong>建議（RECOMMENDED）</strong>於 [RFC 8414](https://www.rfc-editor.org/rfc/rfc8414) 中繼資料發布 `code_challenge_methods_supported`）。當授權請求帶有 `code_challenge` 時，權杖端點<strong>必須（MUST）</strong>強制驗證 `code_verifier`；反之，若授權請求**未**包含 `code_challenge`，權杖端點<strong>必須（MUST）</strong>拒絕任何帶有 `code_verifier` 的請求，以防範 PKCE 降級攻擊。
 - **保護更新權杖（[§2.2.2](https://www.rfc-editor.org/rfc/rfc9700#section-2.2.2)、[§4.14.2](https://www.rfc-editor.org/rfc/rfc9700#section-4.14.2)）**：<strong>必須（MUST）</strong>依風險評估決定是否核發[更新權杖](/tokens/refresh-tokens/)；核發時<strong>必須（MUST）</strong>將其綁定至資源擁有者同意的 [scope](/getting-started/scope/) 與資源伺服器。核發給公開用戶端的更新權杖<strong>必須（MUST）</strong>綁定發送者（Sender-Constrained）或採用更新權杖輪替（Refresh Token Rotation）；用戶端一段時間未使用時，更新權杖<strong>應該（SHOULD）</strong>過期。
 - **限制存取權杖權限與防重放（[§2.2.1](https://www.rfc-editor.org/rfc/rfc9700#section-2.2.1)、[§2.3](https://www.rfc-editor.org/rfc/rfc9700#section-2.3)）**：<strong>應該（SHOULD）</strong>支援綁定發送者的存取權杖（如 [Mutual TLS](/security/mtls/)（[RFC 8705](https://www.rfc-editor.org/rfc/rfc8705)）或 DPoP [RFC 9449](https://www.rfc-editor.org/rfc/rfc9449)）；存取權杖權限<strong>應該（SHOULD）</strong>限縮至最小必要範圍，包含受眾限制（Audience Restriction，可運用 `resource` [RFC 8707](/extensions/resource-indicators/) 或 `scope`）與資源／操作限制（可運用 `scope` 或 RAR [RFC 9396](https://www.rfc-editor.org/rfc/rfc9396)）。
-- **強化用戶端認證（[§2.5](https://www.rfc-editor.org/rfc/rfc9700#section-2.5)）**：若部署環境能妥善配發與保護憑證，<strong>應該（SHOULD）</strong>強制要求[用戶端認證](/getting-started/client-authentication/)，且<strong>建議（RECOMMENDED）</strong>採用非對稱密碼學方式（例如 Mutual TLS 或 `private_key_jwt` [RFC 7523](https://www.rfc-editor.org/rfc/rfc7523)，由 [RFC 10070](https://www.rfc-editor.org/rfc/rfc10070) 更新），避免在伺服器端保存敏感的對稱共享密鑰。
+- **強化用戶端認證（[§2.5](https://www.rfc-editor.org/rfc/rfc9700#section-2.5)）**：若部署環境能妥善配發與保護憑證，<strong>應該（SHOULD）</strong>強制要求[用戶端認證](/getting-started/client-authentication/)，且<strong>建議（RECOMMENDED）</strong>採用非對稱密碼學方式（例如 [Mutual TLS](/security/mtls/) 或 [`private_key_jwt`](/security/private-key-jwt/) [RFC 7523](https://www.rfc-editor.org/rfc/rfc7523)，由 [RFC 10070](https://www.rfc-editor.org/rfc/rfc10070) 更新），避免在伺服器端保存敏感的對稱共享密鑰。
 - **防止成為開放重新導向器與禁止 HTTP 307 轉導（[§2.1](https://www.rfc-editor.org/rfc/rfc9700#section-2.1)、[§4.11.2](https://www.rfc-editor.org/rfc/rfc9700#section-4.11.2)、[§4.12](https://www.rfc-editor.org/rfc/rfc9700#section-4.12)）**：<strong>絕對不能（MUST NOT）</strong>暴露開放重新導向器，重新導向前<strong>必須（MUST）</strong>先驗證使用者身分，且<strong>應該（SHOULD）</strong>只在信任目標 URI 時才自動重新導向。若被重新導向的請求可能夾帶使用者登入憑證（例如登入表單 POST），<strong>絕對不能（MUST NOT）</strong>使用 HTTP `307`（瀏覽器會保留 POST 主體轉寄給用戶端），<strong>應該（SHOULD）</strong>改用 `303 See Other`。
 - **CORS、`Referer`、點擊劫持、`postMessage` 與身分命名空間防護（[§2.6](https://www.rfc-editor.org/rfc/rfc9700#section-2.6)、[§4.2.4](https://www.rfc-editor.org/rfc/rfc9700#section-4.2.4)、[§4.15.1](https://www.rfc-editor.org/rfc/rfc9700#section-4.15.1)、[§4.16](https://www.rfc-editor.org/rfc/rfc9700#section-4.16)、[§4.17.2](https://www.rfc-editor.org/rfc/rfc9700#section-4.17.2)）**：
   - 權杖端點、中繼資料、`jwks_uri` 與動態註冊端點<strong>可以（MAY）</strong>支援 CORS，但<strong>授權端點絕對不能（MUST NOT）支援 CORS</strong>。
@@ -91,19 +91,22 @@ RFC 9700 適用於**所有參與 OAuth 2.0 實作與維運的角色**：用戶�
 
 當用戶端同時對接兩個以上授權伺服器，且其中一個由攻擊者控制或遭入侵（`A-AS`），攻擊者便可能發動**混淆攻擊（Mix-Up Attack）**，誘使用戶端把誠實授權伺服器（`H-AS`）核發的授權碼或存取權杖送到 `A-AS`（[§4.4.1](https://www.rfc-editor.org/rfc/rfc9700#section-4.4.1)）：
 
-```text
-瀏覽器             用戶端             惡意 A-AS      誠實 H-AS
-  |                  |                   |               |
-  |--(1) 選 A-AS --->|                   |               |
-  |                  | (Session 記 A-AS) |               |
-  |<-(2) 導向 A-AS --|                   |               |
-  |--(3) /authorize -------------------->|               |
-  |<-(4) 303 轉 H-AS (換 client_id) -----|               |
-  |--(5) 在 H-AS 授權 ---------------------------------->|
-  |<-(6) 回傳 H-AS 的 code ------------------------------|
-  |--(7) 送回 code ->|                   |               |
-  |                  | (誤認來自 A-AS)   |               |
-  |                  |--(8) POST /token->|               |
+```mermaid
+sequenceDiagram
+  participant B as 瀏覽器
+  participant C as 用戶端
+  participant A as 惡意 A-AS
+  participant H as 誠實 H-AS
+  B->>C: (1) 選 A-AS
+  Note over C: Session 記 A-AS
+  C-->>B: (2) 導向 A-AS
+  B->>A: (3) /authorize
+  A-->>B: (4) 303 轉 H-AS<br/>（換 client_id）
+  B->>H: (5) 在 H-AS 授權
+  H-->>B: (6) 回傳 H-AS 的 code
+  B->>C: (7) 送回 code
+  Note over C: 誤認來自 A-AS
+  C->>A: (8) POST /token
 ```
 
 在 Implicit 流程下，用戶端更會直接把 `H-AS` 核發的存取權杖送到 `A-AS` 的 UserInfo 端點或攻擊者的資源伺服器。
@@ -164,7 +167,7 @@ RFC 9700 明確淘汰或禁止了多項早期 OAuth 2.0 規範中曾經允許的
 
 [`draft-ietf-oauth-security-topics-update-03`](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-security-topics-update-03) 目前涵蓋四類新興攻擊：
 
-1. **受眾注入攻擊（Audience Injection，[§2.1](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-security-topics-update-03#section-2.1)）**：用戶端若以同一把私鑰透過 `private_key_jwt` 等簽章式認證連接多個授權伺服器，惡意授權伺服器可將誠實伺服器的權杖端點填入自己的中繼資料，藉 PAR、撤銷或裝置授權等其他端點騙取 `aud` 指向誠實伺服器的 Client Assertion。草案要求用戶端在 `aud` 僅使用授權伺服器的簽發者識別碼（Issuer Identifier）或實際送達的目標端點 URI（或對各授權伺服器使用不同金鑰）；針對 JWT 用戶端認證，現已由 [RFC 10070](https://www.rfc-editor.org/rfc/rfc10070)（[§4](https://www.rfc-editor.org/rfc/rfc10070#section-4)）正式規定 `aud` <strong>必須（MUST）</strong>以授權伺服器的簽發者識別碼為唯一值，<strong>絕對不能（MUST NOT）</strong>使用權杖端點 URL（另見[用戶端認證](/getting-started/client-authentication/)）。
+1. **受眾注入攻擊（Audience Injection，[§2.1](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-security-topics-update-03#section-2.1)）**：用戶端若以同一把私鑰透過 [`private_key_jwt`](/security/private-key-jwt/) 等簽章式認證連接多個授權伺服器，惡意授權伺服器可將誠實伺服器的權杖端點填入自己的中繼資料，藉 PAR、撤銷或裝置授權等其他端點騙取 `aud` 指向誠實伺服器的 Client Assertion。草案要求用戶端在 `aud` 僅使用授權伺服器的簽發者識別碼（Issuer Identifier）或實際送達的目標端點 URI（或對各授權伺服器使用不同金鑰）；針對 JWT 用戶端認證，現已由 [RFC 10070](https://www.rfc-editor.org/rfc/rfc10070)（[§4](https://www.rfc-editor.org/rfc/rfc10070#section-4)）正式規定 `aud` <strong>必須（MUST）</strong>以授權伺服器的簽發者識別碼為唯一值，<strong>絕對不能（MUST NOT）</strong>使用權杖端點 URL（另見 [Private Key JWT](/security/private-key-jwt/) 與[用戶端認證](/getting-started/client-authentication/)）。
 2. **跨工具組 OAuth 帳號接管（Cross-toolkit OAuth Account Takeover，COAT，[§2.2](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-security-topics-update-03#section-2.2)）**：單一集中式用戶端（如整合多項外部工具的 AI 代理服務或多租戶 Token Vault）若未完整隔離並比對「OAuth 連線上下文（提供者、工具組與租戶）」，可能遭泛化的混淆攻擊竊取授權碼。
 3. **跨使用者 OAuth 工作階段固定（Cross-user OAuth Session Fixation，[§2.3](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-security-topics-update-03#section-2.3)）**：當授權流程跨不同使用者代理或網域（例如原生 App 搭配 BFF）時，用戶端若將授權工作階段直接編入 `state` 或預授權網址而未驗證與原發起使用者的工作階段綁定，即使啟用 PKCE，攻擊者仍能誘騙受害者完成攻擊者發起的授權流程。
 4. **代理式 OAuth 共享同意（Shared Consent in Brokered OAuth，[§2.4](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-security-topics-update-03#section-2.4)）**：若中介代理（Broker）只向上游授權伺服器註冊單一用戶端並供多個獨立的下游應用共用，使用者對誠實下游應用的同意會被靜默複用於同代理下的惡意下游應用。

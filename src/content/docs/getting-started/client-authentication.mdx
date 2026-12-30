@@ -82,7 +82,7 @@ grant_type=authorization_code
 
 ### Private Key JWT（`private_key_jwt`）
 
-定義於 [RFC 7521](https://www.rfc-editor.org/rfc/rfc7521)、[RFC 7523](https://www.rfc-editor.org/rfc/rfc7523)（由 [RFC 10070](https://www.rfc-editor.org/rfc/rfc10070) 更新）與 OpenID Connect Core。用戶端在發起請求時，用自己保管的私鑰簽署一張包含 `iss`（用戶端 ID）、`sub`（用戶端 ID）、`aud`（授權伺服器的 Issuer URL）與短效 `exp` 的 JWT，並透過 `client_assertion` 與 `client_assertion_type=urn:ietf:params:oauth:client-assertion-type:jwt-bearer` 參數送給授權伺服器驗證（詳見之後的「Private Key JWT」專文）。
+定義於 [RFC 7521](https://www.rfc-editor.org/rfc/rfc7521)、[RFC 7523](https://www.rfc-editor.org/rfc/rfc7523)（由 [RFC 10070](https://www.rfc-editor.org/rfc/rfc10070) 更新）與 OpenID Connect Core。用戶端在發起請求時，用自己保管的私鑰簽署一張包含 `iss`（用戶端 ID）、`sub`（用戶端 ID）、`aud`（授權伺服器的 Issuer URL）與短效 `exp` 的 JWT，並透過 `client_assertion` 與 `client_assertion_type=urn:ietf:params:oauth:client-assertion-type:jwt-bearer` 參數送給授權伺服器驗證（完整實作、驗證步驟與金鑰輪替詳見 [Private Key JWT 專文](/security/private-key-jwt/)）。
 
 RFC 10070 收緊了 `aud` 的規則：<strong>必須（MUST）</strong>以授權伺服器的簽發者識別碼（Issuer Identifier）作為唯一值，授權伺服器<strong>必須（MUST）</strong>拒絕不符合的 JWT；權杖端點 URL 不能再拿來當受眾。這類 JWT 也<strong>應該（SHOULD）</strong>在標頭用 `"typ": "client-authentication+jwt"` 標明類型。
 

@@ -11,19 +11,15 @@ sidebar:
 
 OAuth 2.1 草案 §5.2 把它列為驗證「參考型權杖」的標準方式（另一種是自含型權杖，例如 [JWT 存取權杖](/tokens/jwt-access-tokens/)）。
 
-```text
-+------------+          +------------+          +------------+
-|   用戶端   |          | 資源伺服器 |          | 授權伺服器 |
-|  (Client)  |          |    (RS)    |          |    (AS)    |
-+------------+          +------------+          +------------+
-      |                       |                       |
-      |--(1) 帶存取權杖 ----->|                       |
-      |                       |--(2) POST /introspect |
-      |                       |      (token=...) ---->|
-      |                       |<-(3) {"active":true,  |
-      |                       |       "scope":...} ---|
-      |<-(4) 放行或拒絕 ------|                       |
-      |                       |                       |
+```mermaid
+sequenceDiagram
+  participant C as 用戶端<br/>(Client)
+  participant RS as 資源伺服器<br/>(RS)
+  participant AS as 授權伺服器<br/>(AS)
+  C->>RS: (1) 帶存取權杖
+  RS->>AS: (2) POST /introspect<br/>(token=...)
+  AS-->>RS: (3) {"active":true,<br/>"scope":...}
+  RS-->>C: (4) 放行或拒絕
 ```
 
 ## 請求
@@ -87,7 +83,7 @@ Content-Type: application/json
 | `exp`、`iat`、`nbf`        | OPTIONAL     | 整數時間戳（秒）                      |
 | `sub`、`aud`、`iss`、`jti` | OPTIONAL     | 意義同 [JWT](/tokens/jwt/) 的註冊聲明 |
 
-「active」的精確定義依授權伺服器而定，通常是：由該伺服器核發、沒有過期、沒有被撤銷、對呼叫的資源可用。
+「active」的精確定義依授權伺服器而定，通常是：由該伺服器核發、沒有過期、沒有被撤銷、對呼叫的資源可用。此外，[Step-up 驗證挑戰（RFC 9470 §6.2）](/extensions/step-up-authentication/)另在內省回應中註冊了 `acr` 與 `auth_time` 兩個頂層成員，用於傳達使用者驗證強度與驗證時間。
 
 ### 不活躍的權杖
 

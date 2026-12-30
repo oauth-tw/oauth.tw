@@ -33,36 +33,22 @@ Resource）透過標準的 well-known JSON 文件與 `WWW-Authenticate`
 
 當用戶端僅知道 API URL、事先不認識該資源伺服器時，可透過 `WWW-Authenticate` 與受保護資源 Metadata 串起完整的探索與授權流程（[RFC 9728 §5 Figure 1](https://www.rfc-editor.org/rfc/rfc9728#section-5)）：
 
-```text
-+--------+              +------------+        +------------+
-| 用戶端 |              | 資源伺服器 |        | 授權伺服器 |
-|(Client)|              |    (RS)    |        |    (AS)    |
-+--------+              +------------+        +------------+
-    |                         |                     |
-    |--(1) 請求受保護資源 --->|                     |
-    |      (未帶存取權杖)     |                     |
-    |<-(2) 401 Unauthorized --|                     |
-    |   WWW-Authenticate:     |                     |
-    |   Bearer resource_      |                     |
-    |   metadata="..."        |                     |
-    |                         |                     |
-    |--(3) GET RS Metadata -->|                     |
-    |<-(4) 200 OK (JSON) -----|                     |
-    |   resource,             |                     |
-    |   authorization_servers |                     |
-    |                         |                     |
-    |  (5) 驗證 resource      |                     |
-    |      組出 AS Metadata   |                     |
-    |                         |                     |
-    |--(6) GET AS Metadata (RFC 8414) ------------->|
-    |<-(7) 200 OK (端點與能力 JSON) ----------------|
-    |                         |                     |
-    |--(8) 授權流程 (帶 RFC 8707 resource 參數) --->|
-    |<-(9) 200 OK (回傳受眾受限存取權杖) -----------|
-    |                         |                     |
-    |--(10) 帶存取權杖重試 -->|                     |
-    |<-(11) 200 OK 資源回應 --|                     |
-    |                         |                     |
+```mermaid
+sequenceDiagram
+  participant C as 用戶端<br/>(Client)
+  participant RS as 資源伺服器<br/>(RS)
+  participant AS as 授權伺服器<br/>(AS)
+  C->>RS: (1) 請求受保護資源<br/>（未帶存取權杖）
+  RS-->>C: (2) 401 Unauthorized<br/>WWW-Authenticate:<br/>Bearer resource_metadata="..."
+  C->>RS: (3) GET RS Metadata
+  RS-->>C: (4) 200 OK (JSON)<br/>resource,<br/>authorization_servers
+  Note over C: (5) 驗證 resource<br/>組出 AS Metadata
+  C->>AS: (6) GET AS Metadata (RFC 8414)
+  AS-->>C: (7) 200 OK（端點與能力 JSON）
+  C->>AS: (8) 授權流程（帶 RFC 8707 resource 參數）
+  AS-->>C: (9) 200 OK（回傳受眾受限存取權杖）
+  C->>RS: (10) 帶存取權杖重試
+  RS-->>C: (11) 200 OK 資源回應
 ```
 
 整個流程分為四個階段：
@@ -183,7 +169,7 @@ WWW-Authenticate: Bearer resource_metadata=
 
 使用時的重點規範：
 
-- **不限於 `Bearer` 方案（[§5.1](https://www.rfc-editor.org/rfc/rfc9728#section-5.1)）**：`resource_metadata` <strong>可以（MAY）</strong>用於 `Bearer` 以外的認證方案（例如 [RFC 9449](https://www.rfc-editor.org/rfc/rfc9449) 的 `DPoP`），也<strong>可以（MAY）</strong>與其他擴充參數並存（例如 [RFC 9470](https://www.rfc-editor.org/rfc/rfc9470) 的 `max_age`）。
+- **不限於 `Bearer` 方案（[§5.1](https://www.rfc-editor.org/rfc/rfc9728#section-5.1)）**：`resource_metadata` <strong>可以（MAY）</strong>用於 `Bearer` 以外的認證方案（例如 [RFC 9449](https://www.rfc-editor.org/rfc/rfc9449) 的 `DPoP`），也<strong>可以（MAY）</strong>與其他擴充參數並存（例如 [Step-up 驗證挑戰](/extensions/step-up-authentication/)〔[RFC 9470](https://www.rfc-editor.org/rfc/rfc9470)〕的 `max_age`）。
 - **動態通知 Metadata 變更（[§5.2](https://www.rfc-editor.org/rfc/rfc9728#section-5.2)）**：受保護資源<strong>可以（MAY）</strong>在任何時候、基於任何理由回傳帶有 `resource_metadata` 的新 `WWW-Authenticate` 挑戰，提示用戶端 Metadata 可能已異動（例如更換信任的授權伺服器）。收到此回應的用戶端<strong>應該（SHOULD）</strong>重新抓取 Metadata，依 §3.3 驗證後改用新設定。
 - **相容其他認證方式（[§5.4](https://www.rfc-editor.org/rfc/rfc9728#section-5.4)）**：資源伺服器<strong>可以（MAY）</strong>同時回傳其他認證方案的 `WWW-Authenticate` 標頭，讓未實作 RFC 9728 的用戶端仍可選擇支援的方案。
 
