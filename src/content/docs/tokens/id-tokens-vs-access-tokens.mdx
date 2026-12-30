@@ -59,6 +59,8 @@ OIDC Core §2 另外提醒：`The ID Token expiration time is unrelated the life
 - 目前時間<strong>必須（MUST）</strong>在 `exp` 之前。
 - 授權請求有送 `nonce` 時，ID Token <strong>必須（MUST）</strong>帶有 `nonce` 並核對相同。
 
+完整的十三步驗證流程、加密（JWE）與 `azp`／`acr`／`amr` 等聲明細節，見 [ID Token 與驗證](/oidc/id-token/)。
+
 ### 存取權杖：資源伺服器
 
 資源伺服器要檢查權杖沒有過期、被授權存取該資源、scope 足夠，並符合自己的其他政策（[`draft-ietf-oauth-v2-1-18` §5.2](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-18#section-5.2)）。JWT 格式的存取權杖有一組完整的驗證步驟，見 [JWT 格式的存取權杖](/tokens/jwt-access-tokens/)。
