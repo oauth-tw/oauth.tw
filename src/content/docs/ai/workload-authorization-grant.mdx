@@ -15,7 +15,7 @@ sidebar:
 
 </Aside>
 
-在 [`draft-carleton-workload-authz-grant-02`](https://datatracker.ietf.org/doc/html/draft-carleton-workload-authz-grant-02) 中定義的 <strong>Workload Authorization Grant（簡稱 WAG）</strong>，是 [RFC 7523](https://www.rfc-editor.org/rfc/rfc7523) JWT 授權許可（JWT Authorization Grant）的一種專屬設定檔（Profile）。它讓託管於平台上的工作負載（Workload）——最典型的例子是大量動態建立的 AI 代理（Agent）——在不需管理員逐一註冊為 OAuth 用戶端的前提下，直接向第三方[授權伺服器（Authorization Server）](/getting-started/what-is-oauth/)換取[存取權杖（Access Token）](/tokens/access-tokens/)。
+在 [`draft-carleton-workload-authz-grant-02`](https://datatracker.ietf.org/doc/html/draft-carleton-workload-authz-grant-02) 中定義的 <strong>Workload Authorization Grant（簡稱 WAG）</strong>，是 [RFC 7523](https://www.rfc-editor.org/rfc/rfc7523) [JWT 授權許可（JWT Authorization Grant）](/extensions/assertions/)的一種專屬設定檔（Profile）。它讓託管於平台上的工作負載（Workload）——最典型的例子是大量動態建立的 AI 代理（Agent）——在不需管理員逐一註冊為 OAuth 用戶端的前提下，直接向第三方[授權伺服器（Authorization Server）](/getting-started/what-is-oauth/)換取[存取權杖（Access Token）](/tokens/access-tokens/)。
 
 WAG 不定義新的 `grant_type` 或權杖格式，而是以「平台一次註冊、個別代理隨建即用」的信任模型，讓每一個代理都能擁有獨立的身分與稽核軌跡。
 

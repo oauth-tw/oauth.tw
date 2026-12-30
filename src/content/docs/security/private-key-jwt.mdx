@@ -19,7 +19,7 @@ sidebar:
 [RFC 7521 §1](https://www.rfc-editor.org/rfc/rfc7521#section-1) 與 [RFC 7523 §1](https://www.rfc-editor.org/rfc/rfc7523#section-1) 同時定義了 JWT 的兩種獨立用途，兩者彼此正交，可以單獨或搭配使用：
 
 - **JWT 用戶端認證（[RFC 7523 §2.2](https://www.rfc-editor.org/rfc/rfc7523#section-2.2)，本文主題）**：透過 `client_assertion` 與 `client_assertion_type=urn:ietf:params:oauth:client-assertion-type:jwt-bearer` 證明用戶端身分，仍須搭配 `authorization_code`、`client_credentials` 或 `refresh_token` 等 `grant_type` 才構成完整的權杖請求。
-- **JWT 授權許可（[RFC 7523 §2.1](https://www.rfc-editor.org/rfc/rfc7523#section-2.1)）**：以 `grant_type=urn:ietf:params:oauth:grant-type:jwt-bearer` 搭配 `assertion` 參數，將第三方或信任系統核發的 JWT 直接當成授權許可來換取存取權杖（Access Token），細節留待之後的 Assertions 專文說明。
+- **JWT 授權許可（[RFC 7523 §2.1](https://www.rfc-editor.org/rfc/rfc7523#section-2.1)）**：以 `grant_type=urn:ietf:params:oauth:grant-type:jwt-bearer` 搭配 `assertion` 參數，將第三方或信任系統核發的 JWT 直接當成授權許可來換取存取權杖（Access Token），詳見[斷言框架（RFC 7521–7523）](/extensions/assertions/)。
 
 </Aside>
 

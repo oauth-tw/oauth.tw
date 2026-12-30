@@ -113,9 +113,16 @@ sidebar:
 | Authenticator                                       | 驗證器                              | 負責產生並保管私密金鑰、驗證使用者並在挑戰上簽章的硬體或軟體元件（含平台與漫遊驗證器）                                      |
 | Client to Authenticator Protocol (CTAP)             | CTAP                                | FIDO Alliance 定義之用戶端平台與外部／漫遊驗證器之間的通訊協定（如 USB、NFC、BLE 與 hybrid 傳輸）                           |
 | Discoverable Credential                             | 可探索憑證                          | 由驗證器端保存使用者與依賴方資訊的 WebAuthn 公開金鑰憑證，登入時無須先輸入帳號即可挑選使用                                  |
+| Security Token Service (STS)                        | 安全權杖服務（STS）                 | 核發、轉換與驗證安全權杖（斷言）的第三方信任元件，RFC 7521 §3／RFC 8693 §1                                                  |
+| Bearer Assertion                                    | Bearer 斷言                         | 任何持有者不須另行證明持有加密金鑰即可出示使用的斷言，RFC 7521 §3                                                           |
+| Holder-of-Key Assertion                             | 持有金鑰斷言                        | 出示時須額外證明持有綁定加密金鑰才能使用的斷言，RFC 7521 §3                                                                 |
+| Grant Negotiation and Authorization Protocol (GNAP) | GNAP                                | 次世代委託授權協定，採 JSON 協商、預設金鑰綁定與結構化權限模型，RFC 9635                                                    |
+| Client Instance                                     | 用戶端實例                          | GNAP 中以同一組金鑰識別的單一用戶端運作個體（共享同組金鑰的叢集視為同一實例），RFC 9635 §1.2                                |
+| Continuation Access Token                           | 延續存取權杖                        | GNAP 授權伺服器核發、綁定用戶端金鑰並用於呼叫延續端點的專用存取權杖，RFC 9635 §3.1、§5                                      |
 | Verifiable Credential (VC)                          | 可驗證憑證（VC）                    | 由簽發者以密碼學簽章核發、交由持有者錢包保管並可向驗證者出示的數位憑證                                                      |
 | Verifiable Presentation (VP)                        | 可驗證出示（VP）                    | 持有者依驗證者查詢條件自一張或多張可驗證憑證組合並附帶持有證明提交的資料封裝，OpenID4VP 1.0                                 |
 | OpenID for Verifiable Credentials (OpenID4VC)       | OpenID4VC                           | OpenID Foundation 涵蓋憑證簽發（OpenID4VCI）與憑證出示（OpenID4VP）的可驗證憑證協定家族                                     |
 | Digital Credentials Query Language (DCQL)           | DCQL                                | OpenID4VP 1.0 定義的 JSON 查詢語法，供驗證者於 `dcql_query` 指定所需憑證與聲明條件                                          |
 | IPSIE                                               | IPSIE                               | OpenID Foundation 企業安全身分互通設定檔工作小組（Interoperability Profiling for Secure Identity in the Enterprise）        |
 | Shared Signals Framework (SSF)                      | Shared Signals Framework（SSF）     | OpenID Foundation 定義跨系統交換安全與風險事件訊號（如 CAEP）的標準框架                                                     |
+| System for Cross-domain Identity Management (SCIM)  | SCIM                                | 跨網域身分管理標準，定義使用者與群組資料結構及自動化佈建與停權 API，RFC 7643／RFC 7644                                      |

@@ -8,7 +8,7 @@ sidebar:
 
 > 本文主要依據 RFC 9396，另引用 RFC 6749、RFC 7519、RFC 7591、RFC 7662、RFC 8259、RFC 8414、RFC 8628、RFC 8707、RFC 9068、RFC 9101 與 RFC 9126，內容查證於 2026 年 12 月。
 
-在 OAuth 2.0 中，[`scope`](/getting-started/scope/) 參數適合表達靜態、粗粒度的存取權限（例如「讀取聯絡人清單」），但一旦進入開放銀行轉帳、電子簽章、[OpenID4VC](/related/openid-for-verifiable-credentials/) 憑證簽發或細粒度檔案存取等需要攜帶**動態交易條件與資源邊界**的情境，單純以空白分隔的字串清單便難以勝任（[RFC 9396 §1](https://www.rfc-editor.org/rfc/rfc9396#section-1)）。
+在 OAuth 2.0 中，[`scope`](/getting-started/scope/) 參數適合表達靜態、粗粒度的存取權限（例如「讀取聯絡人清單」），但一旦進入開放銀行轉帳、電子簽章或細粒度檔案存取等需要攜帶**動態交易條件與資源邊界**的情境，單純以空白分隔的字串清單便難以勝任（[RFC 9396 §1](https://www.rfc-editor.org/rfc/rfc9396#section-1)）。這套機制亦已被其他進階協定採用，例如 [OpenID4VC](/related/openid-for-verifiable-credentials/) 即透過 `authorization_details` 請求特定類型的可驗證憑證簽發。
 
 定義於 [RFC 9396](https://www.rfc-editor.org/rfc/rfc9396)（Standards Track）的 <strong>Rich Authorization Requests（RAR）</strong>引入 JSON（[RFC 8259](https://www.rfc-editor.org/rfc/rfc8259)）結構化請求參數 `authorization_details`，讓用戶端（Client）能清楚描述每一項細粒度授權需求，交由授權伺服器（Authorization Server）在同意畫面（Consent Screen）向資源擁有者（Resource Owner）取得明確同意，並由資源伺服器（Resource Server）強制執行。
 
