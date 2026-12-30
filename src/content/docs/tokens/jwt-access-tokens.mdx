@@ -96,7 +96,7 @@ RFC 9068 §4 與 [RFC 8725 §3.1](https://www.rfc-editor.org/rfc/rfc8725#section
 
 ### 金鑰從哪來
 
-授權伺服器<strong>應該（SHOULD）</strong>用[授權伺服器 Metadata（RFC 8414）](https://www.rfc-editor.org/rfc/rfc8414)，透過 `jwks_uri` 公布簽章金鑰，並用 `issuer` 公布預期的 `iss` 值。若同時支援 OpenID Connect Discovery，兩邊的值<strong>必須（MUST）</strong>一致（§4）。
+授權伺服器<strong>應該（SHOULD）</strong>用[授權伺服器 Metadata（RFC 8414）](/discovery/authorization-server-metadata/)，透過 `jwks_uri` 公布簽章金鑰，並用 `issuer` 公布預期的 `iss` 值。若同時支援 OpenID Connect Discovery，兩邊的值<strong>必須（MUST）</strong>一致（§4）。
 
 ## 安全考量
 

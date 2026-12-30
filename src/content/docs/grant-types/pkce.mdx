@@ -146,7 +146,7 @@ printf "code_verifier:  %s\ncode_challenge: %s\n" "$VERIFIER" "$CHALLENGE"
 2. **防範 PKCE 降級攻擊（PKCE Downgrade Attack）**：
    - 若授權請求中有包含有效的 `code_challenge`，權杖端點<strong>必須（MUST）</strong>強制要求並驗證 `code_verifier`。
    - 反之，若當初的授權請求**沒有**包含 `code_challenge`，但權杖請求卻帶了 `code_verifier` 參數，授權伺服器<strong>必須（MUST）</strong>拒絕該權杖請求（OAuth 2.1 §3.2.4 將此情況歸類為 `invalid_request`）。否則攻擊者可以在受害者的授權請求中拿掉 `code_challenge`，取得一張沒有綁定挑戰值的授權碼再注入用戶端；用戶端照常送出 `code_verifier` 時，不檢查這種情況的授權伺服器會照樣核發權杖（[RFC 9700 §4.8](https://www.rfc-editor.org/rfc/rfc9700#section-4.8)）。
-3. **公布支援狀態**：授權伺服器<strong>必須（MUST）</strong>提供偵測其是否支援 PKCE 的方式，<strong>建議（RECOMMENDED）</strong>在授權伺服器中繼資料（Authorization Server Metadata，RFC 8414）中發布 `code_challenge_methods_supported` 欄位（例如 `["S256"]`）。
+3. **公布支援狀態**：授權伺服器<strong>必須（MUST）</strong>提供偵測其是否支援 PKCE 的方式，<strong>建議（RECOMMENDED）</strong>在[授權伺服器 Metadata（RFC 8414）](/discovery/authorization-server-metadata/)中發布 `code_challenge_methods_supported` 欄位（例如 `["S256"]`）。
 
 <Aside type="note" title="PKCE 的安全邊界">
   [RFC 9700 §4.5.4](https://www.rfc-editor.org/rfc/rfc9700#section-4.5.4)
