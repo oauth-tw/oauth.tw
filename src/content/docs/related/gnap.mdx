@@ -1,0 +1,324 @@
+---
+title: GNAP（RFC 9635）
+description: 介紹次世代委託授權協定 GNAP（RFC 9635）的定位、五個核心角色、與 OAuth 2.0 的設計差異、完整授權協商流程，以及目前的採用現況。
+sidebar:
+  order: 2
+  label: GNAP
+---
+
+> 本文依據 [RFC 9635](https://www.rfc-editor.org/rfc/rfc9635)（GNAP 核心規格，2024 年 10 月）與 [RFC 9767](https://www.rfc-editor.org/rfc/rfc9767)（GNAP 資源伺服器連線，2025 年 4 月），並參考 [RFC 6749](https://www.rfc-editor.org/rfc/rfc6749)、[RFC 6750](https://www.rfc-editor.org/rfc/rfc6750)、[RFC 9396](https://www.rfc-editor.org/rfc/rfc9396)、[RFC 9421](https://www.rfc-editor.org/rfc/rfc9421) 與 [`draft-ietf-oauth-v2-1-18`](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-18) 作對照說明，內容查證於 2026 年 12 月。
+
+**GNAP**（Grant Negotiation and Authorization Protocol）是由 IETF GNAP 工作小組制定的次世代委託授權協定，核心規格已於 2024 年 10 月正式發布為 [RFC 9635](https://www.rfc-editor.org/rfc/rfc9635)，並搭配 2025 年 4 月發布的資源伺服器（Resource Server，RS）連線規格 [RFC 9767](https://www.rfc-editor.org/rfc/rfc9767)。
+
+GNAP 的設計目標，是把過去十多年在 OAuth 2.0 與 OpenID Connect 生態中以零散擴充規格補上的能力——例如結構化權限描述、預設金鑰綁定、後端優先的授權協商、彈性互動模式與身分資訊請求——重新整合成一套一致、可擴充的 JSON 協商協定。
+
+## 什麼是 GNAP？為什麼不是「OAuth 3.0」？
+
+在 IETF 正式成立 GNAP 工作小組之前，這套設計曾以 **XYZ**、<strong>TxAuth（Transactional Authorization）</strong>等早期提案名稱在社群討論。許多開發者會把 GNAP 稱為「OAuth 3.0」，但 [RFC 9635 §1](https://www.rfc-editor.org/rfc/rfc9635#section-1) 明確指出：
+
+- GNAP **不是** OAuth 2.0（[RFC 6749](https://www.rfc-editor.org/rfc/rfc6749)）的延伸規格，也不追求與 OAuth 2.0 直接向下相容。
+- GNAP 希望提供 OAuth 2.0 難以輕易或乾淨處理的功能與使用情境。
+
+實務上，GNAP 是從頭設計的獨立協定，不受 OAuth 2.0 既有架構的歷史限制（例如多數互動式流程從瀏覽器前端開始、預設 Bearer 權杖與扁平 `scope`）；[RFC 9635 Appendix A](https://www.rfc-editor.org/rfc/rfc9635#appendix-A) 系統性地比較了兩套協定的設計差異。另一方面，OAuth 2.0 擁有龐大的既有部署，IETF OAuth 工作小組仍持續透過 [OAuth 2.1](/getting-started/oauth-2-1/)（`draft-ietf-oauth-v2-1-18`）與擴充規格演進既有生態；若需評估系統並存或遷移，[RFC 9635 Appendix B.5](https://www.rfc-editor.org/rfc/rfc9635#appendix-B.5) 也示範了如何將既有的 `client_id` 與 `scope` 概念對應到 GNAP 請求中。
+
+<Aside type="note" title="配套規格：RFC 9767">
+  RFC 9635 只定義用戶端實例（Client Instance）與授權伺服器（Authorization
+  Server，AS）之間如何協商授權，以及用戶端實例如何持存取權杖（Access
+  Token）呼叫資源伺服器（RS）。若授權伺服器與資源伺服器採鬆耦合架構部署，兩者之間的權杖內省（Token
+  Introspection）、資源註冊與下游權杖衍生介面則由 [RFC 9767
+  §1](https://www.rfc-editor.org/rfc/rfc9767#section-1)（GNAP Resource Server
+  Connections）另行規範。
+</Aside>
+
+## 五個核心角色
+
+OAuth 2.0 定義了四個角色（見[什麼是 OAuth](/getting-started/what-is-oauth/)），而 GNAP 在 [RFC 9635 §1.2](https://www.rfc-editor.org/rfc/rfc9635#section-1.2) 定義了**五個角色**，刻意拆開 OAuth 2.0 中常被混為一談的概念：
+
+| GNAP 角色                            | 職責                                                         | 與 OAuth 2.0 的差異                                                                                                             |
+| ------------------------------------ | ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------- |
+| **授權伺服器**（AS）                 | 處理授權請求、協調互動與政策決策，核發存取權杖與主體資訊     | 由單一授權請求端點 URI（grant endpoint URI）唯一識別，不需預先拆分多個固定端點                                                  |
+| **用戶端實例**（Client Instance）    | 在特定裝置或部署中運作、以一組金鑰識別並向 AS 請求權限的個體 | 明確區分「用戶端軟體」與「個別實例」；以非對稱金鑰識別實例（共享同組金鑰的叢集視為同一實例），而非共用的 `client_id` 與靜態密鑰 |
+| **資源伺服器**（RS）                 | 託管受保護資源並驗證存取權杖與金鑰證明                       | 概念與 OAuth 2.0 相同，但預設驗證綁定金鑰的請求                                                                                 |
+| **資源擁有者**（Resource Owner，RO） | 有權核准存取受保護資源的主體                                 | 不必是正在操作應用程式的人；可以是組織政策引擎、另一位審核者，或自動化的背景規則                                                |
+| **終端使用者**（End-User）           | 實際操作用戶端實例的自然人                                   | OAuth 2.0 將操作者與資源擁有者混在一起；GNAP 顯式分離兩者，支援「A 操作 App，由 B 或組織核准」的跨人／跨裝置授權                |
+
+其中兩個設計特別關鍵：
+
+1. **Client Instance vs Client Software**：在 OAuth 2.0 中，所有安裝在同一套行動 App 或 SPA 上的使用者常共用同一個 `client_id`，伺服器難以在協定層區分個別運作實例。GNAP 讓每個用戶端實例使用自己的非對稱金鑰作為請求的加密身分（若後端服務以叢集方式部署並共享同一組金鑰，在協定層仍視為單一用戶端實例，見 [RFC 9635 §1.2](https://www.rfc-editor.org/rfc/rfc9635#section-1.2)、[§2.3](https://www.rfc-editor.org/rfc/rfc9635#section-2.3)）。
+2. **End-User vs Resource Owner**：當醫院櫃檯人員操作系統、需要病人同意調閱病歷，或員工向企業系統申請資源、需主管核准時，操作用戶端的人（End-User）與握有核准權的人（Resource Owner）並非同一人。GNAP 把兩者分開，讓非同步審核、跨裝置互動與政策驅動授權成為一等公民。
+
+## 與 OAuth 2.0 的核心設計差異
+
+GNAP 並非只是把 OAuth 2.0 的表單參數換成 JSON，而是在傳輸起點、權杖安全、權限表達與生命週期管理上做了結構性翻修。
+
+| 面向             | OAuth 2.0（RFC 6749 + 常見擴充）                                                                                                                                              | GNAP（RFC 9635）                                                                                                                 |
+| ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| 授權起點         | 多數流程從瀏覽器前端導向授權端點開始（需另搭 [PAR](/security/pushed-authorization-requests/) 才改走後端）                                                                     | 一律從後端 `POST` JSON 到單一授權端點開始，再依需要進入互動                                                                      |
+| 流程分類         | 依 `grant_type` 切成多套獨立流程（Authorization Code、Device Code 等）                                                                                                        | 單一狀態機搭配可組合的 `interact.start`／`interact.finish` 能力宣告                                                              |
+| 權杖預設安全模型 | 預設為 [Bearer 權杖](/tokens/bearer-tokens/)（[RFC 6750](https://www.rfc-editor.org/rfc/rfc6750)），金鑰綁定需另加 DPoP 或 [mTLS](/security/mtls/)                            | 預設為綁定發送者的權杖（Sender-Constrained Token），`Authorization: GNAP` 搭配金鑰證明；Bearer 需明確以 `flags: ["bearer"]` 啟用 |
+| 權限表示         | 空白分隔的扁平字串 [`scope`](/getting-started/scope/)；細粒度權限需另搭 [RAR](/extensions/rich-authorization-requests/)（[RFC 9396](https://www.rfc-editor.org/rfc/rfc9396)） | 原生 JSON 陣列描述多維度資源存取權限（`type`、`actions`、`locations`、`datatypes` 等），也支援單次請求多張存取權杖               |
+| 權杖續期與撤銷   | 使用[更新權杖](/grant-types/refresh-token/)（Refresh Token）搭配權杖端點，另設[撤銷端點](/tokens/token-revocation/)                                                           | 不設獨立更新權杖；改以 Token Management URI 搭配 `POST` 輪替與 `DELETE` 撤銷                                                     |
+| 身分與使用者資訊 | 需在 OAuth 2.0 之上疊加 [OpenID Connect](/oidc/core/) 取得 ID Token 與 UserInfo                                                                                               | 原生支援在同一個授權請求以 `subject` 欄位要求主體識別碼與身分斷言                                                                |
+| 探索機制         | 預先抓取[授權伺服器 Metadata](/discovery/authorization-server-metadata/)與[受保護資源 Metadata](/discovery/protected-resource-metadata/)                                      | 只需單一授權端點 URI 即可動態協商；亦支援對端點送 `OPTIONS` 或由 RS 回應 `WWW-Authenticate: GNAP` 引導                           |
+
+### 1. 後端 POST 優先與單一狀態機
+
+在 OAuth 2.0 中，[Authorization Code 流程](/grant-types/authorization-code/)從使用者瀏覽器把參數帶往授權端點開始，導致請求參數暴露在瀏覽器網址列，也迫使社群後來補出 [PAR](/security/pushed-authorization-requests/)。GNAP 則規定**所有授權請求一律由用戶端實例直接對 AS 的授權端點發起 `POST` JSON 請求**（[RFC 9635 §2](https://www.rfc-editor.org/rfc/rfc9635#section-2)）。
+
+整個授權請求在 AS 上依循一個四狀態機運作（[RFC 9635 §1.5](https://www.rfc-editor.org/rfc/rfc9635#section-1.5)）：
+
+- **`processing`**（處理中）：AS 剛收到新請求、更新請求或互動完成訊號，正在評估政策與授權狀態；回應給用戶端之前必須離開此狀態。
+- **`pending`**（待處理）：需要與資源擁有者或終端使用者互動、或等待外部核准；AS 回傳互動指示與延續資訊（`continue`）。
+- **`approved`**（已核准）：請求已獲核准，AS 核發存取權杖與／或主體資訊；用戶端仍可透過延續 API 修改請求。
+- **`finalized`**（已終結）：請求完成且不可再修改、被拒絕或被撤銷；一旦進入此狀態，<strong>不得（MUST NOT）</strong>再轉移到其他狀態（[RFC 9635 §5.4](https://www.rfc-editor.org/rfc/rfc9635#section-5.4)）。
+
+### 2. 預設金鑰綁定與四種金鑰證明方式
+
+在 GNAP 中，無論用戶端實例呼叫 AS 的授權端點、延續端點、權杖管理端點，或是持存取權杖呼叫 RS，都預設要求<strong>持有證明（Proof of Possession）</strong>與金鑰證明（Key Proofing）（[RFC 9635 §7.2](https://www.rfc-editor.org/rfc/rfc9635#section-7.2)、[§7.3](https://www.rfc-editor.org/rfc/rfc9635#section-7.3)）：
+
+- 預設核發的存取權杖綁定於用戶端實例的金鑰，呼叫受保護 API 時<strong>必須（MUST）</strong>使用 `Authorization: GNAP <token>` 標頭，並同時附上對應的金鑰證明。
+- 只有在回應的 `flags` 陣列中明確包含 `"bearer"` 時，才改用 `Authorization: Bearer <token>`（[RFC 9635 §3.2.1](https://www.rfc-editor.org/rfc/rfc9635#section-3.2.1)、[§7.2](https://www.rfc-editor.org/rfc/rfc9635#section-7.2)）。即便核發 Bearer 權杖，GNAP 也明確禁止使用 [RFC 6750](https://www.rfc-editor.org/rfc/rfc6750) 的表單主體與查詢參數傳遞方式。
+- 核心規格內建四種金鑰證明方法（[RFC 9635 §7.3](https://www.rfc-editor.org/rfc/rfc9635#section-7.3)）：
+  - **`"httpsig"`**：採用 HTTP Message Signatures（[RFC 9421](https://www.rfc-editor.org/rfc/rfc9421)），對 `@method`、`@target-uri`、`authorization`、`content-digest` 等 HTTP 元件簽章；簽章參數<strong>必須（MUST）</strong>包含 `tag="gnap"` 與 `created`，並<strong>建議（SHOULD）</strong>包含不可預測的 `nonce`（§7.3.1）。
+  - **`"mtls"`**：以[雙向 TLS（Mutual TLS）](/security/mtls/)用戶端憑證驗證金鑰持有（§7.3.2）。
+  - **`"jwsd"`**：在標頭攜帶分離式 JWS（Detached JWS）簽章（§7.3.3）。
+  - **`"jws"`**：將請求主體封裝為附載式 JWS（Attached JWS）（§7.3.4）。
+
+此外，用於呼叫延續端點的延續存取權杖（Continuation Access Token）與權杖管理存取權杖（Token Management Access Token）<strong>必須（MUST）</strong>綁定金鑰，<strong>不得（MUST NOT）</strong>為 Bearer 權杖（[RFC 9635 §3.1](https://www.rfc-editor.org/rfc/rfc9635#section-3.1)、[§3.2.1](https://www.rfc-editor.org/rfc/rfc9635#section-3.2.1)）。
+
+### 3. 結構化資源存取權限與多權杖支援
+
+GNAP 不再把所有權限塞進空白分隔的 `scope` 字串，而是在 `access_token.access` 中以 JSON 陣列描述存取權限，整體設計與 OAuth 2.0 [Rich Authorization Requests](/extensions/rich-authorization-requests/)（[RFC 9396](https://www.rfc-editor.org/rfc/rfc9396)）相呼應（[RFC 9635 §8](https://www.rfc-editor.org/rfc/rfc9635#section-8)）。
+
+每個權限物件包含必填的 `type`（建議使用 URI 以避免命名衝突），並可搭配規格定義的通用欄位（`actions`、`locations`、`datatypes`、`identifier`、`privileges`）或 API 自訂欄位；也可以直接傳入事先約定的字串參考（如 RS 在探索階段提供的不透明參考字串）。此外，若用戶端需要同時呼叫多個不同 RS，`access_token` 欄位可以直接傳入**物件陣列**並以 `label` 標記，一次協商就為不同 RS 各自核發獨立的存取權杖（[RFC 9635 §2.1](https://www.rfc-editor.org/rfc/rfc9635#section-2.1)）。
+
+### 4. 解耦的互動模式（`interact.start` 與 `interact.finish`）
+
+OAuth 2.0 把每一種互動方式做成獨立的授權類型（例如瀏覽器重新導向走 [Authorization Code](/grant-types/authorization-code/)，電視與 CLI 走 [Device Code](/grant-types/device-code/)）。GNAP 則把「如何開始互動」與「互動完成後如何通知用戶端」拆成兩個可獨立組合的宣告（[RFC 9635 §2.5](https://www.rfc-editor.org/rfc/rfc9635#section-2.5)）：
+
+- **互動開始模式（`start` 陣列，[RFC 9635 §2.5.1](https://www.rfc-editor.org/rfc/rfc9635#section-2.5.1)）**：
+  - `"redirect"`：導向 AS 動態產生的任意 URI（例如瀏覽器重新導向或顯示 QR Code）。
+  - `"app"`：啟動裝置上與特定 URI 關聯的原生應用程式。
+  - `"user_code"`：向使用者顯示簡短代碼，由使用者前往固定的靜態網址輸入。
+  - `"user_code_uri"`：同時顯示簡短代碼與動態產生的短網址。
+- **互動完成方法（`finish` 物件，[RFC 9635 §2.5.2](https://www.rfc-editor.org/rfc/rfc9635#section-2.5.2)）**：
+  - `"redirect"`：互動結束後，由瀏覽器前端重新導向回用戶端的回呼 URI（Callback URI），並附上 `hash` 與一次性 `interact_ref`。
+  - `"push"`：由 AS 直接透過後端 `POST` 將 `hash` 與 `interact_ref` 推送到用戶端提供的 URI。
+  - **省略 `finish`**：若用戶端無法接收回呼（例如純 CLI 或輸入受限裝置），可不帶 `finish`，改由用戶端輪詢延續端點；每次收到 `continue` 回應後，用戶端<strong>必須（MUST）</strong>至少等待 `continue.wait` 指定的秒數（若省略則<strong>必須（MUST）</strong>視為 5 秒），過早呼叫時 AS <strong>必須（MUST）</strong>回應 `too_fast` 錯誤（[RFC 9635 §3.1](https://www.rfc-editor.org/rfc/rfc9635#section-3.1)、[§3.6](https://www.rfc-editor.org/rfc/rfc9635#section-3.6)、[§5](https://www.rfc-editor.org/rfc/rfc9635#section-5)、[§5.2](https://www.rfc-editor.org/rfc/rfc9635#section-5.2)）。
+
+### 5. 延續 API 與權杖管理取代獨立端點與更新權杖
+
+在初始請求之後，GNAP 用兩組動態回傳的 URI 處理後續生命週期，而不再要求用戶端硬編碼多個固定端點：
+
+- **延續 API（Continuation API，[RFC 9635 §5](https://www.rfc-editor.org/rfc/rfc9635#section-5)）**：透過 AS 回傳的 `continue.uri` 與延續存取權杖操作：
+  - `POST` 帶 `interact_ref`：提交互動完成結果以換取權杖（§5.1）。
+  - `POST` 空主體：在輪詢模式檢查請求進度，用戶端<strong>必須（MUST）</strong>至少等待 `continue.wait` 秒數才能再次呼叫（`wait` <strong>建議不得（SHOULD NOT）</strong>小於 5 秒，省略時用戶端<strong>必須（MUST）</strong>視為 5 秒，提早呼叫時 AS <strong>必須（MUST）</strong>回應 `too_fast` 錯誤，[§3.1](https://www.rfc-editor.org/rfc/rfc9635#section-3.1)、[§5](https://www.rfc-editor.org/rfc/rfc9635#section-5)、[§5.2](https://www.rfc-editor.org/rfc/rfc9635#section-5.2)）。
+  - `PATCH`：修改進行中或已核准的授權請求，例如擴大或縮小存取權限，AS 會重新評估並於需要時再次觸發互動（§5.3）。
+  - `DELETE`：撤銷整個授權請求並進入 `finalized` 狀態，AS 回應 `204 No Content`（§5.4）。
+- **權杖管理 API（Token Management API，[RFC 9635 §6](https://www.rfc-editor.org/rfc/rfc9635#section-6)）**：AS 可在核發存取權杖時一併回傳 `manage.uri` 與專用的權杖管理存取權杖：
+  - `POST` 到 `manage.uri`：輪替（Rotate）該存取權杖的值與效期，取代 OAuth 2.0 的更新權杖機制（§6.1）。
+  - `DELETE` 到 `manage.uri`：主動撤銷該存取權杖，成功時回應 `204 No Content`（§6.2）。
+
+### 6. 原生主體資訊與最小化探索
+
+- **原生 `subject` 請求**：在 OAuth 2.0 生態中，若要得知「是誰登入」，必須疊加 [OpenID Connect](/getting-started/oauth-vs-oidc/)。GNAP 在 [RFC 9635 §2.2](https://www.rfc-editor.org/rfc/rfc9635#section-2.2) 直接提供 `subject` 欄位，讓用戶端實例在同一次授權請求裡指定想要的 `sub_id_formats`（主體識別碼格式）或 `assertion_formats`（例如 ID Token 或 SAML 斷言），由 AS 在授權核准後直接回傳。
+- **最小化探索（Discovery）**：預設只需要知道 AS 的單一授權端點 URI 就能開始協商；若想預先查詢伺服器支援的互動模式與金鑰證明，可對該端點送出 `HTTP OPTIONS` 請求取得 JSON 能力描述（[RFC 9635 §9](https://www.rfc-editor.org/rfc/rfc9635#section-9)）。另外也支援 RS-First 探索：當用戶端未帶有效權杖呼叫 RS 時，RS 可回應 `WWW-Authenticate: GNAP as_uri=...` 標頭，直接告知應向哪一個 AS 協商以及所需的權限參考（[RFC 9635 §9.1](https://www.rfc-editor.org/rfc/rfc9635#section-9.1)）。
+
+## 基本授權請求流程
+
+以下以最常見的組合為例——瀏覽器重新導向開始（`start: ["redirect"]`）、重新導向回呼完成（`finish.method: "redirect"`），並以 HTTP Message Signatures（`proof: "httpsig"`）進行金鑰證明——說明一次完整的 GNAP 授權協商流程：
+
+```mermaid
+sequenceDiagram
+    participant C as 用戶端<br/>(Client)
+    participant B as 瀏覽器<br/>(Browser)
+    participant AS as 授權伺服器<br/>(AS)
+    participant RS as 資源伺服器<br/>(RS)
+
+    C->>AS: (1) POST /tx<br/>JSON＋金鑰證明
+    AS-->>C: (2) 200 OK<br/>redirect / nonce /<br/>continue 資訊
+    C->>B: (3) 導向互動 URI
+    B->>AS: (4) 驗證並核准<br/>(Consent)
+    AS-->>B: (5) 303 重導回呼<br/>hash + interact_ref
+    B->>C: (6) 帶回 hash 與<br/>interact_ref
+    Note over C: (7) 驗證 interaction hash<br/>失敗即中止
+    C->>AS: (8) POST continue<br/>GNAP + interact_ref
+    AS-->>C: (9) 200 OK<br/>權杖與 manage
+    C->>RS: (10) 呼叫 API<br/>GNAP＋金鑰證明
+```
+
+### 步驟 1：送出初始授權請求
+
+用戶端實例對 AS 的授權端點（例如 `https://as.example.com/tx`）送出 `POST` JSON 請求，附上請求的結構化存取權限、自身公開金鑰與金鑰證明方式，以及支援的互動能力（[RFC 9635 §2](https://www.rfc-editor.org/rfc/rfc9635#section-2)）。請求本身以 `httpsig`（[RFC 9421](https://www.rfc-editor.org/rfc/rfc9421)）簽章，`Signature-Input` 須帶入 `tag="gnap"` 與 `created`，並建議附上 `nonce`（[RFC 9635 §7.3.1](https://www.rfc-editor.org/rfc/rfc9635#section-7.3.1)）：
+
+```http
+POST /tx HTTP/1.1
+Host: as.example.com
+Content-Type: application/json
+Content-Digest: sha-256=:8dNPiL7r3tlZ6sPdhCfw989kOrjLEROzpbVh4Z62pwo=:
+Signature-Input: sig1=("@method" "@target-uri" "content-digest");created=1798675200;keyid="client-key-1";nonce="n-9a7c2e1f";tag="gnap"
+Signature: sig1=:dGVzdC1zaWduYXR1cmUtYnl0ZXM=:
+```
+
+```json
+{
+  "access_token": {
+    "access": [
+      {
+        "type": "https://api.example.com/photo-access",
+        "actions": ["read", "write"],
+        "locations": ["https://rs.example.com/photos"],
+        "datatypes": ["metadata", "images"]
+      }
+    ]
+  },
+  "client": {
+    "display": {
+      "name": "Example Photo App",
+      "uri": "https://app.example.com"
+    },
+    "key": {
+      "proof": "httpsig",
+      "jwk": {
+        "kty": "EC",
+        "crv": "P-256",
+        "kid": "client-key-1",
+        "alg": "ES256",
+        "x": "WbbXwVYGdJoP4Xm3qCkGv46d1k1cR5x3o7vW5pM8h5A",
+        "y": "m3N2q8L5y1R9vT4xK7pQ2cF8nB6hJ0wE3sD1gU9aV4M"
+      }
+    }
+  },
+  "interact": {
+    "start": ["redirect"],
+    "finish": {
+      "method": "redirect",
+      "uri": "https://app.example.com/cb/9f2c1b",
+      "nonce": "VJLO6A4CATR0KRO"
+    }
+  }
+}
+```
+
+### 步驟 2：AS 回傳互動指示與延續資訊
+
+AS 驗證金鑰證明後，將授權請求放入 `pending` 狀態，並以 `200 OK`（<strong>必須（MUST）</strong>包含 `Cache-Control: no-store`）回傳互動 URI、AS 產生的 `finish` nonce，以及後續用來延續請求的 `continue` 資訊（[RFC 9635 §3](https://www.rfc-editor.org/rfc/rfc9635#section-3)）：
+
+```json
+{
+  "interact": {
+    "redirect": "https://as.example.com/interact/4CF492MLVMSW9MKMX63Q",
+    "finish": "MBDOFXG4Y5CVJCX821LH"
+  },
+  "continue": {
+    "uri": "https://as.example.com/continue/80UPRY5NM33O",
+    "wait": 5,
+    "access_token": {
+      "value": "80UPRY5NM33OMUKMKSKU"
+    }
+  },
+  "instance_id": "client-instance-7421"
+}
+```
+
+若用戶端實例希望在後續新請求中沿用動態核發的 `instance_id`，可以直接把 `"client": "client-instance-7421"` 作為字串參考送出，而不必每次重傳完整 `display` 與 `jwk`；需注意動態產生的 `instance_id` <strong>必須（MUST）</strong>視為機密妥善保管，且使用它發起後續請求時依然須附上對應的金鑰證明（[RFC 9635 §2.3](https://www.rfc-editor.org/rfc/rfc9635#section-2.3)、[§3.5](https://www.rfc-editor.org/rfc/rfc9635#section-3.5)）。
+
+### 步驟 3–7：使用者互動與 Interaction Hash 驗證
+
+用戶端將使用者瀏覽器導向 `interact.redirect`，由 AS 進行身分驗證並取得資源擁有者的同意（Consent）。完成後，AS 以 `303 See Other`（[RFC 9635 §11.19](https://www.rfc-editor.org/rfc/rfc9635#section-11.19) 建議使用 303 以確保將登入表單的 `POST` 改寫為 `GET`）將瀏覽器導回用戶端的回呼 URI（[RFC 9635 §4.2.1](https://www.rfc-editor.org/rfc/rfc9635#section-4.2.1)）：
+
+```http
+GET /cb/9f2c1b?hash=1kKkKaYruZXjd8a4GV5ry5uYXTdxzsmj5RkpULM_X54&interact_ref=4IFWWIKYB2PQ6U56NL1 HTTP/1.1
+Host: app.example.com
+```
+
+在把 `interact_ref` 送往 AS 之前，用戶端實例<strong>必須（MUST）</strong>自行計算並比對 `hash`（[RFC 9635 §4.2.3](https://www.rfc-editor.org/rfc/rfc9635#section-4.2.3)）。計算方式是將四個欄位依序以單一換行字元（`0x0A`）串接（不加前後空白或結尾換行）：
+
+1. 用戶端在初始請求送出的 `interact.finish.nonce`
+2. AS 在步驟 2 回傳的 `interact.finish` nonce
+3. 回呼收到的 `interact_ref`
+4. 初始請求使用的授權端點 URI（本例為 `https://as.example.com/tx`）
+
+接著以 `hash_method`（預設為 `sha-256`）對上述 ASCII 字串計算雜湊，並進行無填充的 Base64url 編碼。若比對失敗，用戶端<strong>不得（MUST NOT）</strong>將 `interact_ref` 送出給 AS（[RFC 9635 §4.2.1](https://www.rfc-editor.org/rfc/rfc9635#section-4.2.1)）。這道機制同時把前端回呼綁定到特定的後端請求、特定 AS 授權端點與特定互動，直接防堵類似 OAuth 2.0 混淆攻擊與授權碼注入的威脅。
+
+### 步驟 8–9：呼叫延續端點取得存取權杖
+
+通過 `hash` 驗證後，用戶端實例持步驟 2 收到的延續存取權杖（`Authorization: GNAP`）與相同的金鑰證明，向 `continue.uri` 送出 `POST` 並附上 `interact_ref`（[RFC 9635 §5.1](https://www.rfc-editor.org/rfc/rfc9635#section-5.1)）：
+
+```http
+POST /continue/80UPRY5NM33O HTTP/1.1
+Host: as.example.com
+Content-Type: application/json
+Authorization: GNAP 80UPRY5NM33OMUKMKSKU
+Content-Digest: sha-256=:fIDuv/GB9LxKEoITTXbUfs2auui0p1r6niVKL2bZWVM=:
+Signature-Input: sig1=("@method" "@target-uri" "authorization" "content-digest");created=1798675260;keyid="client-key-1";nonce="n-4b8d1a0c";tag="gnap"
+Signature: sig1=:Y29udGludWUtc2lnbmF0dXJlLWJ5dGVz:
+```
+
+```json
+{
+  "interact_ref": "4IFWWIKYB2PQ6U56NL1"
+}
+```
+
+AS 驗證 `interact_ref`（限單次使用）與金鑰證明後，回應核准後的存取權杖與權杖管理資訊（[RFC 9635 §3.2.1](https://www.rfc-editor.org/rfc/rfc9635#section-3.2.1)）：
+
+```json
+{
+  "access_token": {
+    "value": "OS9M2PMHKUR64TB8N6BW7OZB8CDFONP219RP1LT0",
+    "manage": {
+      "uri": "https://as.example.com/token/PRY5NM33O",
+      "access_token": {
+        "value": "B8CDFONP21-4TB8N6.BW7ONM"
+      }
+    },
+    "access": [
+      {
+        "type": "https://api.example.com/photo-access",
+        "actions": ["read"],
+        "locations": ["https://rs.example.com/photos"],
+        "datatypes": ["metadata", "images"]
+      }
+    ],
+    "expires_in": 3600
+  }
+}
+```
+
+留意回應中的 `access` 反映了**實際核准**的權限（本例使用者僅核准 `read`，移除了 `write`）。由於回應中未包含 `"bearer"` 旗標，這張存取權杖預設綁定用戶端實例的金鑰。
+
+### 步驟 10：持金鑰綁定權杖呼叫資源伺服器
+
+最後，用戶端實例使用 `Authorization: GNAP` 搭配 `httpsig` 簽章呼叫 RS（[RFC 9635 §7.2](https://www.rfc-editor.org/rfc/rfc9635#section-7.2)）：
+
+```http
+GET /photos HTTP/1.1
+Host: rs.example.com
+Authorization: GNAP OS9M2PMHKUR64TB8N6BW7OZB8CDFONP219RP1LT0
+Signature-Input: sig1=("@method" "@target-uri" "authorization");created=1798675300;keyid="client-key-1";nonce="n-7e2f5c9b";tag="gnap"
+Signature: sig1=:cnMtY2FsbC1zaWduYXR1cmUtYnl0ZXM=:
+```
+
+就算攻擊者透過記錄檔或網路攔截竊得 `OS9M2PMHKUR64TB8N6BW7OZB8CDFONP219RP1LT0`，沒有用戶端實例的私鑰仍無法通過 RS 的簽章驗證。
+
+## 現況、採用度與 OAuth 2.0／2.1 的關係
+
+雖然 GNAP 核心規格（RFC 9635）與資源伺服器連線規格（RFC 9767）都已成為正式的 IETF Standards Track RFC，但截至 2026 年底，**OAuth 2.0（與演進中的 [OAuth 2.1](/getting-started/oauth-2-1/)）依然是絕大多數商業身分提供者、雲端平台與 API 生態的預設標準**。
+
+實務選型可以從幾個角度判斷：
+
+- **目前大多數專案仍應採用 OAuth 2.0／2.1 + OIDC**：商業 IdP、既有 SDK、API Gateway 與合規生態幾乎全面支援 OAuth 2.0 與其安全最佳實務（見 [OAuth 2.0 安全最佳實務](/security/oauth-best-practice/)）。許多 GNAP 強調的安全特性，在 OAuth 生態中也已有成熟擴充（例如 [PAR](/security/pushed-authorization-requests/)、DPoP／[mTLS](/security/mtls/) 金鑰綁定、[RAR](/extensions/rich-authorization-requests/) 結構化權限）。
+- **GNAP 的早期採用集中在特定領域**：較常見於不需要相容舊 OAuth 生態的新建開放協定與研究專案（例如開放支付協定 Open Payments 在授權層即採用 GNAP），以及需要高度彈性互動模式、原生多權杖協商或資源擁有者與終端使用者分離的系統。
+- **為什麼值得了解 GNAP**：即使近期不會在正式環境導入 GNAP，理解它的設計也能看清現代委託授權協定的演進方向——「後端請求優先」、「預設金鑰綁定」、「結構化權限」與「互動方式解耦」，這些原則與近年 OAuth 生態推行的 PAR、DPoP 與 RAR 等擴充方向不謀而合，有助於從更高層次掌握授權架構設計。
+
+## 參考資料
+
+- [RFC 9635: Grant Negotiation and Authorization Protocol (GNAP)](https://www.rfc-editor.org/rfc/rfc9635)
+- [RFC 9767: Grant Negotiation and Authorization Protocol Resource Server Connections](https://www.rfc-editor.org/rfc/rfc9767)
+- [RFC 6749: The OAuth 2.0 Authorization Framework](https://www.rfc-editor.org/rfc/rfc6749)
+- [RFC 6750: The OAuth 2.0 Authorization Framework: Bearer Token Usage](https://www.rfc-editor.org/rfc/rfc6750)
+- [RFC 9396: OAuth 2.0 Rich Authorization Requests](https://www.rfc-editor.org/rfc/rfc9396)
+- [RFC 9421: HTTP Message Signatures](https://www.rfc-editor.org/rfc/rfc9421)
+- [`draft-ietf-oauth-v2-1-18`: The OAuth 2.1 Authorization Framework](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-18)
+- [oauth.net — GNAP](https://oauth.net/gnap/)
