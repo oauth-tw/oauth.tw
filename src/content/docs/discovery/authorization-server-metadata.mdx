@@ -155,7 +155,7 @@ Cache-Control: public, max-age=3600
 | `authorization_endpoint` | 條件式 REQUIRED | 授權端點 URL；除非不支援任何需要授權端點的授權類型（如僅支援[用戶端憑證流程](/grant-types/client-credentials/)），否則<strong>必須（REQUIRED）</strong>提供                    |
 | `token_endpoint`         | 條件式 REQUIRED | 權杖端點 URL；除非僅支援已不建議使用的 [Implicit 流程](/grant-types/implicit/)，否則<strong>必須（REQUIRED）</strong>提供                                                      |
 | `jwks_uri`               | OPTIONAL        | 授權伺服器的 JWK Set 文件 URL，<strong>必須（MUST）</strong>使用 `https`。若同時提供簽章與加密金鑰，JWK Set 內所有金鑰都<strong>必須（REQUIRED）</strong>含 `use` 參數標示用途 |
-| `registration_endpoint`  | OPTIONAL        | 動態用戶端註冊端點 URL（[RFC 7591](https://www.rfc-editor.org/rfc/rfc7591)）                                                                                                   |
+| `registration_endpoint`  | OPTIONAL        | [動態用戶端註冊](/discovery/dynamic-client-registration/)端點 URL（[RFC 7591](https://www.rfc-editor.org/rfc/rfc7591)）                                                        |
 | `revocation_endpoint`    | OPTIONAL        | [權杖撤銷](/tokens/token-revocation/)端點 URL（[RFC 7009](https://www.rfc-editor.org/rfc/rfc7009)）                                                                            |
 | `introspection_endpoint` | OPTIONAL        | [權杖內省](/tokens/token-introspection/)端點 URL（[RFC 7662](https://www.rfc-editor.org/rfc/rfc7662)）                                                                         |
 
@@ -187,7 +187,7 @@ Cache-Control: public, max-age=3600
 
 ### 文件、政策、已簽章 Metadata 與擴充欄位
 
-- **`service_documentation`**（OPTIONAL）：供開發者閱讀的說明文件 URL。若伺服器不支援動態用戶端註冊，應在此文件說明如何註冊用戶端。
+- **`service_documentation`**（OPTIONAL）：供開發者閱讀的說明文件 URL。若伺服器不支援[動態用戶端註冊](/discovery/dynamic-client-registration/)，應在此文件說明如何註冊用戶端。
 - **`ui_locales_supported`**（OPTIONAL）：授權介面支援的語言與文字代碼陣列，採用 BCP 47（[RFC 5646](https://www.rfc-editor.org/rfc/rfc5646)）格式，例如 `["zh-Hant-TW", "en-US"]`。
 - **`op_policy_uri`** 與 **`op_tos_uri`**（OPTIONAL）：分別指向資料使用規範與服務條款 URL；若伺服器有提供，用戶端註冊流程<strong>應該（SHOULD）</strong>將其顯示給註冊者。雖然名稱以 `op_` 開頭（沿襲自 OpenID Connect），但 RFC 8414 §2 與 §5 明確指出它們屬於通用 OAuth 2.0 欄位。
 - **`signed_metadata`**（OPTIONAL，[RFC 8414 §2.1](https://www.rfc-editor.org/rfc/rfc8414#section-2.1)）：一份以 JWS Compact Serialization（[§1.1](https://www.rfc-editor.org/rfc/rfc8414#section-1.1)）簽章或 MAC 的 [JWT](/tokens/jwt/)，內含授權伺服器 metadata 聲明，並<strong>必須（MUST）</strong>包含 `iss` 聲明以標示背書方。不支援此功能的用戶端<strong>可以（MAY）</strong>忽略它；若支援，則 `signed_metadata` 內的欄位值<strong>必須（MUST）</strong>優先於外層純 JSON 的同名欄位。JWT 內部<strong>不應該（SHOULD NOT）</strong>再包含 `signed_metadata` 聲明。
