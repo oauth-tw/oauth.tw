@@ -46,24 +46,18 @@ OAuth 透過引入一個獨立的<strong>授權層（Authorization Layer）</str
 
 [RFC 6749 §1.2](https://www.rfc-editor.org/rfc/rfc6749#section-1.2) 描繪了這四個角色之間的抽象互動流程：
 
-```text
-+------------+                               +---------------+
-|            |--(A)------- 授權請求 -------->|   資源擁有者  |
-|            |                               | (Resource     |
-|            |<-(B)------- 授權許可 ---------|  Owner)       |
-|            |                               +---------------+
-|            |
-|            |                               +---------------+
-|            |--(C)------- 授權許可 -------->|   授權伺服器  |
-|   用戶端   |                               | (Authorization|
-|  (Client)  |<-(D)------- 存取權杖 ---------|  Server)      |
-|            |                               +---------------+
-|            |
-|            |                               +---------------+
-|            |--(E)------- 存取權杖 -------->|   資源伺服器  |
-|            |                               | (Resource     |
-|            |<-(F)------ 受保護資源 --------|  Server)      |
-+------------+                               +---------------+
+```mermaid
+sequenceDiagram
+  participant C as 用戶端<br/>(Client)
+  participant RO as 資源擁有者<br/>(Resource<br/>Owner)
+  participant AS as 授權伺服器<br/>(Authorization<br/>Server)
+  participant RS as 資源伺服器<br/>(Resource<br/>Server)
+  C->>RO: (A) 授權請求
+  RO-->>C: (B) 授權許可
+  C->>AS: (C) 授權許可
+  AS-->>C: (D) 存取權杖
+  C->>RS: (E) 存取權杖
+  RS-->>C: (F) 受保護資源
 ```
 
 1. **（A）請求授權**：用戶端向資源擁有者請求授權。在實務上（如授權碼流程），用戶端不會直接向資源擁有者索取，而是透過**授權伺服器**作為中介，將使用者的瀏覽器導向授權伺服器。

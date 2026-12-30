@@ -40,33 +40,21 @@ Txn-Tokens 的設計正是為了切斷「外部憑證」與「內部交易授權
 
 ### 外部觸發基本流程
 
-```text
-+----------+   +----------+   +----------+   +----------+
-| 外部端點 |   |   TTS    |   |內部服務 A|   |內部服務 B|
-|(Gateway) |   |(權杖服務)|   |(Workload)|   |(Workload)|
-+----------+   +----------+   +----------+   +----------+
-     |              |              |              |
-     | 收到外部請求 |              |              |
-     | 與存取權杖   |              |              |
-     |--(1) POST -->|              |              |
-     |  /token      |              |              |
-     |  (RFC 8693   |              |              |
-     |   + context) |              |              |
-     |<-(2) 回傳 ---|              |              |
-     |  Txn-Token   |              |              |
-     |  (type=N_A)  |              |              |
-     |              |              |              |
-     |--(3) 內部呼叫 (Txn-Token) ->|              |
-     |              |              | 驗章、       |
-     |              |              | aud、exp     |
-     |              |              |--(4) 傳遞 -->|
-     |              |              |  (原封不動   |
-     |              |              |   Txn-Token) |
-     |              |              |              | 驗章、
-     |              |              |              | aud、exp
-     |              |              |<-(5) 回應 ---|
-     |<-(6) 彙整回應 --------------|              |
-     |              |              |              |
+```mermaid
+sequenceDiagram
+  participant G as 外部端點<br/>(Gateway)
+  participant T as TTS<br/>（權杖服務）
+  participant A as 內部服務 A<br/>(Workload)
+  participant B as 內部服務 B<br/>(Workload)
+  Note over G: 收到外部請求<br/>與存取權杖
+  G->>T: (1) POST /token<br/>(RFC 8693<br/>+ context)
+  T-->>G: (2) 回傳 Txn-Token<br/>(type=N_A)
+  G->>A: (3) 內部呼叫 (Txn-Token)
+  Note over A: 驗章、aud、exp
+  A->>B: (4) 傳遞<br/>（原封不動 Txn-Token）
+  Note over B: 驗章、aud、exp
+  B-->>A: (5) 回應
+  A-->>G: (6) 彙整回應
 ```
 
 1. **邊界換發**：外部端點收到帶有外部憑證（例如 OAuth 2.0 存取權杖）的請求後，將該憑證與交易脈絡送交 TTS（步驟 1）。TTS 驗證後簽發包含不可變脈絡的 Txn-Token（步驟 2）。

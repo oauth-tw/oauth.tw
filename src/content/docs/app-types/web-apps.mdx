@@ -22,22 +22,21 @@ Owner）或瀏覽器端存取。
 
 伺服器端 Web 應用程式應採用<strong>[授權碼流程（Authorization Code Grant）](/grant-types/authorization-code/)搭配 [PKCE](/grant-types/pkce/)</strong>，並在向權杖端點（Token Endpoint）換取權杖時進行[用戶端認證（Client Authentication）](/getting-started/client-authentication/)。
 
-```text
-+------------+          +------------+          +------------+
-| 使用者代理 |          |  Web 後端  |          | 授權伺服器 |
-|  (Browser) |          |  (Client)  |          |    (AS)    |
-+------------+          +------------+          +------------+
-      |                       |                       |
-      |--(1) 點擊登入 ------->|                       |
-      |<-(2) 302 導向 AS -----| (產生 PKCE 與 state)  |
-      |--(3) GET /authorize (+ code_challenge) ------>|
-      |<-(4) 302 導回 redirect_uri (code + state) ----|
-      |--(5) GET /callback -->|                       |
-      |                       |--(6) POST /token ---->|
-      |                       |  (憑證 + verifier)    |
-      |                       |<-(7) 回傳權杖 --------|
-      |<-(8) 設定 Cookie -----|  (權杖存於後端)       |
-      |                       |                       |
+```mermaid
+sequenceDiagram
+  participant B as 使用者代理<br/>(Browser)
+  participant C as Web 後端<br/>(Client)
+  participant AS as 授權伺服器<br/>(AS)
+  B->>C: (1) 點擊登入
+  Note over C: 產生 PKCE 與 state
+  C-->>B: (2) 302 導向 AS
+  B->>AS: (3) GET /authorize (+ code_challenge)
+  AS-->>B: (4) 302 導回 redirect_uri (code + state)
+  B->>C: (5) GET /callback
+  C->>AS: (6) POST /token<br/>（憑證 + verifier）
+  AS-->>C: (7) 回傳權杖
+  Note over C: 權杖存於後端
+  C-->>B: (8) 設定 Cookie
 ```
 
 1. **發起登入與準備狀態**：使用者點擊登入時，Web 後端產生單次使用的 PKCE `code_verifier`（並計算 `code_challenge`）與 `state`，將它們綁定至當前瀏覽器的臨時 Session，再將瀏覽器重新導向至授權端點（Authorization Endpoint）。

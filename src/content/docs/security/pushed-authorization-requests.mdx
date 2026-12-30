@@ -31,25 +31,20 @@ sidebar:
 
 在[授權碼流程](/grant-types/authorization-code/)導入 PAR 後，用戶端會先以一次後端 `POST` 向授權伺服器登記請求內容，再引導瀏覽器攜帶短小精簡的 `request_uri` 前往授權端點：
 
-```text
-使用者瀏覽器               用戶端                  授權伺服器
-     |                        |                         |
-     |                        |--(1) POST /as/par ----->|
-     |                        | (授權參數 + 用戶端認證) |
-     |                        |<-(2) 201 Created -------|
-     |                        |  { request_uri,         |
-     |                        |    expires_in }         |
-     |<-(3) 302 /authorize ---|                         |
-     |  ?client_id=...        |                         |
-     |  &request_uri=...      |                         |
-     |                        |                         |
-     |--(4) GET /authorize ---------------------------->|
-     |<=(5) 驗證使用者與同意 ==========================>|
-     |<-(6) 302 /cb ------------------------------------|
-     |                        |                         |
-     |--(7) GET /cb?code=...->|                         |
-     |                        |--(8) POST /token ------>|
-     |                        |<-(9) Access Token ------|
+```mermaid
+sequenceDiagram
+  participant B as 使用者瀏覽器
+  participant C as 用戶端
+  participant AS as 授權伺服器
+  C->>AS: (1) POST /as/par<br/>（授權參數 + 用戶端認證）
+  AS-->>C: (2) 201 Created<br/>{ request_uri,<br/>expires_in }
+  C-->>B: (3) 302 /authorize<br/>?client_id=...<br/>&request_uri=...
+  B->>AS: (4) GET /authorize
+  B<<->>AS: (5) 驗證使用者與同意
+  AS-->>B: (6) 302 /cb
+  B->>C: (7) GET /cb?code=...
+  C->>AS: (8) POST /token
+  AS-->>C: (9) Access Token
 ```
 
 以下依 [RFC 9126 §2](https://www.rfc-editor.org/rfc/rfc9126#section-2) 與 [§4](https://www.rfc-editor.org/rfc/rfc9126#section-4) 說明每一步的請求格式、回應規則與錯誤處理。

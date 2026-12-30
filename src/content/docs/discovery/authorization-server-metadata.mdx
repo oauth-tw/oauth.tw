@@ -36,24 +36,14 @@ sidebar:
 
 ## 運作流程
 
-```text
-+------------+                                +------------+
-|   用戶端   |                                | 授權伺服器 |
-|  (Client)  |                                |    (AS)    |
-+------------+                                +------------+
-      |                                              |
-      |--(1) GET /.well-known/                       |
-      |      oauth-authorization-server ------------>|
-      |      (透過 HTTPS 並驗證 TLS 憑證)            |
-      |                                              |
-      |<-(2) 200 OK (application/json) --------------|
-      |      { "issuer": "...", "token_endpoint"... }|
-      |                                              |
-      |  (3) 嚴格比對回應中的 issuer                 |
-      |      與請求用的簽發者識別碼                  |
-      |                                              |
-      |--(4) 依探索到的端點與能力進行 OAuth 流程 --->|
-      |                                              |
+```mermaid
+sequenceDiagram
+  participant C as 用戶端<br/>(Client)
+  participant AS as 授權伺服器<br/>(AS)
+  C->>AS: (1) GET /.well-known/<br/>oauth-authorization-server<br/>（透過 HTTPS 並驗證 TLS 憑證）
+  AS-->>C: (2) 200 OK (application/json)<br/>{ "issuer": "...", "token_endpoint"... }
+  Note over C: (3) 嚴格比對回應中的 issuer<br/>與請求用的簽發者識別碼
+  C->>AS: (4) 依探索到的端點與能力進行 OAuth 流程
 ```
 
 ## Well-Known URI 的組法
