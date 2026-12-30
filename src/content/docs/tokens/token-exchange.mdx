@@ -15,18 +15,14 @@ B，但不想（也不該）把使用者原本的權杖原封不動轉送出去�
 
 它是擴充授權類型（Extension Grant，[RFC 6749 §4.5](https://www.rfc-editor.org/rfc/rfc6749#section-4.5)）的一種，用 `grant_type` 的 URN 識別，請求送到一般的權杖端點。RFC 8693 §2.1 的說明：授權伺服器在這裡扮演的是安全權杖服務（Security Token Service，STS）。
 
-```text
-+------------+          +------------+          +------------+
-|   服務 A   |          | 授權伺服器 |          |   服務 B   |
-|  (Client)  |          |    (AS)    |          |    (RS)    |
-+------------+          +------------+          +------------+
-      |                       |                       |
-      |--(1) POST /token ---->|                       |
-      |  (subject_token=...)  |                       |
-      |<-(2) 新的 access_token|                       |
-      |                       |                       |
-      |--(3) 帶新權杖呼叫 --------------------------->|
-      |                       |                       |
+```mermaid
+sequenceDiagram
+  participant A as 服務 A<br/>(Client)
+  participant AS as 授權伺服器<br/>(AS)
+  participant B as 服務 B<br/>(RS)
+  A->>AS: (1) POST /token<br/>(subject_token=...)
+  AS-->>A: (2) 新的 access_token
+  A->>B: (3) 帶新權杖呼叫
 ```
 
 ## 請求

@@ -22,29 +22,18 @@ sidebar:
 
 ## 運作流程
 
-```text
-+------------+                                +------------+
-|   用戶端   |                                | 授權伺服器 |
-|  (Client)  |                                |    (AS)    |
-+------------+                                +------------+
-      |                                              |
-      |--(1) POST /register (RFC 7591) ------------->|
-      |<-(2) 201 Created ----------------------------|
-      |      (registration_client_uri +              |
-      |       registration_access_token)             |
-      |                                              |
-      |--(3) GET <registration_client_uri> --------->|
-      |      (Authorization: Bearer <reg_token>)     |
-      |<-(4) 200 OK (現有設定，可能輪替憑證) --------|
-      |                                              |
-      |--(5) PUT <registration_client_uri> --------->|
-      |      (Bearer <reg_token> + 完整 JSON)        |
-      |<-(6) 200 OK (更新後設定，可能輪替憑證) ------|
-      |                                              |
-      |--(7) DELETE <registration_client_uri> ------>|
-      |      (Authorization: Bearer <reg_token>)     |
-      |<-(8) 204 No Content (撤銷用戶端與權杖) ------|
-      |                                              |
+```mermaid
+sequenceDiagram
+  participant C as 用戶端<br/>(Client)
+  participant AS as 授權伺服器<br/>(AS)
+  C->>AS: (1) POST /register (RFC 7591)
+  AS-->>C: (2) 201 Created<br/>(registration_client_uri +<br/>registration_access_token)
+  C->>AS: (3) GET #lt;registration_client_uri#gt;<br/>(Authorization: Bearer #lt;reg_token#gt;)
+  AS-->>C: (4) 200 OK（現有設定，可能輪替憑證）
+  C->>AS: (5) PUT #lt;registration_client_uri#gt;<br/>(Bearer #lt;reg_token#gt; + 完整 JSON)
+  AS-->>C: (6) 200 OK（更新後設定，可能輪替憑證）
+  C->>AS: (7) DELETE #lt;registration_client_uri#gt;<br/>(Authorization: Bearer #lt;reg_token#gt;)
+  AS-->>C: (8) 204 No Content（撤銷用戶端與權杖）
 ```
 
 ## 註冊回應延伸欄位與三種憑證區分

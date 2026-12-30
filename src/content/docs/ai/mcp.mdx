@@ -39,35 +39,28 @@ MCP `2026-07-28` 版固定引用較早期版本的 IETF 草案，實作時建議
 
 以下序列圖整合探索（RFC 9728 與 RFC 8414／OIDC Discovery）、用戶端註冊、授權與呼叫 MCP 工具的完整步驟（對照 [Authorization Flow Steps](https://modelcontextprotocol.io/specification/2026-07-28/basic/authorization#authorization-flow-steps)）：
 
-```text
-+--------+    +--------+    +------------+    +------------+
-| 用戶端 |    | 瀏覽器 |    | MCP 伺服器 |    | 授權伺服器 |
-|(Client)|    |  (UA)  |    |    (RS)    |    |    (AS)    |
-+--------+    +--------+    +------------+    +------------+
-    |             |               |                 |
-    |--(1) 無權杖呼叫 MCP 端點 -->|                 |
-    |<-(2) 401 + WWW-Authenticate |                 |
-    |      (resource_metadata)    |                 |
-    |--(3) GET 資源 Metadata ---->|                 |
-    |<-(4) authorization_servers -|                 |
-    |             |               |                 |
-    |--(5) GET 授權伺服器 Metadata (RFC 8414/OIDC)->|
-    |<-(6) AS Metadata (驗證 issuer 與 PKCE 支援) --|
-    |             |               |                 |
-    |--(7) 用戶端註冊 (預先註冊 / CIMD / DCR) ----->|
-    |             |               |                 |
-    |--(8) 導向 ->|--(9) GET /authorize ----------->|
-    |  (開啟瀏覽器；PKCE + resource + scope；記 iss)|
-    |             |<-(10) 302 回呼 (code + iss) ----|
-    |<-(11) 回呼 -|                                 |
-    |  [用戶端驗證 iss（RFC 9207）]                 |
-    |             |               |                 |
-    |--(12) POST /token (code+verifier+resource) -->|
-    |<-(13) access_token (+ 選用 refresh_token) ----|
-    |             |               |                 |
-    |--(14) POST /mcp (Bearer) -->|                 |
-    |<-(15) 驗證受眾與權限後回傳 -|                 |
-    |             |               |                 |
+```mermaid
+sequenceDiagram
+  participant C as 用戶端<br/>(Client)
+  participant UA as 瀏覽器<br/>(UA)
+  participant M as MCP 伺服器<br/>(RS)
+  participant AS as 授權伺服器<br/>(AS)
+  C->>M: (1) 無權杖呼叫 MCP 端點
+  M-->>C: (2) 401 + WWW-Authenticate<br/>(resource_metadata)
+  C->>M: (3) GET 資源 Metadata
+  M-->>C: (4) authorization_servers
+  C->>AS: (5) GET 授權伺服器 Metadata (RFC 8414/OIDC)
+  AS-->>C: (6) AS Metadata（驗證 issuer 與 PKCE 支援）
+  C->>AS: (7) 用戶端註冊（預先註冊 / CIMD / DCR）
+  C->>UA: (8) 導向<br/>（開啟瀏覽器，PKCE +<br/>resource + scope，記 iss）
+  UA->>AS: (9) GET /authorize
+  AS-->>UA: (10) 302 回呼 (code + iss)
+  UA-->>C: (11) 回呼
+  Note over C: 用戶端驗證 iss（RFC 9207）
+  C->>AS: (12) POST /token (code+verifier+resource)
+  AS-->>C: (13) access_token（+ 選用 refresh_token）
+  C->>M: (14) POST /mcp (Bearer)
+  M-->>C: (15) 驗證受眾與權限後回傳
 ```
 
 > 步驟（7）依所選機制不同而異：採預先註冊時無額外網路請求；採 [Client ID Metadata Document](/ai/client-id-metadata-document/) 時，是授權伺服器於收到 URL 格式的 `client_id` 後主動抓取用戶端託管的 JSON 文件；採 DCR 時則由用戶端向授權伺服器發起註冊請求。
