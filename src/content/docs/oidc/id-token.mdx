@@ -5,7 +5,7 @@ sidebar:
   order: 2
 ---
 
-> 本文依據 OpenID Connect Core 1.0（incorporating errata set 2）§2、§3.1.3.6–§3.1.3.8、§3.2.2.10–§3.2.2.11、§3.3.2.11–§3.3.2.12、§5.7、§10、§16.14，以及 RFC 7515、RFC 7516、RFC 7519、RFC 8176、RFC 8725 與 RFC 9700，內容查證於 2026 年 12 月。
+> 本文依據 OpenID Connect Core 1.0（incorporating errata set 2）§2、§3.1.3.6–§3.1.3.8、§3.2.2.9–§3.2.2.11、§3.3.2.9–§3.3.2.12、§5.7、§10、§16.14，以及 RFC 6711、RFC 7515、RFC 7516、RFC 7519、RFC 8176、RFC 8725 與 RFC 9700，內容查證於 2026 年 12 月。
 
 **ID Token** 是 OpenID Connect 在 OAuth 2.0 之上最重要的核心擴充：它是一張代表終端使用者（End-User）已完成身分驗證的安全權杖，由 OpenID Provider（OP）簽發並交給依賴方（Relying Party，RP）驗證與消費（[OpenID Connect Core 1.0 §2](https://openid.net/specs/openid-connect-core-1_0.html#IDToken)）。
 
@@ -21,18 +21,18 @@ ID Token 必定以 [JSON Web Token（JWT）](/tokens/jwt/)（[RFC 7519](https://
 - **金鑰參照與輪替**：ID Token <strong>不應該（SHOULD NOT）</strong>在 JOSE 標頭中嵌入 `x5u`、`x5c`、`jku` 或 `jwk`；金鑰位置應透過 Discovery（`jwks_uri`）與用戶端註冊事先溝通（[§2](https://openid.net/specs/openid-connect-core-1_0.html#IDToken)）。使用 RSA 或 ECDSA 非對稱簽章時，簽章私鑰<strong>必須（MUST）</strong>對應發佈在 OP 的 JWK Set（JWKS）中的公鑰；若 JWK Set 內含多把金鑰，JOSE 標頭<strong>必須（MUST）</strong>提供 `kid`（[§10.1](https://openid.net/specs/openid-connect-core-1_0.html#Signing)）。當驗證方遇到陌生的 `kid` 時，即可重新抓取 `jwks_uri` 以完成金鑰輪替（[§10.1.1](https://openid.net/specs/openid-connect-core-1_0.html#RotateSigKeys)）。
 - **對稱演算法的限制**：使用對稱 MAC 簽章（如 `HS256`、`HS384`、`HS512`）時以 `client_secret` 的 UTF-8 位元組作為密鑰；對稱加密則以 `client_secret` 的 UTF-8 位元組經 SHA-2 雜湊後取左端對應位元長度衍生金鑰。[公開用戶端](/getting-started/client-types/)<strong>絕對不能（MUST NOT）</strong>使用對稱簽章或對稱加密（[§10.1](https://openid.net/specs/openid-connect-core-1_0.html#Signing)、[§10.2](https://openid.net/specs/openid-connect-core-1_0.html#Encryption)）。
 
-解碼後的 JWS 標頭與 ID Token Payload 範例：
+解碼後的 JWS JOSE 標頭範例：
 
 ```json
-// JOSE Header
 {
   "alg": "RS256",
   "kid": "2026-sig-01"
 }
 ```
 
+對應的 ID Token JWT Claims Set（Payload）範例：
+
 ```json
-// JWT Claims Set (Payload)
 {
   "iss": "https://op.example.com",
   "sub": "24400320",
@@ -51,20 +51,20 @@ ID Token 必定以 [JSON Web Token（JWT）](/tokens/jwt/)（[RFC 7519](https://
 
 [OpenID Connect Core 1.0 §2](https://openid.net/specs/openid-connect-core-1_0.html#IDToken) 定義了所有 OIDC 流程通用的 ID Token 聲明，各流程則另依需要加入雜湊綁定聲明（[§3.1.3.6](https://openid.net/specs/openid-connect-core-1_0.html#CodeIDToken)、[§3.2.2.10](https://openid.net/specs/openid-connect-core-1_0.html#ImplicitIDToken)、[§3.3.2.11](https://openid.net/specs/openid-connect-core-1_0.html#HybridIDToken)）：
 
-| 聲明        | 狀態                                                                                                                                  | 型別               | 規範說明                                                                                                                                                        |
-| ----------- | ------------------------------------------------------------------------------------------------------------------------------------- | ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `iss`       | **REQUIRED**                                                                                                                          | string             | 簽發者識別碼（Issuer Identifier）：區分大小寫的 `https` URL，可含 port 與 path，不含 query 與 fragment                                                          |
-| `sub`       | **REQUIRED**                                                                                                                          | string             | 主體識別碼（Subject Identifier）：在該簽發者內唯一且永不重複指派的終端使用者識別碼，區分大小寫，長度<strong>絕對不能（MUST NOT）</strong>超過 255 個 ASCII 字元 |
-| `aud`       | **REQUIRED**                                                                                                                          | string 或 string[] | 受眾（Audience）：<strong>必須（MUST）</strong>包含依賴方的 `client_id`；一般為字串陣列，僅有單一受眾時<strong>可以（MAY）</strong>為單一字串                   |
-| `exp`       | **REQUIRED**                                                                                                                          | number             | 到期時間（自 `1970-01-01T00:00:00Z` 起的 UTC 秒數）；到達或超過此時點即<strong>絕對不能（MUST NOT）</strong>接受該 ID Token                                     |
-| `iat`       | **REQUIRED**                                                                                                                          | number             | JWT 簽發時間（UTC 秒數），可用來拒絕簽發過久的權杖                                                                                                              |
-| `auth_time` | 條件必填（請求 `max_age` 或將其列為 Essential Claim 時 **REQUIRED**；其餘 OPTIONAL）                                                  | number             | 終端使用者實際完成驗證的時間（UTC 秒數）                                                                                                                        |
-| `nonce`     | 條件必填（驗證請求有送出 `nonce` 時 OP <strong>必須（MUST）</strong>包含；Implicit 與含 `id_token` 的 Hybrid Flow 中為 **REQUIRED**） | string             | 區分大小寫字串，原封不動自驗證請求傳入，用來綁定用戶端工作階段並防範重放攻擊                                                                                    |
-| `acr`       | OPTIONAL                                                                                                                              | string             | 驗證上下文類別參考（Authentication Context Class Reference），表示本次驗證滿足的安全強度等級                                                                    |
-| `amr`       | OPTIONAL                                                                                                                              | string[]           | 驗證方法參考（Authentication Methods References），列出本次驗證使用的方法識別碼（例如 `["pwd", "otp"]`）                                                        |
-| `azp`       | OPTIONAL                                                                                                                              | string             | 授權對象（Authorized Party）；若有出現，<strong>必須（MUST）</strong>包含獲發此 ID Token 的 OAuth 2.0 `client_id`                                               |
-| `at_hash`   | 授權碼流程 OPTIONAL；自授權端點連同 `access_token` 核發 ID Token 時 **REQUIRED**                                                      | string             | `access_token` ASCII 位元組雜湊值的左半部經 base64url 編碼之結果（雜湊演算法依 `alg` 標頭決定，如 `RS256` 用 SHA-256 取左 128 位元）                            |
-| `c_hash`    | 自授權端點連同 `code` 核發 ID Token 時 **REQUIRED**；其餘 OPTIONAL                                                                    | string             | `code` ASCII 位元組雜湊值的左半部經 base64url 編碼之結果（計算方式同 `at_hash`）                                                                                |
+| 聲明        | 狀態                                                                                                                                  | 型別               | 規範說明                                                                                                                                                                      |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------------------- | ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `iss`       | **REQUIRED**                                                                                                                          | string             | 簽發者識別碼（Issuer Identifier）：區分大小寫的 `https` URL，可含 port 與 path，不含 query 與 fragment                                                                        |
+| `sub`       | **REQUIRED**                                                                                                                          | string             | 主體識別碼（Subject Identifier）：在該簽發者內唯一且永不重複指派的終端使用者識別碼，區分大小寫，長度<strong>絕對不能（MUST NOT）</strong>超過 255 個 ASCII 字元               |
+| `aud`       | **REQUIRED**                                                                                                                          | string 或 string[] | 受眾（Audience）：<strong>必須（MUST）</strong>包含依賴方的 `client_id`；一般為字串陣列，僅有單一受眾時<strong>可以（MAY）</strong>為單一字串                                 |
+| `exp`       | **REQUIRED**                                                                                                                          | number             | 到期時間（自 `1970-01-01T00:00:00Z` 起的 UTC 秒數）；到達或超過此時點即<strong>絕對不能（MUST NOT）</strong>接受該 ID Token                                                   |
+| `iat`       | **REQUIRED**                                                                                                                          | number             | JWT 簽發時間（UTC 秒數），可用來拒絕簽發過久的權杖                                                                                                                            |
+| `auth_time` | 條件必填（請求 `max_age` 或將其列為 Essential Claim 時 **REQUIRED**；其餘 OPTIONAL）                                                  | number             | 終端使用者實際完成驗證的時間（UTC 秒數）                                                                                                                                      |
+| `nonce`     | 條件必填（驗證請求有送出 `nonce` 時 OP <strong>必須（MUST）</strong>包含；Implicit 與含 `id_token` 的 Hybrid Flow 中為 **REQUIRED**） | string             | 區分大小寫字串，原封不動自驗證請求傳入，用來綁定用戶端工作階段並防範重放攻擊                                                                                                  |
+| `acr`       | OPTIONAL                                                                                                                              | string             | 驗證上下文類別參考（Authentication Context Class Reference），表示本次驗證滿足的安全強度等級                                                                                  |
+| `amr`       | OPTIONAL                                                                                                                              | string[]           | 驗證方法參考（Authentication Methods References），列出本次驗證使用的方法識別碼（例如 `["pwd", "otp"]`）                                                                      |
+| `azp`       | OPTIONAL                                                                                                                              | string             | 授權對象（Authorized Party）；若有出現，<strong>必須（MUST）</strong>包含獲發此 ID Token 的 OAuth 2.0 `client_id`。未採用超出核心規格的擴充時，規格鼓勵不要使用並在出現時忽略 |
+| `at_hash`   | 授權碼流程 OPTIONAL；自授權端點連同 `access_token` 核發 ID Token 時 **REQUIRED**                                                      | string             | `access_token` ASCII 位元組雜湊值的左半部經 base64url 編碼之結果（雜湊演算法依 `alg` 標頭決定，如 `RS256` 用 SHA-256 取左 128 位元）                                          |
+| `c_hash`    | 自授權端點連同 `code` 核發 ID Token 時 **REQUIRED**；其餘 OPTIONAL                                                                    | string             | `code` ASCII 位元組雜湊值的左半部經 base64url 編碼之結果（計算方式同 `at_hash`）                                                                                              |
 
 幾項容易被誤解的聲明規則：
 
@@ -87,7 +87,7 @@ ID Token 必定以 [JSON Web Token（JWT）](/tokens/jwt/)（[RFC 7519](https://
 8. **對稱 MAC 演算法（`HS256`／`HS384`／`HS512`）金鑰規則**：若 `alg` 使用 MAC 演算法，使用 `aud` 中對應 `client_id` 的 `client_secret`（UTF-8 位元組）作為驗證金鑰；若 `aud` 為多值，MAC 演算法的行為在規格中未定義。
 9. **檢查到期時間（`exp`）**：目前時間<strong>必須（MUST）</strong>早於 `exp` 聲明的時間（依 [§2](https://openid.net/specs/openid-connect-core-1_0.html#IDToken)，實作<strong>可以（MAY）</strong>提供少量時鐘偏移容忍度，通常不超過幾分鐘）。
 10. **檢查簽發時間（`iat`）**：可利用 `iat` 拒絕簽發時間距離目前過遠的權杖，藉此限制需要暫存 `nonce` 以防範攻擊的時間窗口；可接受的範圍由用戶端自行決定。
-11. **驗證 `nonce`**：如果驗證請求曾送出 `nonce`，ID Token 中<strong>必須（MUST）</strong>包含 `nonce` 聲明，且<strong>必須（MUST）</strong>驗證其值與請求送出者完全一致；用戶端亦<strong>應該（SHOULD）</strong>檢查 `nonce` 以防重放攻擊（具體方式由用戶端決定）。此外，依 [RFC 9700 §4.5.3.2](https://www.rfc-editor.org/rfc/rfc9700#section-4.5.3.2)，若以 `nonce` 防範授權碼注入，用戶端<strong>必須（MUST）</strong>驗證自權杖端點取得的 ID Token 裡的 `nonce`，且在驗證通過前<strong>必須（MUST）</strong>忽略所有權杖（含 ID Token 與存取權杖），不得移作他用。
+11. **驗證 `nonce`**：如果驗證請求曾送出 `nonce`，ID Token 中<strong>必須（MUST）</strong>包含 `nonce` 聲明，且<strong>必須（MUST）</strong>驗證其值與請求送出者完全一致；用戶端亦<strong>應該（SHOULD）</strong>檢查 `nonce` 以防重放攻擊（具體方式由用戶端決定）。此外，依 [RFC 9700 §4.5.3.2](https://www.rfc-editor.org/rfc/rfc9700#section-4.5.3.2)，若以 `nonce` 防範授權碼注入，用戶端<strong>必須（MUST）</strong>驗證自權杖端點取得的 ID Token 裡的 `nonce`，且在驗證通過前<strong>必須（MUST）</strong>忽略所有權杖（含 ID Token 與存取權杖），不得移作他用；但 `nonce` 無法保護[公開用戶端](/getting-started/client-types/)的授權碼，公開用戶端<strong>必須（MUST）</strong>使用 [PKCE](/grant-types/pkce/)（[RFC 9700 §2.1.1](https://www.rfc-editor.org/rfc/rfc9700#section-2.1.1)，詳見 [OAuth 安全最佳實務](/security/oauth-best-practice/)）。
 12. **驗證 `acr`（若有請求）**：若請求了 `acr` 聲明，用戶端<strong>應該（SHOULD）</strong>確認回傳的驗證強度值符合預期。
 13. **驗證 `auth_time`（若有請求或使用 `max_age`）**：若透過個別聲明請求或 `max_age` 參數要求了 `auth_time`，用戶端<strong>應該（SHOULD）</strong>檢查該時間值，若距離終端使用者上次主動驗證已過太久，應要求重新驗證。
 
@@ -95,14 +95,18 @@ ID Token 必定以 [JSON Web Token（JWT）](/tokens/jwt/)（[RFC 7519](https://
   OpenID Connect Core 1.0 在 2023 年發布的 errata set 2 調整了第 4、5 步與 §2 對
   `azp` 的描述：先前版本曾規定 `aud` 為多值時 SHOULD 驗證 `azp` 存在，而 errata
   set 2 改為僅在使用超出核心規格的擴充時依擴充驗證
-  `azp`，並建議未用擴充的實作不要使用 `azp`。
+  `azp`，並鼓勵未用擴充的實作不要使用 `azp`、且在出現時予以忽略。
 
 另外，從授權端點直接收到 ID Token 的流程（Implicit
 [§3.2.2.11](https://openid.net/specs/openid-connect-core-1_0.html#ImplicitIDTValidation)
 與 Hybrid
 [§3.3.2.12](https://openid.net/specs/openid-connect-core-1_0.html#HybridIDTValidation)）**不適用**第
-6 步的 TLS 例外；依賴方<strong>必須（MUST）</strong>驗證 JWS 簽章，並核對必填的
-`nonce`（以及對應的 `at_hash` 或 `c_hash`）。
+6 步的 TLS 例外，依賴方<strong>必須（MUST）</strong>驗證 JWS 簽章並驗證必填的
+`nonce`。至於同筆授權回應中一併核發的存取權杖或授權碼，用戶端<strong>應該（SHOULD）</strong>依
+[§3.2.2.9](https://openid.net/specs/openid-connect-core-1_0.html#ImplicitTokenValidation)、[§3.3.2.9](https://openid.net/specs/openid-connect-core-1_0.html#HybridTokenValidation)
+與
+[§3.3.2.10](https://openid.net/specs/openid-connect-core-1_0.html#CodeValidation)
+計算雜湊並比對 `at_hash` 或 `c_hash`（`c_hash` 於聲明存在時比對），其值<strong>必須（MUST）</strong>與計算結果相符，否則視為驗證失敗。
 
 </Aside>
 
@@ -131,7 +135,7 @@ JWT 標頭中的 `alg` 是外部輸入。未鎖定允許演算法的程式庫容
 
 ### 5. 漏驗 `nonce` 或使用固定值
 
-若驗證請求有帶 `nonce`，忽略 ID Token 中的 `nonce` 比對、未將 `nonce` 綁定至當前的瀏覽器工作階段，或是每次請求都送相同的常數值，都會失去防重放與防授權碼注入的效果（[RFC 9700 §2.1.1](https://www.rfc-editor.org/rfc/rfc9700#section-2.1.1)、[§4.5.3.2](https://www.rfc-editor.org/rfc/rfc9700#section-4.5.3.2)）。
+若驗證請求有帶 `nonce`，忽略 ID Token 中的 `nonce` 比對、未將 `nonce` 綁定至當前的瀏覽器工作階段，或是每次請求都送相同的常數值，都會失去防重放與防授權碼注入的效果（[RFC 9700 §2.1.1](https://www.rfc-editor.org/rfc/rfc9700#section-2.1.1)、[§4.5.3.2](https://www.rfc-editor.org/rfc/rfc9700#section-4.5.3.2)）。同時也要注意：`nonce` 無法保護[公開用戶端](/getting-started/client-types/)的授權碼（攻擊者偷得授權碼後可直接向權杖端點兌換，無需注入），公開用戶端<strong>必須（MUST）</strong>搭配 [PKCE](/grant-types/pkce/)（詳見 [OAuth 安全最佳實務](/security/oauth-best-practice/)）。
 
 ### 6. 把 ID Token 拿去呼叫受保護 API
 
@@ -143,6 +147,7 @@ ID Token 的受眾是依賴方自身，不表達對資源伺服器的授權範�
 - [OpenID Connect Core 1.0 §3.1.3.7 - ID Token Validation](https://openid.net/specs/openid-connect-core-1_0.html#IDTokenValidation)
 - [OpenID Connect Core 1.0 §3.1.3.8 - Access Token Validation](https://openid.net/specs/openid-connect-core-1_0.html#CodeFlowTokenValidation)
 - [OpenID Connect Core 1.0 §10 - Signatures and Encryption](https://openid.net/specs/openid-connect-core-1_0.html#SigEnc)
+- [RFC 6711: An IANA Registry for Level of Assurance (LoA) Profiles](https://www.rfc-editor.org/rfc/rfc6711)
 - [RFC 7515: JSON Web Signature (JWS)](https://www.rfc-editor.org/rfc/rfc7515)
 - [RFC 7516: JSON Web Encryption (JWE)](https://www.rfc-editor.org/rfc/rfc7516)
 - [RFC 7519: JSON Web Token (JWT)](https://www.rfc-editor.org/rfc/rfc7519)
