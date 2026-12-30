@@ -92,7 +92,7 @@ Cache-Control: no-store
 
 一般的存取權杖是 Bearer 權杖，誰拿到誰就能用。綁定發送者的權杖（Sender-Constrained Access Token）要求呼叫者額外證明自己持有某個金鑰，偷到權杖字串還不夠。授權伺服器與資源伺服器<strong>應該（SHOULD）</strong>採用這類機制（[RFC 9700 §2.2.1](https://www.rfc-editor.org/rfc/rfc9700#section-2.2.1)）：
 
-- [DPoP（RFC 9449）](https://www.rfc-editor.org/rfc/rfc9449)：應用層機制，用戶端為每個請求簽署一份 DPoP proof（JWT），內容包含 HTTP 方法與 URI，藉此證明持有私鑰。
+- [DPoP（RFC 9449）](/security/dpop/)：應用層機制，用戶端為每個請求簽署一份 DPoP proof（JWT），內容包含 HTTP 方法與 URI，藉此證明持有私鑰。
 - [Mutual TLS（RFC 8705）](/security/mtls/)：把權杖綁定到用戶端的 TLS 憑證。
 
 限制是金鑰本身不能外洩。如果攻擊者能控制用戶端（例如瀏覽器應用程式遭到 XSS），權杖和金鑰可能一起被利用（[RFC 9700 §4.10.1](https://www.rfc-editor.org/rfc/rfc9700#section-4.10.1)）。
