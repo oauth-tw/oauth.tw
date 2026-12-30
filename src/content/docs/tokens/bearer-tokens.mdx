@@ -64,9 +64,11 @@ URL 會進到瀏覽器歷史紀錄、伺服器與代理的存取日誌，權杖�
 | `error_description` | 給開發者看的說明，不要顯示給終端使用者       |
 | `error_uri`         | 說明錯誤的網頁                               |
 
-RFC 6750 §3 要求 `Bearer` 後面<strong>必須（MUST）</strong>至少帶一個參數；OAuth 2.1 草案放寬為<strong>可以（MAY）</strong>（[§5.3.1](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-18#section-5.3.1)）。為了相容兩者，帶上參數比較保險。此外，[受保護資源 Metadata（RFC 9728）](/discovery/protected-resource-metadata/)另為 `WWW-Authenticate` 定義了 `resource_metadata` 參數，讓資源伺服器在 `401` 回應中指引 Metadata 位置。
+RFC 6750 §3 要求 `Bearer` 後面<strong>必須（MUST）</strong>至少帶一個參數；OAuth 2.1 草案放寬為<strong>可以（MAY）</strong>（[§5.3.1](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-18#section-5.3.1)）。為了相容兩者，帶上參數比較保險。此外，[受保護資源 Metadata（RFC 9728）](/discovery/protected-resource-metadata/)另為 `WWW-Authenticate` 定義了 `resource_metadata` 參數，讓資源伺服器在 `401` 回應中指引 Metadata 位置；[Step-up 驗證挑戰（RFC 9470）](/extensions/step-up-authentication/)則擴充了 `insufficient_user_authentication` 錯誤碼與 `acr_values`、`max_age` 挑戰參數。
 
 ### 錯誤碼
+
+以下整理資源伺服器在 `WWW-Authenticate` 標頭中定義的三個標準錯誤碼（各端點完整對照與排查步驟見[常見錯誤碼與排查](/troubleshooting/error-codes/)）：
 
 | `error`              | 建議狀態碼 | 意義                                       | 用戶端可以怎麼做                                  |
 | -------------------- | ---------- | ------------------------------------------ | ------------------------------------------------- |

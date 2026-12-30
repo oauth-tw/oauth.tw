@@ -22,7 +22,7 @@ bun run lint:text    # autocorrect: CJK/Latin spacing in src/content/; fix:text 
 bun run preview:cf   # build + wrangler dev
 ```
 
-Bun is the package manager (version pinned by `packageManager` in `package.json`); Astro and wrangler still run on Node 22. There are no unit tests. CI (`.github/workflows/ci.yml`, on PRs) runs `lint:text`, `lint`, `format:check`, then `typecheck`, `build` and `lint:docs` (it needs `.nimbus/routes.json` written by the build). Run these before pushing.
+Bun is the package manager (version pinned by `packageManager` in `package.json`); Astro and wrangler still run on Node (24 in CI). There are no unit tests. CI (`.github/workflows/ci.yml`, on PRs) runs `lint:text`, `lint`, `format:check`, then `typecheck`, `build` and `lint:docs` (it needs `.nimbus/routes.json` written by the build). Run these before pushing.
 
 The Nimbus CLI is `bunx @cloudflare/nimbus-docs <command>` (uses the installed version; the scoped name avoids an unrelated `nimbus-docs` package).
 
@@ -64,7 +64,7 @@ A section is a directory under `src/content/docs/` with an `index.mdx` that sets
 | `discovery` | 探索與註冊 | 3 | Authorization Server Metadata（RFC 8414）、Protected Resource Metadata（RFC 9728）、Dynamic Client Registration（RFC 7591／7592）（Discovery and Registration） |
 | `security` | 安全性 | 4 | Security BCP（RFC 9700）、威脅模型（RFC 6819）、redirect URI、state / CSRF、PAR、DPoP、mTLS、Private Key JWT（Security + High Security OAuth） |
 | `extensions` | 其他擴充 | 5 | Resource Indicators（RFC 8707）、Assertions（RFC 7521–7523）、Issuer Identification（RFC 9207）、RAR、Step-up（Additional Extensions） |
-| `ai` | 草案與 AI 代理 | 6 | MCP 授權、Client ID Metadata Document、Cross-App Access、Workload Authorization Grant（Draft Specs） |
+| `ai` | 草案與 AI 代理 | 6 | MCP 授權、Client ID Metadata Document、Cross-App Access、Workload Authorization Grant、Transaction Tokens（Draft Specs） |
 | `oidc` | OpenID Connect | 7 | OIDC Core、Discovery、UserInfo、登入流程實作（Protocols Built on OAuth 2.0） |
 | `related` | 相關協定 | 8 | FAPI、GNAP、WebAuthn / passkeys、HTTP Message Signatures、OpenID4VC、IPSIE、UMA、IndieAuth（Related Work） |
 | `specs` | 規格索引 | 9 | RFC / draft 對照表、各規格一句話說明與狀態、程式庫與服務 |
