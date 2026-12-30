@@ -113,3 +113,9 @@ sidebar:
 | Authenticator                                       | 驗證器                              | 負責產生並保管私密金鑰、驗證使用者並在挑戰上簽章的硬體或軟體元件（含平台與漫遊驗證器）                                      |
 | Client to Authenticator Protocol (CTAP)             | CTAP                                | FIDO Alliance 定義之用戶端平台與外部／漫遊驗證器之間的通訊協定（如 USB、NFC、BLE 與 hybrid 傳輸）                           |
 | Discoverable Credential                             | 可探索憑證                          | 由驗證器端保存使用者與依賴方資訊的 WebAuthn 公開金鑰憑證，登入時無須先輸入帳號即可挑選使用                                  |
+| User-Managed Access (UMA 2.0)                       | UMA 2.0                             | Kantara Initiative 制定的 OAuth 2.0 擴充標準，支援跨主體委託、非同步政策驅動授權與跨資源伺服器聯邦保護                      |
+| Requesting Party (RqP)                              | 請求方                              | UMA 2.0 中透過用戶端尋求存取受保護資源的自然人或法人，可與資源擁有者為不同主體                                              |
+| Requesting Party Token (RPT)                        | RPT                                 | UMA 2.0 授權伺服器以 `uma-ticket` 授權類型核發、綁定資源層級權限的 OAuth 2.0 存取權杖                                       |
+| Protection API Token (PAT)                          | PAT                                 | UMA 2.0 中資源伺服器用於呼叫授權伺服器 Protection API（資源註冊、權限與內省）且具 `uma_protection` scope 的存取權杖         |
+| Permission Ticket                                   | 權限票券                            | UMA 2.0 中由授權伺服器核發、資源伺服器於 `401` 回應交給用戶端以換取 RPT 的一次性票券，對應 `ticket`                         |
+| IndieAuth                                           | IndieAuth                           | 建立於 OAuth 2.0 之上的去中心化 Web 身分驗證與授權協定，以可解析 URL 同時識別使用者（`me`）與用戶端（`client_id`）          |
