@@ -1,0 +1,211 @@
+---
+title: Grant Management for OAuth 2.0
+description: OpenID Foundation Grant Management for OAuth 2.0 規格解析：grant_management_action（create／merge／replace）、grant_id、Grant Management Endpoint 查詢與撤銷操作、與 RAR／FAPI 2.0 搭配及安全隱私考量
+sidebar:
+  order: 7
+  label: Grant Management
+---
+
+> 本文依據 OpenID Foundation **Grant Management for OAuth 2.0**（Implementer's Draft 1，`oauth-v2-grant-management-03`，2023 年 5 月 9 日；另對照 FAPI 工作小組 2026 年 6 月 26 日編輯草案、FAPI 2.0 Security Profile Final、RFC 6749、RFC 7009、RFC 8414、RFC 8707 與 RFC 9396），內容查證於 2026 年 12 月。本規格原 URL `fapi-grant-management.html` 已更名並重新導向至 `oauth-v2-grant-management.html`。
+
+在傳統 [OAuth 2.0（RFC 6749）](/getting-started/what-is-oauth/)中，資源擁有者（Resource Owner）核准給用戶端（Client）的權限集合——即**底層授權（Underlying Grant）**——雖然是核發存取權杖（Access Token）與更新權杖（Refresh Token）的基礎，但在協定層面上卻沒有明確的識別碼與操作介面（[§1](https://openid.net/specs/oauth-v2-grant-management.html#section-1)）。用戶端既無法主動查詢某一筆授權目前還有效哪些 `scope` 或細粒度權限，也難以在多筆並存授權間精準合併、覆寫或整筆撤銷。
+
+由 OpenID Foundation FAPI 工作小組制定的 **Grant Management for OAuth 2.0**（源自歐洲 PSD2 與澳洲開放銀行實務經驗）為「授權（Grant）」引入顯式的生命週期模型：透過授權請求參數 `grant_management_action` 與識別碼 `grant_id`，搭配專屬的 **Grant Management API**，讓機密用戶端（Confidential Client）能顯式建立、合併、替換、查詢與撤銷自己的授權。
+
+<Aside type="note" title="僅適用機密用戶端，且不作為長期法規稽核存檔">
+
+依 [§5.1](https://openid.net/specs/oauth-v2-grant-management.html#section-5.1)，基於安全考量，**Grant Management 僅開放給機密用戶端使用**（公開用戶端不適用）。此外，[§4.1](https://openid.net/specs/oauth-v2-grant-management.html#section-4.1) 與 [§4.2](https://openid.net/specs/oauth-v2-grant-management.html#section-4.2) 明確界定本規格僅反映**目前仍有效的授權內容**，不負責長期法規稽核留存（例如保存 7 年已過期或撤銷的同意紀錄），也不涵蓋跨第三方共享的集中式同意儀表板。
+
+</Aside>
+
+## 授權生命週期總覽
+
+下圖呈現單一 `grant_id` 從建立、查詢、合併更新到最終整筆撤銷的完整生命週期：
+
+```mermaid
+sequenceDiagram
+  participant C as 機密用戶端<br/>(Client)
+  participant AS as 授權伺服器<br/>(AS)
+  C->>AS: (1) 授權請求<br/>grant_management_action=create
+  Note over C,AS: 使用者登入同意，用戶端以 code 換權杖
+  AS-->>C: (2) Token Response<br/>回傳 tokens + grant_id
+  C->>AS: (3) GET /grants/{grant_id}<br/>Bearer (grant_management_query)
+  AS-->>C: (4) 200 OK<br/>scopes / claims / authorization_details
+  C->>AS: (5) 授權請求<br/>action=merge 或 replace + grant_id
+  Note over AS: 更新授權並作廢舊 Refresh Token
+  AS-->>C: (6) Token Response（同 grant_id）
+  C->>AS: (7) DELETE /grants/{grant_id}<br/>Bearer (grant_management_revoke)
+  AS-->>C: (8) 204 No Content（授權與權杖撤銷）
+```
+
+## 授權請求參數與 `grant_id`
+
+Grant Management 擴充授權請求（適用於一般授權端點、PAR 或 CIBA 等各類授權請求）與權杖回應，引入兩個新參數（[§5.2](https://openid.net/specs/oauth-v2-grant-management.html#section-5.2)、[§5.5](https://openid.net/specs/oauth-v2-grant-management.html#section-5.5)）：
+
+### 授權請求中的 `grant_management_action`
+
+授權請求的 `grant_management_action` 參數定義了**三種**模式（早年草案 `-01` 曾使用的 `update` 已於 `-02` 更名為 `merge`；而 `query` 與 `revoke` 則屬於後述 Grant Management API 的操作，並非授權請求動作）：
+
+| `grant_management_action` | 是否需帶 `grant_id` | 授權伺服器行為（[§5.2](https://openid.net/specs/oauth-v2-grant-management.html#section-5.2)）                                                                                                           |
+| ------------------------- | ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `create`                  | **不可攜帶**        | 建立一筆全新的獨立授權（若同時提供 `grant_id` 須回傳 `invalid_request`）；這讓同一用戶端可為同一位使用者維護多筆並存授權（[§3.5](https://openid.net/specs/oauth-v2-grant-management.html#section-3.5)） |
+| `merge`                   | **必須攜帶**        | 將本次使用者同意的新權限**合併**至既有 `grant_id` 授權中，並<strong>必須（shall）</strong>讓該授權原本關聯的更新權杖失效                                                                                |
+| `replace`                 | **必須攜帶**        | 將既有 `grant_id` 的權限**完全替換**為僅包含本次請求且獲同意的權限，並<strong>必須（shall）</strong>讓該授權原本關聯的更新權杖失效                                                                      |
+
+以下為用戶端以 `merge` 擴充既有授權的授權請求範例（[§5.2](https://openid.net/specs/oauth-v2-grant-management.html#section-5.2)；在高安全環境中可搭配 [PAR](/security/pushed-authorization-requests/) 送出）：
+
+```http
+GET /authorize?response_type=code
+  &client_id=example-app
+  &grant_management_action=merge
+  &grant_id=TSdqirmAxDa0_-DB_1bASQ
+  &scope=write
+  &redirect_uri=https%3A%2F%2Fapp.example.com%2Fcallback
+  &code_challenge=E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM
+  &code_challenge_method=S256 HTTP/1.1
+Host: as.example.com
+```
+
+### 授權回應、錯誤碼與權杖回應
+
+- **授權回應不變（[§5.3](https://openid.net/specs/oauth-v2-grant-management.html#section-5.3)）**：`grant_id` **不應**出現在前端瀏覽器的授權回應中，以降低不必要暴露。
+- **授權錯誤回應（[§5.4](https://openid.net/specs/oauth-v2-grant-management.html#section-5.4)）**：
+  - **`invalid_grant_id`**：當 `grant_id` 不存在、無效，或目前登入的使用者與該授權所屬資源擁有者不符時回傳（本規格新增並註冊於 IANA OAuth Extensions Error 註冊表，[附錄 A.3](https://openid.net/specs/oauth-v2-grant-management.html#section-a.3)）。
+  - **`invalid_request`**：當 `create` 誤帶 `grant_id`、有帶 `grant_id` 卻未指定 `grant_management_action`、請求了伺服器不支援的動作，或伺服器設 `grant_management_action_required: true` 卻未提供動作時回傳。
+- **權杖回應回傳 `grant_id`（[§5.5](https://openid.net/specs/oauth-v2-grant-management.html#section-5.5)）**：只要授權請求帶有有效且受支援的 `grant_management_action`，授權伺服器<strong>必須（must）</strong>在權杖回應中回傳 URL-safe 且在該伺服器內唯一、具足量熵值的 `grant_id`：
+
+```http
+HTTP/1.1 200 OK
+Content-Type: application/json
+Cache-Control: no-cache, no-store
+
+{
+  "access_token": "2YotnFZFEjr1zCsicMWpAA",
+  "token_type": "Bearer",
+  "expires_in": 3600,
+  "refresh_token": "tGzv3JOkF0XG5Qx2TlKWIA",
+  "grant_id": "TSdqirmAxDa0_-DB_1bASQ"
+}
+```
+
+初次授權建立的授權應在用戶端成功兌換權杖後才視為啟用（active）；若權杖逾時未被領取，授權伺服器應在合理時間後刪除該未完成授權（[§5.6.1](https://openid.net/specs/oauth-v2-grant-management.html#section-5.6.1)）。
+
+## Grant Management Endpoint 操作
+
+Grant Management API（[§6](https://openid.net/specs/oauth-v2-grant-management.html#section-6)）讓用戶端對已知 `grant_id` 的單一授權執行**查詢**與**撤銷**操作。基於隱私與安全設計，API **不提供批次列舉所有授權**，回應中亦**絕不回傳任何存取權杖或更新權杖**，也不包含使用者身分識別資料（用戶端須自行在本地紀錄各使用者對應的 `grant_id` 與權杖）。
+
+- **HTTPS 與資源 URL（[§6.2–§6.3](https://openid.net/specs/oauth-v2-grant-management.html#section-6.2)）**：所有請求皆須使用 `https`，單筆授權的資源 URL 為 `<grant_management_endpoint>/<grant_id>`（例如 `https://as.example.com/grants/TSdqirmAxDa0_-DB_1bASQ`）。
+- **API 授權與必填 scope（[§6.1](https://openid.net/specs/oauth-v2-grant-management.html#section-6.1)）**：用戶端須先取得授權存取此 API 的存取權杖（取得權杖所用的授權類型不限，實務上常見[用戶端憑證流程](/grant-types/client-credentials/)），並具備對應 scope：
+  - **`grant_management_query`**：允許查詢自身授權的狀態與內容。
+  - **`grant_management_revoke`**：允許撤銷自身授權。
+
+### 1. 查詢授權狀態（`GET`）
+
+用戶端對授權資源 URL 送出 `HTTP GET`（[§6.4](https://openid.net/specs/oauth-v2-grant-management.html#section-6.4)）：
+
+```http
+GET /grants/TSdqirmAxDa0_-DB_1bASQ HTTP/1.1
+Host: as.example.com
+Authorization: Bearer 2YotnFZFEjr1zCsicMWpAA
+```
+
+授權伺服器回傳 `200 OK` 與 JSON 主體（可含選用欄位 `scopes`、`claims`、`authorization_details` 以及時間戳記與更新來源）：
+
+```http
+HTTP/1.1 200 OK
+Cache-Control: no-cache, no-store
+Content-Type: application/json
+
+{
+  "scopes": [
+    {
+      "scope": "contacts read",
+      "resource": ["https://rs.example.com/api1"]
+    },
+    {
+      "scope": "openid"
+    }
+  ],
+  "claims": ["given_name", "email", "email_verified"],
+  "authorization_details": [
+    {
+      "type": "account_information",
+      "actions": ["list_accounts", "read_balances"],
+      "locations": ["https://api.example.com/accounts"]
+    }
+  ],
+  "created_at": 1767139200,
+  "last_updated": 1767142800,
+  "expires_at": 1774915200,
+  "updated_by": "client"
+}
+```
+
+回應欄位要點（[§6.4](https://openid.net/specs/oauth-v2-grant-management.html#section-6.4)）：
+
+- **`scopes`**：物件陣列，每個物件包含 `scope` 字串與選用的 `resource` 陣列（對應 [RFC 8707 Resource Indicators](/extensions/resource-indicators/)），清楚表達各 `scope` 與目標資源伺服器的對應關係。
+- **`claims`**：經使用者同意的 OpenID Connect 聲明名稱陣列。
+- **`authorization_details`**：經使用者同意的 [RAR（RFC 9396）](/extensions/rich-authorization-requests/)JSON 物件陣列。
+- **生命週期中繼欄位**：選用的 `created_at`、`last_updated`、`expires_at`（皆為 UTC Unix 秒數 NumericDate）與 `updated_by`（允許值為 `"client"` 或 `"authorization_server"`；註：ID1 原文範例鍵名曾印作 `last_updated_at`，欄位定義本文則為 `last_updated`，實作互通時應留意對方實際回應鍵名）。
+
+### 2. 撤銷授權（`DELETE`）
+
+用戶端對授權資源 URL 送出 `HTTP DELETE`（[§6.5](https://openid.net/specs/oauth-v2-grant-management.html#section-6.5)）：
+
+```http
+DELETE /grants/TSdqirmAxDa0_-DB_1bASQ HTTP/1.1
+Host: as.example.com
+Authorization: Bearer 2YotnFZFEjr1zCsicMWpAA
+```
+
+成功時授權伺服器回傳空主體的 `204 No Content`，且<strong>必須（MUST）</strong>撤銷該筆授權以及基於該授權核發的**所有更新權杖**，並<strong>應該（should）</strong>撤銷關聯的所有存取權杖。
+
+> **與[權杖撤銷（RFC 7009）](/tokens/token-revocation/)的本質差異（[§6.5](https://openid.net/specs/oauth-v2-grant-management.html#section-6.5)）**：呼叫 RFC 7009 撤銷端點只代表作廢特定權杖憑證，授權伺服器不一定會連帶刪除底層授權（用戶端日後仍可能免重新同意直接重連既有授權）；而呼叫 Grant Management `DELETE` 則是顯式終止整個底層授權本身，徹底解除使用者對該項存取的同意。
+
+### 3. API 錯誤回應
+
+依 [§6.4](https://openid.net/specs/oauth-v2-grant-management.html#section-6.4) 與 [§6.6](https://openid.net/specs/oauth-v2-grant-management.html#section-6.6)：
+
+| HTTP 狀態碼 | 情境說明                                                             |
+| ----------- | -------------------------------------------------------------------- |
+| `401`       | 缺少或無效的存取權杖（回傳 `invalid_token` 錯誤碼）                  |
+| `403`       | 用戶端未獲授權執行此操作（例如存取非己所有的 `grant_id` 或缺 scope） |
+| `404`       | 授權資源 URL 不存在（`grant_id` 未知或已刪除）                       |
+| `503`       | 授權伺服器負載過高，可附 `Retry-After` 標頭提示重試時機              |
+
+## 與 RAR（RFC 9396）及 FAPI 2.0 的搭配
+
+在傳統只使用扁平 `scope` 的情境中，漸進式授權往往仰賴授權伺服器默默把新舊 `scope` 累加在一起，既難追蹤也無法針對個別帳戶或交易條件調整。結合 **[Rich Authorization Requests（RFC 9396）](/extensions/rich-authorization-requests/)** 與 **[FAPI 2.0](/related/fapi/)** 時，Grant Management 補齊了關鍵的生命週期缺口：
+
+- **管理結構化 `authorization_details`**：當使用者在銀行同意畫面只勾選了 3 個帳戶中的 2 個（RAR 充實），用戶端事後能以 `GET /grants/{grant_id}` 確認目前授權內有效的所有 `authorization_details`（包含銀行端後續因法規或帳戶狀態變更而更新的項目，此時 `updated_by` 為 `"authorization_server"`，[§5.6.2](https://openid.net/specs/oauth-v2-grant-management.html#section-5.6.2)）。
+- **區分並存授權與覆寫授權**：透過 `create` 為不同帳務任務建立各自獨立、可分別撤銷的授權；需要調整範圍時則明確以 `merge` 疊加新權限，或以 `replace` 縮減為全新權限集合，不必猜測授權伺服器的隱含累加行為。
+- **子元件定址考量（[§8.2](https://openid.net/specs/oauth-v2-grant-management.html#section-8.2)）**：當 `authorization_details` 包含多個同類型結構化物件時，生態系需自行定義物件內識別碼（如 RAR 內含 `id`）或比對演算法，讓 `merge` 與元件級別更新有明確語意。
+
+## 探索中繼資料與安全、隱私考量
+
+### 授權伺服器中繼資料（[§7.1](https://openid.net/specs/oauth-v2-grant-management.html#section-7.1)）
+
+授權伺服器透過 [Authorization Server Metadata（RFC 8414）](/discovery/authorization-server-metadata/)宣告三個選用欄位：
+
+| 中繼資料欄位                         | 型別     | 說明                                                                                                   |
+| ------------------------------------ | -------- | ------------------------------------------------------------------------------------------------------ |
+| `grant_management_actions_supported` | 字串陣列 | 伺服器支援的動作清單，允許值為 `query`、`revoke`、`merge`、`replace`、`create`；省略表示不支援任何動作 |
+| `grant_management_endpoint`          | URL 字串 | Grant Management API 的端點基礎 URL                                                                    |
+| `grant_management_action_required`   | 布林值   | 若為 `true`，所有授權請求皆<strong>必須（MUST）</strong>指定 `grant_management_action`；預設 `false`   |
+
+### 安全與隱私重點（[§9–§10](https://openid.net/specs/oauth-v2-grant-management.html#section-9)）
+
+- **`grant_id` 是公開識別碼，不是密鑰（[§10](https://openid.net/specs/oauth-v2-grant-management.html#section-10)）**：由於 `grant_id` 會出現在授權請求中，實作**必須假設它可能外洩給攻擊者**。因此 Grant Management API 絕不能僅憑「知道 `grant_id`」就放行，必須嚴格驗證呼叫端的用戶端認證、存取權杖 scope，並確認該 `grant_id` 確實隸屬於提出請求的機密用戶端，否則回傳 `403`。
+- **`replace` 縮減權限與自含型權杖延遲（[§10](https://openid.net/specs/oauth-v2-grant-management.html#section-10)）**：使用 `replace` 時，新授權的權限集合未必包含舊權限；雖然規範要求作廢舊更新權杖，但若系統採用自含型 JWT 存取權杖且業務要求即時生效，授權伺服器應另行撤銷既有存取權杖，或搭配[權杖內省（RFC 7662）](/tokens/token-introspection/)等即時狀態查驗機制。
+- **防跨用戶端關聯與禁止內嵌個資（[§9](https://openid.net/specs/oauth-v2-grant-management.html#section-9)）**：`grant_id` 係針對特定「用戶端 × 資源擁有者」配對核發，且**絕不可從 `grant_id` 本身反推出任何個人可識別資訊（PII）或使用者身分**（同一組織下的跨平台多 `client_id` 若需共享授權，則可依 [§8.1](https://openid.net/specs/oauth-v2-grant-management.html#section-8.1) 透過 Sector Identifier URI 等機制管理）。
+
+## 參考資料
+
+- [OpenID Foundation: Grant Management for OAuth 2.0 (Implementer's Draft 1, `oauth-v2-grant-management-03`, 9 May 2023)](https://openid.net/specs/oauth-v2-grant-management.html)（[ID1 固定連結](https://openid.net/specs/oauth-v2-grant-management-ID1.html)）
+- [OpenID Foundation FAPI WG: Grant Management for OAuth 2.0 (Working Copy, 26 June 2026)](https://openid.bitbucket.io/fapi/oauth-v2-grant-management.html)
+- [OpenID Foundation: FAPI 2.0 Security Profile (Final)](https://openid.net/specs/fapi-security-profile-2_0-final.html)
+- [RFC 6749: The OAuth 2.0 Authorization Framework](https://www.rfc-editor.org/rfc/rfc6749)
+- [RFC 7009: OAuth 2.0 Token Revocation](https://www.rfc-editor.org/rfc/rfc7009)
+- [RFC 8414: OAuth 2.0 Authorization Server Metadata](https://www.rfc-editor.org/rfc/rfc8414)
+- [RFC 8707: Resource Indicators for OAuth 2.0](https://www.rfc-editor.org/rfc/rfc8707)
+- [RFC 9396: OAuth 2.0 Rich Authorization Requests](https://www.rfc-editor.org/rfc/rfc9396)
