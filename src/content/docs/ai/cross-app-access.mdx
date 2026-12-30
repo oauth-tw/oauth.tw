@@ -59,31 +59,20 @@ RFC 10092 為了涵蓋多雲工作負載、CI/CD 與企業 SSO 等多元情境�
 
 ## XAA 完整協定流程
 
-```text
-+--------+      +------------+    +------------+  +----------+
-| 用戶端 |      |  IdP 授權  |    |  資源授權  |  |資源伺服器|
-|(Client)|      |   伺服器   |    |   伺服器   |  |   (RS)   |
-+--------+      +------------+    +------------+  +----------+
-    |                 |                 |              |
-    |--(1) SSO 登入 ->|                 |              |
-    |  (OIDC / SAML)  |                 |              |
-    |<-(2) 身分斷言 --|                 |              |
-    | (含選用更新權杖)|                 |              |
-    |                 |                 |              |
-    |--(3) 權杖交換 ->|                 |              |
-    |  (RFC 8693,     |                 |              |
-    |   audience=AS,  |                 |              |
-    |   resource=RS)  |                 |              |
-    |<-(4) ID-JAG ----|                 |              |
-    |                 |                 |              |
-    |--(5) POST /token (RFC 7523) ----->|              |
-    |  (grant_type=jwt-bearer,          |              |
-    |   assertion=ID-JAG)               |              |
-    |<-(6) 驗證後核發 access_token -----|              |
-    |                 |                 |              |
-    |--(7) 持存取權杖呼叫受保護 API ------------------>|
-    |<-(8) 驗證存取權杖並回傳資源 ---------------------|
-    |                 |                 |              |
+```mermaid
+sequenceDiagram
+  participant C as 用戶端<br/>(Client)
+  participant I as IdP 授權<br/>伺服器
+  participant R as 資源授權<br/>伺服器
+  participant RS as 資源伺服器<br/>(RS)
+  C->>I: (1) SSO 登入<br/>(OIDC / SAML)
+  I-->>C: (2) 身分斷言<br/>（含選用更新權杖）
+  C->>I: (3) 權杖交換<br/>(RFC 8693,<br/>audience=AS,<br/>resource=RS)
+  I-->>C: (4) ID-JAG
+  C->>R: (5) POST /token (RFC 7523)<br/>(grant_type=jwt-bearer,<br/>assertion=ID-JAG)
+  R-->>C: (6) 驗證後核發 access_token
+  C->>RS: (7) 持存取權杖呼叫受保護 API
+  RS-->>C: (8) 驗證存取權杖並回傳資源
 ```
 
 > 若用戶端事先不知道目標資源授權伺服器與能力（例如 AI 代理首次呼叫外部 SaaS 工具），會在步驟（3）前先以 Protected Resource Metadata（[RFC 9728](https://www.rfc-editor.org/rfc/rfc9728)）與[授權伺服器 Metadata（RFC 8414）](/discovery/authorization-server-metadata/)探索目標端點，確認雙方支援 ID-JAG profile（[`draft-06` 附錄 A.4](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-identity-assertion-authz-grant-06#appendix-A.4)）。
@@ -158,12 +147,12 @@ Pragma: no-cache
 
 失敗時，[`draft-06` §4.3.4.3](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-identity-assertion-authz-grant-06#section-4.3.4.3) 與 [§9.3](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-identity-assertion-authz-grant-06#section-9.3) 區分了四種關鍵錯誤碼，讓用戶端知道該如何處置：
 
-| 錯誤碼                             | 意義                                                                                          | 用戶端處置建議                                    |
-| ---------------------------------- | --------------------------------------------------------------------------------------------- | ------------------------------------------------- |
-| `invalid_request`                  | `subject_token` 驗證失敗（過期、格式錯誤、受眾不符或更新權杖已撤銷）                          | 重新取得身分斷言或更新權杖後重試                  |
-| `access_denied`                    | `subject_token` 有效，但管理員政策未授權該用戶端或使用者存取目標（刻意不用 `invalid_target`） | 重發斷言無效，需透過存取申請或 IGA 流程開通權限   |
-| `invalid_target`                   | `audience` 無信任關係，或 `resource` 不受該資源授權伺服器管轄                                 | 修正目標參數，重發斷言無效                        |
-| `insufficient_user_authentication` | 使用者當前的驗證強度不足（類似 [RFC 9470](https://www.rfc-editor.org/rfc/rfc9470) 進階驗證）  | 將使用者導回 IdP 完成進階驗證（如 MFA）後重新交換 |
+| 錯誤碼                             | 意義                                                                                                                                           | 用戶端處置建議                                    |
+| ---------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------- |
+| `invalid_request`                  | `subject_token` 驗證失敗（過期、格式錯誤、受眾不符或更新權杖已撤銷）                                                                           | 重新取得身分斷言或更新權杖後重試                  |
+| `access_denied`                    | `subject_token` 有效，但管理員政策未授權該用戶端或使用者存取目標（刻意不用 `invalid_target`）                                                  | 重發斷言無效，需透過存取申請或 IGA 流程開通權限   |
+| `invalid_target`                   | `audience` 無信任關係，或 `resource` 不受該資源授權伺服器管轄                                                                                  | 修正目標參數，重發斷言無效                        |
+| `insufficient_user_authentication` | 使用者當前的驗證強度不足（類似 [Step-up 驗證挑戰](/extensions/step-up-authentication/)〔[RFC 9470](https://www.rfc-editor.org/rfc/rfc9470)〕） | 將使用者導回 IdP 完成進階驗證（如 MFA）後重新交換 |
 
 ### 第二步：向資源授權伺服器兌換存取權杖（RFC 7523）
 
@@ -314,7 +303,7 @@ ID-JAG 是一張由 IdP 簽署的 [JWT](/tokens/jwt/)，其標頭的 `typ` <stro
 根據 [`draft-06` §9.4](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-identity-assertion-authz-grant-06#section-9.4)：
 
 - IdP <strong>絕對不能（MUST NOT）</strong>憑自己簽發的 ID-JAG 核發存取權杖，除非明確設定允許（且不得授予比直接核發更高的權限，並應在核發 ID-JAG 時即完成所有同意與驗證檢查）。
-- 若架構涉及多跳（multi-hop）呼叫，同一張 ID-JAG <strong>絕對不能（MUST NOT）</strong>重複作為另一個下游資源授權伺服器的授權許可；後續每一跳<strong>可以（MAY）</strong>由該下游資源授權伺服器所信任的 IdP 核發新的 ID-JAG，或<strong>可以（MAY）</strong>改用其他授權機制。
+- 若架構涉及多跳（multi-hop）呼叫，同一張 ID-JAG <strong>絕對不能（MUST NOT）</strong>重複作為另一個下游資源授權伺服器的授權許可；後續每一跳<strong>可以（MAY）</strong>由該下游資源授權伺服器所信任的 IdP 核發新的 ID-JAG，或<strong>可以（MAY）</strong>改用其他授權機制。若是同一個信任網域內部的多跳微服務呼叫鏈，則可搭配 [Transaction Tokens（Txn-Tokens）](/ai/transaction-tokens/)傳遞不可變的交易脈絡。
 
 ### 4. 綁定發送者（DPoP 與 mTLS）
 

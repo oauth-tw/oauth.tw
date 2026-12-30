@@ -42,21 +42,19 @@ sidebar:
 2. 以 `HttpOnly` Cookie Session 與瀏覽器溝通，將存取權杖與更新權杖保管在伺服器端，絕不暴露給瀏覽器。
 3. 作為反向代理（Proxy），將瀏覽器發來的 API 請求剝除 Cookie、換上對應的 `Authorization: Bearer` 存取權杖後轉發給資源伺服器。
 
-```text
-+------------+          +------------+          +------------+
-|  瀏覽器端  |          |    BFF     |          | 授權／資源 |
-|   (SPA)    |          |(機密用戶端)|          |   伺服器   |
-+------------+          +------------+          +------------+
-      |                       |                       |
-      |--(1) 檢查或觸發登入 ->|                       |
-      |<-(2) 導向 AS 授權 ----|--(3) 換取並保管權杖 ->|
-      |<-(4) 設定 HttpOnly Cookie                     |
-      |                       |                       |
-      |--(5) API 請求 ------->|                       |
-      |      (附帶 Cookie)    |--(6) 附上 Bearer ---->|
-      |                       |      存取權杖轉發     |
-      |<-(8) 回傳 API 結果 ---|<-(7) 回傳資源 --------|
-      |                       |                       |
+```mermaid
+sequenceDiagram
+  participant S as 瀏覽器端<br/>(SPA)
+  participant F as BFF<br/>（機密用戶端）
+  participant A as 授權／資源<br/>伺服器
+  S->>F: (1) 檢查或觸發登入
+  F-->>S: (2) 導向 AS 授權
+  F->>A: (3) 換取並保管權杖
+  F-->>S: (4) 設定 HttpOnly Cookie
+  S->>F: (5) API 請求<br/>（附帶 Cookie）
+  F->>A: (6) 附上 Bearer<br/>存取權杖轉發
+  A-->>F: (7) 回傳資源
+  F-->>S: (8) 回傳 API 結果
 ```
 
 ### BFF 的規範要求

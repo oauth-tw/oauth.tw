@@ -111,30 +111,19 @@ Cache-Control: no-store
 
 在多資源情境下，最推薦的實作模式是「**授權時一次取得多個資源的同意，換取權杖時逐一縮減為單一受眾**」。以下序列圖展示 [RFC 8707 §2.1–§2.2](https://www.rfc-editor.org/rfc/rfc8707#section-2.2) 範例的完整互動流程：
 
-```text
-+--------+               +------------+           +----------+
-| 用戶端 |               | 授權伺服器 |           |資源伺服器|
-|(Client)|               |    (AS)    |           |   (RS)   |
-+--------+               +------------+           +----------+
-    |                          |                        |
-    |--(1) GET /authorize ---->|                        |
-    |  (resource=cal &         |                        |
-    |   resource=contacts)     |                        |
-    |<-(2) 302 回呼 (code) ----|                        |
-    |                          |                        |
-    |--(3) POST /token ------->|                        |
-    |  (code + resource=cal)   |                        |
-    |<-(4) AT(aud=cal) + RT ---|                        |
-    |  (RT 綁定完整授權)       |                        |
-    |                          |                        |
-    |--(5) 帶 AT(aud=cal) 呼叫行事曆 API -------------->|
-    |                          |                        |
-    |--(6) POST /token ------->|                        |
-    |  (RT+resource=contacts)  |                        |
-    |<-(7) AT(aud=contacts) ---|                        |
-    |                          |                        |
-    |--(8) 帶 AT(aud=contacts) 呼叫聯絡人 API --------->|
-    |                          |                        |
+```mermaid
+sequenceDiagram
+  participant C as 用戶端<br/>(Client)
+  participant AS as 授權伺服器<br/>(AS)
+  participant RS as 資源伺服器<br/>(RS)
+  C->>AS: (1) GET /authorize<br/>(resource=cal &<br/>resource=contacts)
+  AS-->>C: (2) 302 回呼 (code)
+  C->>AS: (3) POST /token<br/>(code + resource=cal)
+  AS-->>C: (4) AT(aud=cal) + RT<br/>（RT 綁定完整授權）
+  C->>RS: (5) 帶 AT(aud=cal) 呼叫行事曆 API
+  C->>AS: (6) POST /token<br/>(RT+resource=contacts)
+  AS-->>C: (7) AT(aud=contacts)
+  C->>RS: (8) 帶 AT(aud=contacts) 呼叫聯絡人 API
 ```
 
 ### 步驟 3–4：以授權碼換取專供行事曆使用的存取權杖
