@@ -100,7 +100,7 @@ ID Token 透過以下標準化聲明（Claims）直接解決了前述的所有�
 ## 我該選哪一個？
 
 - **只需要呼叫第三方 API**（例如背景同步使用者的雲端硬碟檔案，不需要將該帳號作為你系統的登入身分）➔ 使用 **OAuth 2.0 / 2.1**。
-- **需要實作「使用者登入／單一登入（SSO）」**，或同時需要登入並存取 API ➔ 使用 **OpenID Connect**（底層依然是 OAuth 2.0 / 2.1 的授權碼＋PKCE 流程，只是加上 `openid` scope 與 ID Token 驗證）。
+- **需要實作「使用者登入／單一登入（SSO）」**，或同時需要登入並存取 API ➔ 使用 **OpenID Connect**（底層依然是 OAuth 2.0 / 2.1 的授權碼＋PKCE 流程，只是加上 `openid` scope 與 ID Token 驗證；協定細節見 [OpenID Connect Core](/oidc/core/)）。
 
 本文部分內容改寫自 Justin Richer 所撰寫的〈[End User Authentication with OAuth 2.0](https://oauth.net/articles/authentication/)〉（oauth.net），依 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) 授權翻譯並修改。
 

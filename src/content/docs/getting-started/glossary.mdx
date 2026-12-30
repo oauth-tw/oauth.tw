@@ -48,3 +48,8 @@ sidebar:
 | Dynamic Client Registration   | 動態用戶端註冊              | 用戶端透過 API 向授權伺服器註冊並取得 `client_id`，RFC 7591            |
 | Client ID Metadata Document   | Client ID Metadata Document | 不翻譯，簡稱 CIMD；託管於 HTTPS URL 的用戶端 metadata JSON 文件        |
 | Client Identifier URL         | 用戶端識別碼 URL            | 作為 `client_id` 並指向 Client ID Metadata Document 的 HTTPS URL       |
+| OpenID Provider (OP)          | OpenID Provider             | OIDC 中驗證終端使用者並核發 ID Token 的授權伺服器                      |
+| Relying Party (RP)            | 依賴方                      | OIDC 中要求驗證終端使用者並接收聲明的用戶端                            |
+| End-User                      | 終端使用者                  | 參與驗證與授權的自然人（資源擁有者）                                   |
+| UserInfo Endpoint             | UserInfo 端點               | OIDC 中以存取權杖查詢終端使用者聲明的受保護資源                        |
+| Subject Identifier            | 主體識別碼                  | 簽發者內唯一且永不重複指派的使用者識別碼，對應 `sub`                   |
