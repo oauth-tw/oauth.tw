@@ -6,17 +6,17 @@ sidebar:
   label: Resource Indicators
 ---
 
-> 本文主要依據 RFC 8707，另引用 RFC 3986、RFC 6749、RFC 6750、RFC 7519、RFC 7644、RFC 7662、RFC 8693、RFC 9068、RFC 9101、RFC 9396、RFC 9700、RFC 9728 與 `draft-ietf-oauth-v2-1-18`，內容查證於 2026 年 12 月。
+> 本文主要依據 RFC 8707，另引用 RFC 3986、RFC 6749、RFC 6750、RFC 7519、RFC 7644、RFC 7662、RFC 8693、RFC 9068、RFC 9101、RFC 9396、RFC 9700、RFC 9728、`draft-ietf-oauth-v2-1-18` 與 MCP `2026-07-28` 版 Authorization 規格，內容查證於 2026 年 12 月。
 
 當同一台授權伺服器（Authorization Server）同時服務多個獨立的資源伺服器（Resource Server，例如行事曆 API、聯絡人 API 與帳務 API）時，傳統 OAuth 2.0（[RFC 6749](https://www.rfc-editor.org/rfc/rfc6749)）並沒有標準方式讓用戶端（Client）明確告知「這張[存取權杖（Access Token）](/tokens/access-tokens/)打算拿去呼叫哪一個受保護資源」。
 
-定義於 [RFC 8707](https://www.rfc-editor.org/rfc/rfc8707)（Standards Track）的<strong>資源識別參數（Resource Indicators for OAuth 2.0）</strong>，透過在授權請求與權杖請求中加入標準的 `resource` 參數，取代過去各家自訂的專有參數（如 `audience`），讓授權伺服器能準確判斷權杖的預期接收者（[RFC 8707 §1](https://www.rfc-editor.org/rfc/rfc8707#section-1)）。
+定義於 [RFC 8707](https://www.rfc-editor.org/rfc/rfc8707)（Standards Track）的<strong>資源識別參數（Resource Indicators for OAuth 2.0）</strong>，透過在授權請求與權杖請求中加入標準的 `resource` 參數，取代過去各家自訂的專有參數，讓授權伺服器能準確判斷權杖的預期接收者（[RFC 8707 §1](https://www.rfc-editor.org/rfc/rfc8707#section-1)）；在此之前，各廠商往往得自行擴充非標準參數（常見如 `audience`）。
 
 ## 為什麼需要 Resource Indicators？
 
 知道目標受保護資源的身分，對安全性與架構彈性都至關重要（[RFC 8707 §1](https://www.rfc-editor.org/rfc/rfc8707#section-1)）：
 
-- **落實受眾限制（Audience Restriction），防止跨資源權杖重放**：[Bearer 權杖](/tokens/bearer-tokens/)只要被持有就能使用。[RFC 6750 §5.2](https://www.rfc-editor.org/rfc/rfc6750#section-5.2) 與 [RFC 9700 §2.3](/security/oauth-best-practice/) 都要求把存取權杖的預期受眾限定在特定資源伺服器；否則當用戶端把一張無受眾限制的權杖送給資源伺服器 A 時，遭入侵或惡意的資源伺服器 A 就能拿這張權杖去冒名呼叫資源伺服器 B。
+- **落實受眾限制（Audience Restriction），防止跨資源權杖重放**：[Bearer 權杖](/tokens/bearer-tokens/)只要被持有就能使用。[RFC 6750 §5.2](https://www.rfc-editor.org/rfc/rfc6750#section-5.2) 與 [RFC 9700 §2.3](https://www.rfc-editor.org/rfc/rfc9700#section-2.3)（詳見 [OAuth 2.0 安全最佳實務](/security/oauth-best-practice/)）都建議把存取權杖的預期受眾限定在特定資源伺服器；否則當用戶端把一張無受眾限制的權杖送給資源伺服器 A 時，遭入侵或惡意的資源伺服器 A 就能拿這張權杖去冒名呼叫資源伺服器 B。
 - **依目標資源量身打造權杖格式與加密**：不同資源伺服器可能需要不同的聲明內容、權杖格式（不透明參考型權杖或 [JWT 存取權杖](/tokens/jwt-access-tokens/)），或是用該資源伺服器專屬的公鑰加密整張權杖或敏感欄位。若授權伺服器不知道接收者是誰，就無從決定要套用哪一套加密金鑰與組態。
 - **避免把 `scope` 過度超載**：[`scope`](/getting-started/scope/)（[RFC 6749 §3.3](https://www.rfc-editor.org/rfc/rfc6749#section-3.3)）原本設計用來表達「要執行什麼操作（what）」（例如 `email`、`channels:read`），而不是「要在哪個伺服器行使權限（where）」。強行把資源網址或服務名稱塞進 `scope` 既難以互通，在多租戶與動態探索場景下也難以維護。
 
@@ -220,7 +220,7 @@ Cache-Control: no-store
 
 根據 [RFC 8707 §2](https://www.rfc-editor.org/rfc/rfc8707#section-2)，授權伺服器<strong>應該（SHOULD）</strong>將核發的存取權杖受眾限制在 `resource` 所指明的資源上。受眾限制可透過 [JWT（RFC 7519）](/tokens/jwt/)的 `aud` 聲明，或[權杖內省（RFC 7662）](/tokens/token-introspection/)回應中的頂層 `aud` 欄位傳達給資源伺服器；授權伺服器可以直接採用 `resource` 原值作為 `aud`，也可以將其對應為該資源較通用的 URI 或抽象識別碼。
 
-在 [JWT 格式的存取權杖（RFC 9068 §3）](/tokens/jwt-access-tokens/)中，這層對應被進一步具體化：
+在 [JWT 格式的存取權杖](/tokens/jwt-access-tokens/)（[RFC 9068 §3](https://www.rfc-editor.org/rfc/rfc9068#section-3)）中，這層對應被進一步具體化：
 
 - 請求帶有 `resource` 參數時，核發的 JWT `aud` <strong>應該（SHOULD）</strong>與之相同。
 - 未帶 `resource` 時，授權伺服器<strong>必須（MUST）</strong>套用預設資源識別碼；若多個 `scope` 對應到不同預設資源，則<strong>應該（SHOULD）</strong>回傳 `invalid_scope`。
@@ -228,19 +228,19 @@ Cache-Control: no-store
 
 ### 與其他 OAuth 規格的搭配
 
-- **[受保護資源 Metadata（RFC 9728）](/discovery/protected-resource-metadata/)**：用戶端先從資源伺服器取得 metadata 中的 `resource` 識別碼（RFC 9728 §1.2 要求用於 metadata 探索的識別碼採 `https` scheme），再於後續授權與權杖請求中將該識別碼放入 RFC 8707 的 `resource` 參數。[RFC 9728 §7.4](https://www.rfc-editor.org/rfc/rfc9728#section-7.4) 明確<strong>建議（RECOMMENDED）</strong>使用受保護資源 Metadata 時一併採用 RFC 8707 與受眾受限存取權杖，防止惡意資源伺服器誘導用戶端申請可跨站重放的權杖。
-- **[MCP 授權](/ai/mcp/)**：Model Context Protocol 強制要求 MCP 用戶端在授權請求與權杖請求都帶上目標 MCP 伺服器的規範 URI 作為 `resource`，並規定 MCP 伺服器必須驗證權杖受眾為自己、嚴格禁止權杖透傳（Token Passthrough）。
-- **[權杖交換（RFC 8693）](/tokens/token-exchange/)**：RFC 8693 §2.1 同樣支援可重複的 `resource` 參數（絕對 URI、不得含 fragment），並另提供代表邏輯服務名稱的 `audience` 參數；無法核發目標權杖時同樣使用 `invalid_target` 錯誤碼。
+- **[受保護資源 Metadata（RFC 9728）](/discovery/protected-resource-metadata/)**：用戶端先從資源伺服器取得 metadata 中的 `resource` 識別碼（[RFC 9728 §1.2](https://www.rfc-editor.org/rfc/rfc9728#section-1.2) 要求用於 metadata 探索的識別碼採 `https` scheme），再於後續授權與權杖請求中將該識別碼放入 RFC 8707 的 `resource` 參數。[RFC 9728 §7.4](https://www.rfc-editor.org/rfc/rfc9728#section-7.4) 明確<strong>建議（RECOMMENDED）</strong>使用受保護資源 Metadata 時一併採用 RFC 8707 與受眾受限存取權杖，防止惡意資源伺服器誘導用戶端申請可跨站重放的權杖。
+- **[MCP 授權](/ai/mcp/)**：[Model Context Protocol `2026-07-28` Authorization 規格](https://modelcontextprotocol.io/specification/2026-07-28/basic/authorization)強制要求 MCP 用戶端在授權請求與權杖請求都帶上目標 MCP 伺服器的規範 URI 作為 `resource`，並規定 MCP 伺服器必須驗證權杖受眾為自己、嚴格禁止權杖透傳（Token Passthrough）。
+- **[權杖交換（RFC 8693）](/tokens/token-exchange/)**：[RFC 8693 §2.1](https://www.rfc-editor.org/rfc/rfc8693#section-2.1) 同樣支援可重複的 `resource` 參數（絕對 URI、不得含 fragment），並另提供代表邏輯服務名稱的 `audience` 參數；無法核發目標權杖時同樣回傳 `invalid_target` 錯誤碼（[RFC 8693 §2.2.2](https://www.rfc-editor.org/rfc/rfc8693#section-2.2.2)）。
 
 ## 安全與隱私考量（RFC 8707 §3–§4）
 
-在實作與部署 Resource Indicators 時，應留意 [RFC 8707 §3](https://www.rfc-editor.org/rfc/rfc8707#section-3) 與 [§4](https://www.rfc-editor.org/rfc/rfc8707#section-4) 提出的五項重點：
+在實作與部署 Resource Indicators 時，以下五項重點整理自 [RFC 8707 §3](https://www.rfc-editor.org/rfc/rfc8707#section-3)、[§4](https://www.rfc-editor.org/rfc/rfc8707#section-4)，並補充 [RFC 9700 §2.3](https://www.rfc-editor.org/rfc/rfc9700#section-2.3)：
 
-1. **多租戶環境務必包含租戶識別片段**：若同一台主機託管多個租戶或使用者內容，`resource` URI 應包含足以辨識租戶的區段（例如路徑元件 `https://api.example.com/tenants/acme/`），避免租戶 A 取得的有效權杖被拿來存取租戶 B 的資源。
-2. **權杖請求建議僅帶單一 `resource`**：雖然規範允許在單次權杖請求中重複帶入多個 `resource`，但 RFC 8707 §3 建議在權杖請求時只指定單一資源。一旦一張 Bearer 權杖同時具有多個受眾，這組資源伺服器中的任何一台都能拿該權杖去存取其他資源伺服器，前提是它們彼此高度互信；且授權伺服器本來就可能拒絕或無法簽發多受眾權杖。
+1. **多租戶環境務必包含租戶識別區段**：若同一台主機託管多個租戶或使用者內容，`resource` URI 應包含足以辨識租戶的區段（例如路徑元件 `https://api.example.com/tenants/acme/`），避免租戶 A 取得的有效權杖被拿來存取租戶 B 的資源。
+2. **權杖請求建議僅帶單一 `resource`**：雖然規範允許在單次權杖請求中重複帶入多個 `resource`，但 RFC 8707 §3 建議在權杖請求時只指定單一資源。一旦一張 Bearer 權杖同時具有多個受眾，這組資源伺服器中的任何一台都能拿該權杖去存取其他資源伺服器，因此只有相關各方高度互信時才適合使用多受眾權杖；此外，授權伺服器也可能不願意或無法核發多資源權杖。
 3. **優先使用網路可定址的 URI**：可行時，`resource` 應對應到受保護資源的實際網路位址（例如 `https://api.example.com/app/`），讓用戶端能驗證即將送出權杖的網路端點確實控制該位址，降低權杖遭惡意端點釣走的風險。若採用抽象識別碼，用戶端必須自行透過帶外方式確認目標網路端點是該識別碼的合法受眾。
 4. **資源伺服器務必嚴格驗證 `aud`**：僅由用戶端送出 `resource` 與授權伺服器寫入 `aud` 仍不足夠；依 [RFC 9700 §2.3](https://www.rfc-editor.org/rfc/rfc9700#section-2.3)，每個資源伺服器在處理每筆請求時都必須驗證權杖受眾包含自己，否則<strong>必須（MUST）</strong>拒絕服務。
-5. **隱私權衡（[§4](https://www.rfc-editor.org/rfc/rfc8707#section-4)）**：在未使用權杖內省的部署（例如資源伺服器本地驗簽 JWT 存取權杖）中，原本授權伺服器未必知道使用者每次實際呼叫了哪個細部資源；引入 `resource` 參數後，授權伺服器將能以更細的粒度觀察使用者與用戶端的存取對象，設計系統時應納入隱私評估。
+5. **隱私權衡（[§4](https://www.rfc-editor.org/rfc/rfc8707#section-4)）**：在未使用權杖內省的部署（例如資源伺服器本地驗簽 JWT 存取權杖）中，原本授權伺服器未必知道使用者每次實際呼叫了哪個細部資源；引入 `resource` 參數後，授權伺服器可能以更細的粒度觀察使用者與用戶端的存取對象，設計系統時應納入隱私評估。
 
 ## 參考資料
 
@@ -258,3 +258,4 @@ Cache-Control: no-store
 - [RFC 9700: Best Current Practice for OAuth 2.0 Security](https://www.rfc-editor.org/rfc/rfc9700)
 - [RFC 9728: OAuth 2.0 Protected Resource Metadata](https://www.rfc-editor.org/rfc/rfc9728)
 - [The OAuth 2.1 Authorization Framework (`draft-ietf-oauth-v2-1-18`)](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-18)
+- [Model Context Protocol Specification (`2026-07-28`): Authorization](https://modelcontextprotocol.io/specification/2026-07-28/basic/authorization)
