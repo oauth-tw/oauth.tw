@@ -60,7 +60,7 @@ sidebar:
 
 1. **強制使用 PKCE**：無論是公開用戶端還是機密用戶端，使用授權碼流程時都必須搭配 PKCE（RFC 7636），確保即使授權碼在重新導向過程中被攔截，攻擊者也無法兌換成存取權杖。
 2. **嚴格比對重新導向 URI**：授權伺服器必須要求預先註冊完整的重新導向 URI（Redirect URI），並進行精確字串比對（Exact String Matching）。
-3. **限制更新權杖（Refresh Token）**：發給公開用戶端的更新權杖若外洩，攻擊者不需用戶端憑證就能直接換取新權杖。因此 OAuth 2.1 與 RFC 9700 規定，公開用戶端的更新權杖<strong>必須（MUST）</strong>是綁定發送者的權杖（Sender-Constrained Token，如 DPoP），或是採用單次使用輪替（Refresh Token Rotation）。
+3. **限制更新權杖（Refresh Token）**：發給公開用戶端的更新權杖若外洩，攻擊者不需用戶端憑證就能直接換取新權杖。因此 OAuth 2.1 與 [RFC 9700](/security/oauth-best-practice/) 規定，公開用戶端的更新權杖<strong>必須（MUST）</strong>是綁定發送者的權杖（Sender-Constrained Token，如 DPoP），或是採用單次使用輪替（Refresh Token Rotation）。
 
 ## 參考資料
 
