@@ -46,7 +46,7 @@ sidebar:
 
 <Aside type="note" title="可驗證請求來源與完整性時的補充規定">
 
-上述「唯一例外」指的是放寬預先註冊 URI 的比對規則。除此之外，[RFC 9700 §4.1.3](https://www.rfc-editor.org/rfc/rfc9700#section-4.1.3) 另外提供一項針對特定機制的補充規定：當授權伺服器透過經用戶端認證的 PAR（[RFC 9126](https://www.rfc-editor.org/rfc/rfc9126)）或 JAR（[RFC 9101](https://www.rfc-editor.org/rfc/rfc9101)）已能驗證授權請求的來源與完整性時，<strong>可以（MAY）</strong>直接信任請求中的 `redirect_uri` 而免除額外比對。
+上述「唯一例外」指的是放寬預先註冊 URI 的比對規則。除此之外，[RFC 9700 §4.1.3](https://www.rfc-editor.org/rfc/rfc9700#section-4.1.3) 另外提供一項針對特定機制的補充規定：當授權伺服器透過經用戶端認證的 [PAR](/security/pushed-authorization-requests/)（[RFC 9126](https://www.rfc-editor.org/rfc/rfc9126)）或 JAR（[RFC 9101](https://www.rfc-editor.org/rfc/rfc9101)）已能驗證授權請求的來源與完整性時，<strong>可以（MAY）</strong>直接信任請求中的 `redirect_uri` 而免除額外比對。
 
 </Aside>
 
@@ -150,7 +150,7 @@ RFC 3986 與 WHATWG 標準都會將 `@` 之前視為 userinfo、把 `attacker.ex
 ### 授權伺服器（Authorization Server）
 
 1. **強制註冊完整 URI 並執行精確字串比對**：要求所有用戶端預先註冊完整 `redirect_uri`，以 [RFC 3986 §6.2.1](https://www.rfc-editor.org/rfc/rfc3986#section-6.2.1) 簡易字串比對驗證（僅原生 App Loopback 連接埠例外），並禁止 `http` Scheme（Loopback 例外，[RFC 9700 §2.6](https://www.rfc-editor.org/rfc/rfc9700#section-2.6)）。對於私有 URI Scheme，<strong>應該（SHOULD）</strong>強制反向網域名稱格式，至少<strong>應該（SHOULD）</strong>拒絕不含句點（`.`）的 Scheme（[`draft-ietf-oauth-v2-1-18` §2.3.1](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-18#section-2.3.1)）。
-2. **絕不將錯誤重導向未經驗證的 `redirect_uri`**：當授權請求因缺少、無效或不符的 `redirect_uri`（或缺少／無效的 `client_id`）驗證失敗時，授權伺服器<strong>絕對不能（MUST NOT）</strong>自動將使用者代理重新導向至該無效 URI，而<strong>應該（SHOULD）</strong>直接在授權伺服器頁面通知使用者錯誤（[RFC 6749 §3.1.2.4](https://www.rfc-editor.org/rfc/rfc6749#section-3.1.2.4)、[§4.1.2.1](https://www.rfc-editor.org/rfc/rfc6749#section-4.1.2.1)、[`draft-ietf-oauth-v2-1-18` §2.3.5](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-18#section-2.3.5)、[§4.1.2.1](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-18#section-4.1.2.1)；OAuth 2.1 草案另規定直接回傳錯誤給使用者代理時<strong>應該（SHOULD）</strong>使用 HTTP `400 Bad Request`）。
+2. **絕不將錯誤重導向未經驗證的 `redirect_uri`**：當授權請求因缺少、無效或不符的 `redirect_uri`（或缺少／無效的 `client_id`）驗證失敗時，授權伺服器<strong>絕對不能（MUST NOT）</strong>自動將使用者代理重新導向至該無效 URI，而<strong>應該（SHOULD）</strong>直接在授權伺服器頁面通知使用者錯誤（[RFC 6749 §3.1.2.4](https://www.rfc-editor.org/rfc/rfc6749#section-3.1.2.4)、[§4.1.2.1](https://www.rfc-editor.org/rfc/rfc6749#section-4.1.2.1)、[`draft-ietf-oauth-v2-1-18` §2.3.5](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-18#section-2.3.5)、[§4.1.2.1](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-18#section-4.1.2.1)；OAuth 2.1 草案另規定直接回傳錯誤給使用者代理時<strong>應該（SHOULD）</strong>使用 HTTP `400 Bad Request`，相關錯誤碼排查見[常見錯誤碼與排查](/troubleshooting/error-codes/)）。
 3. **先認證使用者再評估是否自動轉導**：面對已註冊但未必可信的 `redirect_uri`，授權伺服器<strong>必須（MUST）</strong>先完成使用者認證（除靜默認證情境外，必要時提示輸入憑證）再重新導向，並依風險評估決定是否信任目標 URI；授權伺服器<strong>應該（SHOULD）</strong>只在信任目標 URI 時才自動重新導向，否則<strong>可以（MAY）</strong>提示使用者自行決定（[RFC 9700 §4.11.2](https://www.rfc-editor.org/rfc/rfc9700#section-4.11.2)、[`draft-ietf-oauth-v2-1-18` §7.13.2](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-18#section-7.13.2)）。
 4. **阻止瀏覽器重新附加 Fragment（選用）**：發送 HTTP 重新導向時，伺服器<strong>可以（MAY）</strong>在 `Location` 標頭附上任意佔位 fragment（例如 `#_`），阻止瀏覽器將原網址的 fragment 重新附加到轉導目標（[RFC 9700 §4.1.3](https://www.rfc-editor.org/rfc/rfc9700#section-4.1.3)）。
 

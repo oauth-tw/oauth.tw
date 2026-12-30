@@ -86,3 +86,6 @@ sidebar:
 | Workload Identity Provider                          | 工作負載身分提供者                  | 平台中負責為工作負載簽發 Workload Authorization Grant 的元件                                                                |
 | Agent Identifier                                    | 代理識別碼                          | 工作負載在單一工作負載身分提供者內唯一、不透明且永不重新指派的識別碼，對應 `sub`                                            |
 | JARM                                                | JARM                                | JWT Secured Authorization Response Mode；將授權回應參數封裝於簽章 JWT 的回應模式                                            |
+| Pushed Authorization Requests (PAR)                 | 推送授權請求（PAR）                 | 用戶端先透過後端通道推送授權請求參數以換取 `request_uri` 的機制，RFC 9126                                                   |
+| JWT-Secured Authorization Request (JAR)             | JWT 安全授權請求（JAR）             | 以簽章或加密的 JWT（Request Object）保護授權請求參數的規範，RFC 9101                                                        |
+| Request Object                                      | Request Object                      | 不翻譯；承載授權請求參數聲明的 JWS 或 JWE JWT，RFC 9101 §2.1、OIDC Core §6                                                  |
