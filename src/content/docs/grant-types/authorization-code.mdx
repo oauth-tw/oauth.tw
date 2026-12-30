@@ -188,6 +188,8 @@ Cache-Control: no-store
 2. **透過 `state` 防護**：傳統作法是在發起授權請求時產生一個不可預測、單次使用的隨機雜湊值放入 `state` 參數，並透過加密 Cookie 或伺服器端 Session 將它安全綁定至當前的瀏覽器（User Agent）。當瀏覽器帶著 `code` 與 `state` 回到 `redirect_uri` 時，用戶端必須核對回傳的 `state` 是否與當前瀏覽器綁定的值相符。
 3. **PKCE 提供的 CSRF 防護**：[RFC 9700 §2.1](https://www.rfc-editor.org/rfc/rfc9700#section-2.1) 指出，如果用戶端已確保授權伺服器支援並強制執行 PKCE（且 `code_verifier` 同樣為單次交易專屬並安全綁定至該瀏覽器 Session），則用戶端<strong>可以（MAY）</strong>依賴 PKCE 來提供 CSRF 防護。實務上，許多用戶端仍會同時使用 PKCE 與 `state`（用 `state` 保存登入前頁面路徑等應用層狀態並做雙重檢查）。
 
+關於授權回應 CSRF 攻擊流程、`state`／PKCE／OIDC `nonce` 防護邊界比較，以及工作階段綁定與一次性驗證實務，請參閱 [CSRF 與 state 參數](/security/csrf-and-state/)。
+
 ## 參考資料
 
 - [RFC 6749: The OAuth 2.0 Authorization Framework §4.1 - Authorization Code Grant](https://www.rfc-editor.org/rfc/rfc6749#section-4.1)
