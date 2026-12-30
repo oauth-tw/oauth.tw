@@ -76,7 +76,7 @@ OAuth 2.0 與 2.1 核心規格**沒有**定義任何特定的 `scope` 字串值�
 - **依「資源＋操作」切分粒度**：常見的命名慣例包括 `資源:操作`（如 `repo:read`、`issues:write`）或 `資源.操作`（如 `contacts.readonly`、`calendar.events`）。將讀取（read）與寫入／修改（write）分開，讓只需要顯示資料的用戶端不必申請修改權限。
 - **遵循最小權限原則（Least Privilege）**：避免設計一個包山包海的 `all` 或 `admin` scope 給一般第三方用戶端。當存取權杖外洩時，受限的 `scope` 是控制損害範圍的第一道防線。
 - **漸進式授權（Incremental Authorization）**：用戶端不應該在使用者第一次連線時就一口氣索取所有可能用到的 `scope`。建議只在需要執行特定功能時（例如使用者點擊「匯入通訊錄」按鈕），才發起新的授權請求追加所需的 `scope`。
-- **複雜結構化授權改用 RAR**：由於 `scope` 只是靜態的字串清單，不適合表達「允許從帳戶 A 轉帳新台幣 500 元給帳戶 B」這類帶有交易金額與目標參數的動態細粒度權限。遇到這類情境，建議搭配 Rich Authorization Requests（RAR，[RFC 9396](https://www.rfc-editor.org/rfc/rfc9396)）使用 `authorization_details` 參數。
+- **複雜結構化授權改用 RAR**：由於 `scope` 只是靜態的字串清單，不適合表達「允許從帳戶 A 轉帳新台幣 500 元給帳戶 B」這類帶有交易金額與目標參數的動態細粒度權限。遇到這類情境，建議搭配 [Rich Authorization Requests（RAR，RFC 9396）](/extensions/rich-authorization-requests/)使用 `authorization_details` 參數。
 
 ## 同意畫面（Consent Screen）與安全考量
 
