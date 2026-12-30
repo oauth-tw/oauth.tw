@@ -9,7 +9,7 @@ sidebar:
 
 所謂<strong>原生應用程式（Native Application）</strong>，是指由使用者安裝到自己裝置（智慧型手機、平板或個人電腦）上執行的應用程式，包含以網頁技術封裝的混合式應用（Hybrid App）（[RFC 8252 §3](https://www.rfc-editor.org/rfc/rfc8252#section-3)）。
 
-由於應用程式安裝在使用者裝置上，任何預先打包在程式內的靜態憑證都可能被逆向工程擷取，因此原生應用程式屬於<strong>[公開用戶端（Public Client）](/getting-started/client-types/)</strong>（[RFC 6749 §2.1](https://www.rfc-editor.org/rfc/rfc6749#section-2.1)、[RFC 8252 §8.4](https://www.rfc-editor.org/rfc/rfc8252#section-8.4)；以[動態用戶端註冊（RFC 7591）](https://www.rfc-editor.org/rfc/rfc7591)為每個安裝實例配發密鑰時例外）。[RFC 8252](https://www.rfc-editor.org/rfc/rfc8252)（OAuth 2.0 for Native Apps，BCP 212）與 [`draft-ietf-oauth-v2-1-18` §8](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-18#section-8) 定義了原生應用程式實作 OAuth 的兩大核心原則：
+由於應用程式安裝在使用者裝置上，任何預先打包在程式內的靜態憑證都可能被逆向工程擷取，因此原生應用程式屬於<strong>[公開用戶端（Public Client）](/getting-started/client-types/)</strong>（[RFC 6749 §2.1](https://www.rfc-editor.org/rfc/rfc6749#section-2.1)、[RFC 8252 §8.4](https://www.rfc-editor.org/rfc/rfc8252#section-8.4)；以[動態用戶端註冊（RFC 7591）](/discovery/dynamic-client-registration/)為每個安裝實例配發密鑰時例外）。[RFC 8252](https://www.rfc-editor.org/rfc/rfc8252)（OAuth 2.0 for Native Apps，BCP 212）與 [`draft-ietf-oauth-v2-1-18` §8](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-18#section-8) 定義了原生應用程式實作 OAuth 的兩大核心原則：
 
 1. 發起授權請求時，<strong>必須（MUST）</strong>使用外部使用者代理（External User-Agent，通常是系統瀏覽器或 App 內瀏覽器分頁（In-App Browser Tab）），<strong>絕對不能（MUST NOT）</strong>使用內嵌使用者代理（Embedded User-Agent，例如 WebView）（[RFC 8252 §5](https://www.rfc-editor.org/rfc/rfc8252#section-5)、[§8.12](https://www.rfc-editor.org/rfc/rfc8252#section-8.12)、[`draft-ietf-oauth-v2-1-18` §8.2](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-18#section-8.2)）。
 2. 使用[授權碼流程（Authorization Code Grant）](/grant-types/authorization-code/)，公開的原生 App <strong>必須（MUST）</strong>搭配 [PKCE](/grant-types/pkce/)（[RFC 8252 §6](https://www.rfc-editor.org/rfc/rfc8252#section-6)、[§8.1](https://www.rfc-editor.org/rfc/rfc8252#section-8.1)）。
@@ -78,7 +78,7 @@ sidebar:
 | Loopback 介面          | `http://127.0.0.1:51004/oauth2redirect/example-provider`  | 桌面作業系統與本機 [CLI](/app-types/cli/)                        | 同一台機器上的其他 App 在某些作業系統上可能攔截     |
 | 私有 URI Scheme        | `com.example.app:/oauth2redirect/example-provider`        | 前兩者都不可用的環境                                             | 多個 App 通常可以註冊同一個 Scheme                  |
 
-不論使用哪一種，授權伺服器都<strong>必須（MUST）</strong>要求用戶端註冊完整的重新導向 URI（包含路徑），並拒絕與註冊值不完全相符的請求；唯一例外是 Loopback 的埠號（[RFC 8252 §8.4](https://www.rfc-editor.org/rfc/rfc8252#section-8.4)、[RFC 9700 §2.1](https://www.rfc-editor.org/rfc/rfc9700#section-2.1)）。
+不論使用哪一種，授權伺服器都<strong>必須（MUST）</strong>要求用戶端註冊完整的重新導向 URI（包含路徑），並拒絕與註冊值不完全相符的請求；唯一例外是 Loopback 的埠號（[RFC 8252 §8.4](https://www.rfc-editor.org/rfc/rfc8252#section-8.4)、[RFC 9700 §2.1](https://www.rfc-editor.org/rfc/rfc9700#section-2.1)，詳見[重新導向 URI 驗證](/security/redirect-uri/)）。
 
 ### 選項一：Claimed `https` Scheme URI
 
