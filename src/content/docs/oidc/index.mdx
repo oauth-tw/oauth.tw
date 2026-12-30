@@ -12,5 +12,7 @@ OAuth 2.0 處理的是授權，不是身分驗證。OpenID Connect（OIDC）在 
 ## 本區文章
 
 - [OpenID Connect Core](/oidc/core/)：OIDC 在 OAuth 2.0 之上的核心擴充、Authorization Code Flow、`nonce`、標準 scope 與聲明，以及 Implicit／Hybrid Flow 現況
+- [OpenID Connect Discovery](/oidc/discovery/)：透過 `/.well-known/openid-configuration` 動態探索 OP 端點與 `jwks_uri`、與 RFC 8414 的差異、`issuer` 驗證、金鑰輪替與 WebFinger 探索
+- [UserInfo 端點](/oidc/userinfo/)：以存取權杖查詢終端使用者聲明的受保護資源、與 ID Token 的分工、JSON 與 JWT 回應格式、`sub` 一致性驗證與錯誤回應
 
-{/* 規劃中：ID Token、Discovery、UserInfo、登入流程實作 */}
+{/* 規劃中：ID Token、登入流程實作 */}

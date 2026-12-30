@@ -1,0 +1,266 @@
+---
+title: OpenID Connect Discovery
+description: OpenID Connect Discovery 1.0 詳解：/.well-known/openid-configuration 網址組法、與 RFC 8414 差異、OpenID Provider Metadata 核心欄位、issuer 驗證、jwks_uri 金鑰輪替與 WebFinger 探索
+sidebar:
+  order: 3
+  label: OIDC Discovery
+---
+
+> 本文依據 OpenID Connect Discovery 1.0（incorporating errata set 2）、OpenID Connect Core 1.0（incorporating errata set 2）、RFC 8414、RFC 5785、RFC 7033、RFC 7565、RFC 6125、RFC 8996、RFC 9325 與 RFC 9700，內容查證於 2026 年 12 月。
+
+在 [OpenID Connect Core](/oidc/core/) 中，依賴方（Relying Party，RP）需要知道 OpenID Provider（OP）的授權端點、權杖端點、UserInfo 端點、簽章公開金鑰位置（`jwks_uri`）以及支援的演算法與 `scope`。[**OpenID Connect Discovery 1.0**](https://openid.net/specs/openid-connect-discovery-1_0.html) 定義了一套標準探索機制，讓依賴方只需掌握 OP 的簽發者識別碼（Issuer Identifier），就能動態取得完整的伺服器設定，省去手動抄寫端點與同步金鑰輪替的維護負擔。
+
+這套機制後來也被一般化為 OAuth 2.0 的 [授權伺服器 Metadata（RFC 8414）](/discovery/authorization-server-metadata/)。兩者在欄位設計上高度相容，但在 **well-known URL 的組法、必填欄位與選用的 WebFinger 簽發者探索**上仍有實作時容易踩坑的差異。
+
+## `/.well-known/openid-configuration` 網址組法
+
+根據 [OpenID Connect Discovery 1.0 §4](https://openid.net/specs/openid-connect-discovery-1_0.html#ProviderConfig) 與 [§4.1](https://openid.net/specs/openid-connect-discovery-1_0.html#ProviderConfigurationRequest)，支援 Discovery 的 OP <strong>必須（MUST）</strong>在固定路徑提供符合規範的 JSON 文件：
+
+1. **組合規則**：將字串 `/.well-known/openid-configuration` **直接附加（concatenate）在簽發者識別碼之後**（`.well-known` 語法原定義於 [RFC 5785](https://www.rfc-editor.org/rfc/rfc5785)）。
+2. **移除尾端斜線**：若簽發者識別碼含有路徑元件（path component），在附加 `/.well-known/openid-configuration` 之前，<strong>必須（MUST）</strong>先移除結尾的 `/`（terminating `/`）。
+3. **請求方式與格式**：簽發者識別碼<strong>必須（MUST）</strong>使用 `https` scheme 且不含查詢字串與片段；依賴方<strong>必須（MUST）</strong>透過 HTTPS 以 HTTP `GET` 取得該文件，OP 回傳的 `Content-Type` <strong>必須（MUST）</strong>為 `application/json`。
+
+若簽發者識別碼不含路徑元件（`https://op.example.com`）：
+
+```http
+GET /.well-known/openid-configuration HTTP/1.1
+Host: op.example.com
+```
+
+若簽發者識別碼含有路徑元件（例如多租戶架構下的 `https://op.example.com/tenant1`）：
+
+```http
+GET /tenant1/.well-known/openid-configuration HTTP/1.1
+Host: op.example.com
+```
+
+### 與 RFC 8414 的關鍵差異（含路徑簽發者）
+
+當簽發者識別碼**不含路徑元件**時，OIDC Discovery 1.0 與 [RFC 8414](/discovery/authorization-server-metadata/) 的網址位置結構相同（僅後綴分別為 `openid-configuration` 與 `oauth-authorization-server`）。一旦簽發者識別碼**含有路徑元件**（例如 `https://op.example.com/tenant1`），兩者的組法便會分歧：
+
+```text
+簽發者識別碼：https://op.example.com/tenant1
+
+OIDC Discovery 1.0 §4.1（附加在整個 issuer 之後）：
+  https://op.example.com/tenant1/.well-known/openid-configuration
+
+RFC 8414 §3.1（插入在 host 與 path 之間）：
+  https://op.example.com/.well-known/oauth-authorization-server/tenant1
+  https://op.example.com/.well-known/openid-configuration/tenant1
+```
+
+在多租戶 OP（如企業身分平台或按租戶切分路徑的實作）中，這個差異特別容易導致 `404 Not Found`。依據 [RFC 8414 §5](https://www.rfc-editor.org/rfc/rfc8414#section-5) 的過渡建議：若用戶端使用 `openid-configuration` 後綴向含路徑的簽發者查詢，可先嘗試 RFC 8414 的插入位置，取得失敗時再退回嘗試 OIDC Discovery 1.0 的附加位置；對純 OIDC 依賴方而言，直接依 §4.1 附加在簽發者之後則是標準做法（完整對照見 [授權伺服器 Metadata（RFC 8414）](/discovery/authorization-server-metadata/)）。
+
+## OpenID Provider Metadata 核心欄位
+
+OP 的設定回應<strong>必須（MUST）</strong>使用 `200 OK` 狀態碼與 `application/json` 內容型別，以 JSON 物件呈現各項中繼資料（[§4.2](https://openid.net/specs/openid-connect-discovery-1_0.html#ProviderConfigurationResponse)）。多值欄位以 JSON 陣列表示；<strong>沒有任何元素（zero elements）的欄位必須（MUST）從回應中省略</strong>，不可回傳空陣列。規範亦允許回傳其他擴充欄位（例如登出相關的 `end_session_endpoint`）。
+
+以下是一份典型的 OpenID Provider Configuration 回應範例：
+
+```http
+HTTP/1.1 200 OK
+Content-Type: application/json
+
+{
+  "issuer": "https://op.example.com",
+  "authorization_endpoint": "https://op.example.com/authorize",
+  "token_endpoint": "https://op.example.com/token",
+  "userinfo_endpoint": "https://op.example.com/userinfo",
+  "jwks_uri": "https://op.example.com/jwks.json",
+  "registration_endpoint": "https://op.example.com/register",
+  "scopes_supported": [
+    "openid",
+    "profile",
+    "email",
+    "address",
+    "phone",
+    "offline_access"
+  ],
+  "response_types_supported": ["code"],
+  "grant_types_supported": ["authorization_code", "refresh_token"],
+  "subject_types_supported": ["public", "pairwise"],
+  "id_token_signing_alg_values_supported": ["RS256", "ES256"],
+  "token_endpoint_auth_methods_supported": [
+    "client_secret_basic",
+    "private_key_jwt"
+  ],
+  "token_endpoint_auth_signing_alg_values_supported": [
+    "RS256",
+    "ES256"
+  ],
+  "claims_supported": [
+    "sub",
+    "iss",
+    "auth_time",
+    "name",
+    "email",
+    "email_verified"
+  ],
+  "claims_parameter_supported": true
+}
+```
+
+[OpenID Connect Discovery 1.0 §3](https://openid.net/specs/openid-connect-discovery-1_0.html#ProviderMetadata) 定義的欄位與狀態如下（與 RFC 8414 相比，OIDC 額外將 `jwks_uri`、`subject_types_supported` 與 `id_token_signing_alg_values_supported` 列為必填）：
+
+### 必填與建議欄位
+
+| 欄位名稱                                | 狀態              | 說明與規範重點                                                                                                                                                                                                                   |
+| --------------------------------------- | ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `issuer`                                | **REQUIRED**      | OP 的簽發者識別碼（`https`，不含查詢字串與片段）；<strong>必須（MUST）</strong>與 WebFinger 回傳值（若有使用）及 ID Token 中的 `iss` 完全相同                                                                                    |
+| `authorization_endpoint`                | **REQUIRED**      | OAuth 2.0 授權端點 URL（<strong>必須（MUST）</strong>為 `https`，可含 port、path 與 query）                                                                                                                                      |
+| `token_endpoint`                        | **條件 REQUIRED** | OAuth 2.0 權杖端點 URL（`https`）；**除非僅支援 Implicit Flow，否則必填**                                                                                                                                                        |
+| `jwks_uri`                              | **REQUIRED**      | OP 的 JWK Set 文件 URL（`https`），提供驗證簽章用的公開金鑰（亦可包含加密用公開金鑰）。<strong>絕對不能（MUST NOT）</strong>包含私鑰或對稱金鑰                                                                                   |
+| `response_types_supported`              | **REQUIRED**      | 支援的 `response_type` 陣列；Dynamic OP <strong>必須（MUST）</strong>支援 `code`、`id_token`、`id_token token`（現行安全實務仍建議用戶端選用 `code` 搭配 PKCE，見 [OIDC Core](/oidc/core/)）                                     |
+| `subject_types_supported`               | **REQUIRED**      | 支援的主體識別碼型別陣列，有效值包含 `public`（對所有依賴方給相同 `sub`）與 `pairwise`（對不同依賴方給不同 `sub` 以防跨站追蹤）                                                                                                  |
+| `id_token_signing_alg_values_supported` | **REQUIRED**      | 簽署 ID Token 支援的 JWS `alg` 陣列，<strong>必須（MUST）</strong>包含 `RS256`。`none` <strong>可以（MAY）</strong>列入，但除非使用的 `response_type` 不會從授權端點回傳 ID Token，否則<strong>絕對不能（MUST NOT）</strong>使用 |
+| `userinfo_endpoint`                     | **RECOMMENDED**   | [UserInfo 端點](/oidc/userinfo/) URL（`https`）                                                                                                                                                                                  |
+| `registration_endpoint`                 | **RECOMMENDED**   | 動態用戶端註冊端點 URL（`https`）                                                                                                                                                                                                |
+| `scopes_supported`                      | **RECOMMENDED**   | 支援的 `scope` 陣列；伺服器<strong>必須（MUST）</strong>支援 `openid`，並<strong>應該（SHOULD）</strong>列出有支援的 Core 標準 `scope`，但<strong>可以（MAY）</strong>選擇不公開部分內部 `scope`                                 |
+| `claims_supported`                      | **RECOMMENDED**   | OP 可能提供的聲明名稱陣列（基於隱私等考量，未必為完整清單）                                                                                                                                                                      |
+
+### `jwks_uri` 的金鑰發佈規則
+
+[§3](https://openid.net/specs/openid-connect-discovery-1_0.html#ProviderMetadata) 對 `jwks_uri` 指向的 JWK Set 訂有數項明確要求：
+
+- **禁止私密金鑰**：JWK Set <strong>絕對不能（MUST NOT）</strong>包含私鑰（private key）或對稱金鑰（symmetric key）。
+- **標明金鑰用途（`use`）**：若同一份 JWK Set 同時提供簽章金鑰與加密金鑰，所有金鑰<strong>必須（MUST）</strong>標註 `use`（`sig` 或 `enc`）以區分用途；將同一把金鑰同時用於簽章與加密<strong>不建議（NOT RECOMMENDED）</strong>。
+- **搭配 X.509 憑證（`x5c`）**：<strong>可以（MAY）</strong>使用 `x5c` 參數提供 X.509 憑證鏈，但使用時仍<strong>必須（MUST）</strong>保留原始公開金鑰欄位（如 RSA 的 `n`、`e`），且數值<strong>必須（MUST）</strong>與憑證內容相符。
+
+### 常見選用欄位與預設值
+
+不少選用欄位在省略時具有明確的規格預設值，依賴方在解析 metadata 時須留意：
+
+| 欄位名稱                                           | 省略時的預設值                        | 說明                                                                                                                                                              |
+| -------------------------------------------------- | ------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `grant_types_supported`                            | `["authorization_code", "implicit"]`  | 支援的授權類型陣列；Dynamic OP <strong>必須（MUST）</strong>支援 `authorization_code` 與 `implicit`                                                               |
+| `response_modes_supported`                         | `["query", "fragment"]`（Dynamic OP） | 支援的 `response_mode` 陣列（如另支援 `form_post` 則列於此）                                                                                                      |
+| `token_endpoint_auth_methods_supported`            | `client_secret_basic`                 | 權杖端點支援的[用戶端認證](/getting-started/client-authentication/)方式（`client_secret_basic`、`client_secret_post`、`client_secret_jwt`、`private_key_jwt` 等） |
+| `token_endpoint_auth_signing_alg_values_supported` | 無                                    | 供 `private_key_jwt` 與 `client_secret_jwt` 使用的 JWS `alg`；伺服器<strong>應該（SHOULD）</strong>支援 `RS256`，<strong>絕對不能（MUST NOT）</strong>使用 `none` |
+| `claim_types_supported`                            | 僅 `normal`                           | 支援的聲明型別（`normal`、`aggregated`、`distributed`）                                                                                                           |
+| `claims_parameter_supported`                       | `false`                               | 是否支援 OIDC Core §5.5 的 `claims` 請求參數                                                                                                                      |
+| `request_parameter_supported`                      | `false`                               | 是否支援以 `request` 參數傳遞 Request Object                                                                                                                      |
+| `request_uri_parameter_supported`                  | `true`                                | 是否支援以 `request_uri` 參數引用 Request Object                                                                                                                  |
+| `require_request_uri_registration`                 | `false`                               | 若為 `true`，所有使用的 `request_uri` <strong>必須（MUST）</strong>預先透過 `request_uris` 註冊                                                                   |
+
+此外，§3 也定義了 `userinfo_signing_alg_values_supported`、`userinfo_encryption_alg_values_supported`、`userinfo_encryption_enc_values_supported`（以及對應的 `id_token_encryption_*`、`request_object_*`）供依賴方得知支援的簽章與加密演算法，另有 `acr_values_supported`、`ui_locales_supported`、`claims_locales_supported`、`op_policy_uri` 與 `op_tos_uri` 等欄位。
+
+### CORS 支援規定
+
+針對[瀏覽器應用程式（SPA）](/app-types/browser-based-apps/)等前端用戶端，[§3](https://openid.net/specs/openid-connect-discovery-1_0.html#ProviderMetadata) 與 [§4](https://openid.net/specs/openid-connect-discovery-1_0.html#ProviderConfig) 規定了不同端點的跨來源資源共用（CORS）原則：
+
+- **用戶端直接呼叫的端點**：`openid-configuration`、權杖端點、UserInfo 端點、`jwks_uri` 與動態用戶端註冊端點<strong>應該（SHOULD）</strong>支援 CORS（[RFC 9700 §2.6](https://www.rfc-editor.org/rfc/rfc9700#section-2.6) 則標為可以支援）。
+- **授權端點**：OIDC Discovery 1.0 §3 標示為<strong>不建議（NOT RECOMMENDED）</strong>支援 CORS，因為用戶端是將瀏覽器重新導向至授權端點，而非以腳本直接讀取回應；現行 [RFC 9700 §2.6](https://www.rfc-editor.org/rfc/rfc9700#section-2.6) 更進一步升級為<strong>絕對不能（MUST NOT）</strong>在授權端點支援 CORS。
+
+## 驗證與安全性
+
+取得 metadata 只是第一步，若依賴方不經檢查就直接信任回應內容，整個 OIDC 登入流程的信任根基都會被架空。根據 [§4.3](https://openid.net/specs/openid-connect-discovery-1_0.html#ProviderConfigurationValidation)，**只要下列任何一項驗證失敗，依賴方必須（MUST）立即中止需要該資訊的操作，且絕對不能（MUST NOT）使用驗證失敗的資料**。
+
+### `issuer` 一致性與字串比對
+
+<Aside type="caution" title="防範簽發者冒用攻擊（Impersonation Attack）">
+  攻擊者可以在自己控制的主機發布一份假的 Discovery 文件，把 `issuer` 填成合法 OP
+  的簽發者識別碼，卻把 `authorization_endpoint`、`token_endpoint` 與 `jwks_uri`
+  全部指向攻擊者的伺服器。如果依賴方只看回應裡的 `issuer`
+  而未核對來源，就會被騙去信任攻擊者簽發的 ID
+  Token（[§7.2](https://openid.net/specs/openid-connect-discovery-1_0.html#Impersonation)）。
+</Aside>
+
+為防堵此攻擊，依賴方<strong>必須（MUST）</strong>執行兩層精確比對（[§4.3](https://openid.net/specs/openid-connect-discovery-1_0.html#ProviderConfigurationValidation)、[§7.2](https://openid.net/specs/openid-connect-discovery-1_0.html#Impersonation)）：
+
+1. 回應中的 `issuer` <strong>必須（MUST）</strong>與依賴方用來拼接 `/.well-known/openid-configuration` 的簽發者 URL 前綴完全相同（大小寫或尾端 `/` 都不可有差異）。
+2. 該 `issuer` <strong>必須（MUST）</strong>同時與該簽發者核發的所有 ID Token 中的 `iss` 聲明完全相同。
+
+字串相等比對<strong>必須（MUST）</strong>遵守 [§5（String Operations）](https://openid.net/specs/openid-connect-discovery-1_0.html#StringOps)：
+
+1. 先移除 JSON 跳脫字元，取得 Unicode 碼位（code point）序列。
+2. <strong>絕對不能（MUST NOT）</strong>對 JSON 字串或比對目標套用任何 Unicode
+   正規化（Unicode Normalization）。
+3. 兩者<strong>必須（MUST）</strong>以逐一碼位（code-point-to-code-point）方式進行精確相等比對。
+
+### TLS 與伺服器憑證驗證
+
+依據 [§7.1（TLS Requirements）](https://openid.net/specs/openid-connect-discovery-1_0.html#TLSRequirements) 與 [§7.2](https://openid.net/specs/openid-connect-discovery-1_0.html#Impersonation)：
+
+- 實作<strong>必須（MUST）</strong>支援 TLS，並使用同時提供機密性與完整性的加密套件，以防 metadata 遭竊聽或竄改；TLS 版本與組態<strong>應該（SHOULD）</strong>遵循 BCP 195（[RFC 8996](https://www.rfc-editor.org/rfc/rfc8996) 與 [RFC 9325](https://www.rfc-editor.org/rfc/rfc9325)）。
+- 凡使用 TLS 時，依賴方<strong>必須（MUST）</strong>依 [RFC 6125](https://www.rfc-editor.org/rfc/rfc6125) 執行 TLS 伺服器憑證檢查，確認憑證對簽發者 URL 主機有效，藉此防範中間人（MitM）與 DNS 劫持攻擊。
+
+### `jwks_uri` 與金鑰輪替快取策略
+
+透過 Discovery 取得 `jwks_uri` 的最大價值之一，是讓 OP 能在不通知所有依賴方手動換鑰的情況下完成非對稱金鑰輪替（[OpenID Connect Core 1.0 §10.1.1](https://openid.net/specs/openid-connect-core-1_0.html#RotateSigKeys)、[§10.2.1](https://openid.net/specs/openid-connect-core-1_0.html#RotateEncKeys)）：
+
+- **簽章金鑰輪替（§10.1.1）**：OP 在 `jwks_uri` 發布新公鑰，並在簽發的 JWT 標頭填入對應的 `kid`（Key ID）。依賴方應快取 JWK Set，當收到帶有未知 `kid` 的 JWT 時，再回頭重新抓取 `jwks_uri`；同時 OP <strong>應該（SHOULD）</strong>在 `jwks_uri` 中將剛退役的舊簽章金鑰保留一段合理時間，讓尚未過期的權杖順利完成驗證。
+- **防止未知 `kid` 觸發快取擊穿（實務防禦）**：依賴方在遇到未知 `kid` 而重抓 `jwks_uri` 時，應加上**速率限制或冷卻時間**（例如數十秒至數分鐘內最多重抓一次），避免攻擊者大量送出隨機 `kid` 迫使依賴方不斷對 OP 發起 HTTP 請求。
+- **加密金鑰輪替（§10.2.1）**：加密由發送方主動選取收件者的公鑰，無法透過未知 `kid` 觸發更新。因此提供加密公鑰的 `jwks_uri` 回應<strong>應該（SHOULD）</strong>包含帶 `max-age` 的 `Cache-Control` 標頭，解密方<strong>應該（SHOULD）</strong>將退役金鑰從公開的 JWK Set 移除，但於內部保留一段與快取時間協調的過渡期，以便順利解密在快取期間內以舊公鑰加密的訊息。
+- **重抓時重新驗證**：metadata 快取過期並重新抓取時，依賴方同樣<strong>必須（MUST）</strong>重做 TLS 憑證檢查與 `issuer` 比對，驗證失敗則捨棄新回應、不可覆蓋快取。
+
+## 透過 WebFinger 探索簽發者（選用）
+
+[OpenID Connect Discovery 1.0 §2](https://openid.net/specs/openid-connect-discovery-1_0.html#IssuerDiscovery) 另定義了 **OpenID Provider Issuer Discovery**：讓使用者只輸入 Email 或個人網址，由依賴方透過 **WebFinger（[RFC 7033](https://www.rfc-editor.org/rfc/rfc7033)）** 查出對應的 OP 簽發者識別碼。
+
+<Aside type="note" title="現代實務上多半直接跳過 WebFinger">
+  規範明確指出 Issuer Discovery
+  屬於**選用**（OPTIONAL）步驟：只要依賴方已透過其他管道（例如設定檔或企業 SSO
+  租戶綁定）得知 OP 的簽發者識別碼，就可以直接跳過 §2，前往 §4 抓取
+  `/.well-known/openid-configuration`。大多數現代應用整合
+  Google、Microsoft、Okta、Keycloak 等 OP 時都是如此。
+</Aside>
+
+若系統確實支援去中心化或「輸入 Email 自動導向所屬企業 OP」的探索流程，其運作分為三個步驟：
+
+### 1. 識別碼正規化（[§2.1.2](https://openid.net/specs/openid-connect-discovery-1_0.html#NormalizationSteps)）
+
+當使用者在表單輸入識別碼（依賴方的 Web 輸入表單<strong>必須（MUST）</strong>具備 CSRF 防護，見 [§2](https://openid.net/specs/openid-connect-discovery-1_0.html#IssuerDiscovery)），依賴方將輸入字串正規化為 WebFinger 的 `resource` 與 `host`：
+
+| 使用者輸入              | 規則說明                                                                                                                           | 正規化後的 `resource`      | WebFinger `host`   |
+| ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------- | -------------------------- | ------------------ |
+| `joe@example.com`       | 僅有 `userinfo@host`（無 scheme、port、path、query、fragment），補上 `acct:`（[RFC 7565](https://www.rfc-editor.org/rfc/rfc7565)） | `acct:joe@example.com`     | `example.com`      |
+| `example.com/joe`       | 其他無 scheme 的輸入，一律補上 `https://`                                                                                          | `https://example.com/joe`  | `example.com`      |
+| `example.com:8080`      | 含 port 且無 scheme，補上 `https://`                                                                                               | `https://example.com:8080` | `example.com:8080` |
+| `https://example.com#x` | 已有明確 scheme（如 `https` 或 `acct`）則不補前綴，但任何 `#fragment` <strong>必須（MUST）</strong>移除                            | `https://example.com`      | `example.com`      |
+
+（註：以 XRI 全域符號 `=`、`@`、`!` 開頭的輸入屬於保留範圍，不在本規範內，見 [§2.1.1](https://openid.net/specs/openid-connect-discovery-1_0.html#IdentifierTypes)。若 `acct:` 帳號的 `userinfo` 部分本身含有 `@`，則需將該 `@` 百分號編碼為 `%40`。）
+
+### 2. 發起 WebFinger 查詢（[§2](https://openid.net/specs/openid-connect-discovery-1_0.html#IssuerDiscovery)）
+
+依賴方向 `host` 的 `/.well-known/webfinger` 發起 HTTP `GET` 請求。所有 WebFinger 通訊<strong>必須（MUST）</strong>使用 TLS，WebFinger 端點<strong>應該（SHOULD）</strong>支援 CORS；請求參數除 `resource` 外，<strong>建議（RECOMMENDED）</strong>帶上 `rel=http://openid.net/specs/connect/1.0/issuer` 以縮限回傳結果：
+
+```http
+GET /.well-known/webfinger
+  ?resource=acct%3Ajoe%40example.com
+  &rel=http%3A%2F%2Fopenid.net%2Fspecs%2Fconnect%2F1.0%2Fissuer HTTP/1.1
+Host: example.com
+```
+
+### 3. 解析回應並銜接 Provider Configuration
+
+WebFinger 伺服器回傳 `application/jrd+json`，其中 `links` 陣列裡 `rel` 為 `http://openid.net/specs/connect/1.0/issuer` 的元素，其 `href` 值即為 OP 的簽發者識別碼（<strong>必須（MUST）</strong>為 `https` URL，不含 query 與 fragment）：
+
+```http
+HTTP/1.1 200 OK
+Content-Type: application/jrd+json
+
+{
+  "subject": "acct:joe@example.com",
+  "links": [
+    {
+      "rel": "http://openid.net/specs/connect/1.0/issuer",
+      "href": "https://op.example.com"
+    }
+  ]
+}
+```
+
+值得注意的是，WebFinger 回傳的簽發者主機（如 `op.example.com`）可以與使用者輸入的網域（`example.com`）完全不同，因此兩者之間不可假設任何網域對應關係（[§2](https://openid.net/specs/openid-connect-discovery-1_0.html#IssuerDiscovery)）。依賴方接著以取得的 `https://op.example.com` 拼接 `/.well-known/openid-configuration` 抓取設定文件，並依 §4.3 驗證回應中的 `issuer` 與 WebFinger 回傳值完全相符。
+
+## 參考資料
+
+- [OpenID Connect Discovery 1.0 incorporating errata set 2](https://openid.net/specs/openid-connect-discovery-1_0.html)
+- [OpenID Connect Core 1.0 incorporating errata set 2（§10.1.1、§10.2.1）](https://openid.net/specs/openid-connect-core-1_0.html#RotateSigKeys)
+- [RFC 8414: OAuth 2.0 Authorization Server Metadata](https://www.rfc-editor.org/rfc/rfc8414)
+- [RFC 5785: Defining Well-Known Uniform Resource Identifiers (URIs)](https://www.rfc-editor.org/rfc/rfc5785)
+- [RFC 7033: WebFinger](https://www.rfc-editor.org/rfc/rfc7033)
+- [RFC 7565: The 'acct' URI Scheme](https://www.rfc-editor.org/rfc/rfc7565)
+- [RFC 6125: Representation and Verification of Domain-Based Application Service Identity within Internet Public Key Infrastructure Using X.509 (PKIX) Certificates in the Context of Transport Layer Security (TLS)](https://www.rfc-editor.org/rfc/rfc6125)
+- [RFC 8996: Deprecating TLS 1.0 and TLS 1.1](https://www.rfc-editor.org/rfc/rfc8996)
+- [RFC 9325: Recommendations for Secure Use of Transport Layer Security (TLS) and Datagram Transport Layer Security (DTLS)](https://www.rfc-editor.org/rfc/rfc9325)
+- [RFC 9700: Best Current Practice for OAuth 2.0 Security §2.6](https://www.rfc-editor.org/rfc/rfc9700#section-2.6)
