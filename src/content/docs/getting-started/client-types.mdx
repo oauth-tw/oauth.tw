@@ -27,7 +27,7 @@ sidebar:
 
 ## OAuth 2.1 的定義簡化（有無憑證）
 
-在 RFC 6749 中，用戶端類型是以「是否有能力維持憑證機密性（capable of maintaining the confidentiality of their credentials）」來定義的。但這在實務上有時會造成混淆——例如，某個原生 App 若透過動態用戶端註冊（Dynamic Client Registration，RFC 7591）為單一裝置安裝實例申請了專屬的執行期憑證，它算不算機密用戶端？
+在 RFC 6749 中，用戶端類型是以「是否有能力維持憑證機密性（capable of maintaining the confidentiality of their credentials）」來定義的。但這在實務上有時會造成混淆——例如，某個原生 App 若透過[動態用戶端註冊（Dynamic Client Registration，RFC 7591）](/discovery/dynamic-client-registration/)為單一裝置安裝實例申請了專屬的執行期憑證，它算不算機密用戶端？
 
 為了消除模糊地帶，[OAuth 2.1](/getting-started/oauth-2-1/)（[`draft-ietf-oauth-v2-1-18` §2.1](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-18#section-2.1)）將定義簡化為純粹看**該用戶端在授權伺服器上是否配置了憑證（whether the client has credentials）**：
 
