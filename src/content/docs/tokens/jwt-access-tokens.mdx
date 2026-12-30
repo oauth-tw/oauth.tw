@@ -75,7 +75,7 @@ RFC 9068 §3 的範例標頭寫成 `{"typ":"at+JWT",...}`，與正文的 `at+jwt
 
 [RFC 9068 §3](https://www.rfc-editor.org/rfc/rfc9068#section-3)：
 
-- 請求帶有 `resource` 參數（RFC 8707）時，`aud` <strong>應該（SHOULD）</strong>與它相同。
+- 請求帶有 `resource` 參數（[RFC 8707](/extensions/resource-indicators/)）時，`aud` <strong>應該（SHOULD）</strong>與它相同。
 - 沒有 `resource` 參數時，授權伺服器<strong>必須（MUST）</strong>使用預設的資源識別碼；若 `scope` 對應到不同的預設資源，授權伺服器<strong>應該（SHOULD）</strong>回 `invalid_scope`。
 - 授權的內容有歧義時，授權伺服器<strong>不得（MUST NOT）</strong>核發 JWT 存取權杖。例如請求同時列出多個資源，卻無法判斷每個 scope 屬於哪個資源。
 
