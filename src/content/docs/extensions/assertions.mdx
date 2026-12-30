@@ -1,0 +1,278 @@
+---
+title: 斷言框架（RFC 7521–7523）
+description: OAuth 2.0 斷言框架（RFC 7521）與 JWT（RFC 7523）、SAML 2.0（RFC 7522）Bearer 授權類型請求格式、驗證規則，以及 RFC 10070 安全更新
+sidebar:
+  order: 2
+  label: 斷言框架
+---
+
+> 本文主要依據 RFC 7521、RFC 7522、RFC 7523 與 RFC 10070，另引用 RFC 3986、RFC 4648、RFC 6749、RFC 6931、RFC 7515、RFC 7518、RFC 7519、RFC 8414、RFC 8693、RFC 8725、RFC 9068、RFC 9126 與 RFC 10092，並參照草案 `draft-ietf-oauth-identity-assertion-authz-grant-06` 與 `draft-carleton-workload-authz-grant-02`，內容查證於 2026 年 12 月。
+
+在 OAuth 2.0 中，用戶端（Client）多半透過互動式授權流程向授權伺服器（Authorization Server）取得資源擁有者（Resource Owner）的授權，再換取存取權杖（Access Token）以呼叫資源伺服器（Resource Server）。但在企業單一登入整合、跨信任網域（Trust Domain）系統對接或後端無使用者在場的情境下，用戶端往往已經持有受信任第三方簽發的<strong>斷言（Assertion）</strong>——也就是封裝身分與安全資訊的資料結構（[RFC 7521 §1](https://www.rfc-editor.org/rfc/rfc7521#section-1)、[§3](https://www.rfc-editor.org/rfc/rfc7521#section-3)）。
+
+IETF OAuth 工作小組透過四份標準建立起完整的斷言機制：
+
+- **[RFC 7521](https://www.rfc-editor.org/rfc/rfc7521)**：定義抽象的斷言框架、HTTP 傳輸參數與通用處理模型；本身不可單獨實作，需搭配具體格式設定檔（Profile）。
+- **[RFC 7522](https://www.rfc-editor.org/rfc/rfc7522)**：定義 **SAML 2.0 Bearer 斷言**的具體編碼與驗證規則。
+- **[RFC 7523](https://www.rfc-editor.org/rfc/rfc7523)**：定義 **JWT Bearer 斷言**的具體格式與驗證規則。
+- **[RFC 10070](https://www.rfc-editor.org/rfc/rfc10070)**（2026 年 11 月發布）：修補受眾注入攻擊（Audience Injection），收緊 RFC 7521、RFC 7522、RFC 7523 與 [RFC 9126](/security/pushed-authorization-requests/) 的受眾（Audience）規定，並禁止新應用使用 SAML 斷言進行用戶端認證。
+
+由於以斷言進行[用戶端認證（Client Authentication）](/getting-started/client-authentication/)的實務細節已整理於 [Private Key JWT](/security/private-key-jwt/) 專文，本文僅做對照概述，並將重心放在<strong>以斷言作為擴充授權類型（Extension Grant）</strong>的完整請求、驗證與安全設計。
+
+## 斷言框架的兩種用途與核心模型（RFC 7521）
+
+[RFC 7521 §1](https://www.rfc-editor.org/rfc/rfc7521#section-1) 明確規定，斷言的兩種用途彼此**正交且可分離**，可以單獨使用，也能在同一個權杖端點（Token Endpoint）請求中同時併用：
+
+1. **作為授權許可（Authorization Grant，[§4.1](https://www.rfc-editor.org/rfc/rfc7521#section-4.1)）**：基於 [RFC 6749 §4.5](https://www.rfc-editor.org/rfc/rfc6749#section-4.5) 的擴充授權類型，以 `grant_type` 搭配 `assertion` 參數直接向權杖端點換取存取權杖，適用於用戶端代表使用者（含匿名或假名使用者，[§6.3](https://www.rfc-editor.org/rfc/rfc7521#section-6.3)、[§6.3.1](https://www.rfc-editor.org/rfc/rfc7521#section-6.3.1)）延續既有信任關係，無須再次經過互動式同意（Consent）畫面。
+2. **作為用戶端認證（Client Authentication，[§4.2](https://www.rfc-editor.org/rfc/rfc7521#section-4.2)）**：擴充 [RFC 6749 §2.3](https://www.rfc-editor.org/rfc/rfc6749#section-2.3)，以 `client_assertion_type` 搭配 `client_assertion`（即用戶端斷言〔Client Assertion〕）證明用戶端身分；它本身不是授權類型，必須搭配 `authorization_code`、`client_credentials` 或其他 `grant_type` 才能構成完整請求。當用戶端僅代表**自身**存取資源時，[RFC 7521 §6.2](https://www.rfc-editor.org/rfc/rfc7521#section-6.2) 建議使用 `grant_type=client_credentials`（[RFC 6749 §4.4](https://www.rfc-editor.org/rfc/rfc6749#section-4.4)）搭配用戶端斷言認證，而非斷言授權類型（完整實作與金鑰輪替詳見 [Private Key JWT](/security/private-key-jwt/)）。
+
+| 比較面向         | 作為授權類型（[RFC 7521 §4.1](https://www.rfc-editor.org/rfc/rfc7521#section-4.1)）                                                                    | 作為用戶端認證（[RFC 7521 §4.2](https://www.rfc-editor.org/rfc/rfc7521#section-4.2)）                                                                               |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| HTTP 參數        | `grant_type`（絕對 URI）、`assertion`、選用 `scope`                                                                                                    | `client_assertion_type`（絕對 URI）、`client_assertion`、選用 `client_id`                                                                                           |
+| JWT URN          | `urn:ietf:params:oauth:grant-type:jwt-bearer`                                                                                                          | `urn:ietf:params:oauth:client-assertion-type:jwt-bearer`                                                                                                            |
+| SAML 2.0 URN     | `urn:ietf:params:oauth:grant-type:saml2-bearer`                                                                                                        | `urn:ietf:params:oauth:client-assertion-type:saml2-bearer`（[RFC 10070 §3](https://www.rfc-editor.org/rfc/rfc10070#section-3) 規定新應用<strong>禁止使用</strong>） |
+| 主體（Subject）  | 授權存取者（資源擁有者、被授權代表，或匿名／假名識別碼）                                                                                               | <strong>必須（MUST）</strong>為用戶端的 `client_id`                                                                                                                 |
+| 受眾（Audience） | JWT 允許簽發者識別碼（Issuer Identifier）或權杖端點 URL；SAML 另允許 Entity ID（[RFC 10070 §3–§4](https://www.rfc-editor.org/rfc/rfc10070#section-3)） | JWT <strong>必須（MUST）</strong>僅以授權伺服器簽發者識別碼作為唯一值（[RFC 10070 §4](https://www.rfc-editor.org/rfc/rfc10070#section-4)）                          |
+| 驗證失敗錯誤碼   | `invalid_grant`（[§4.1.1](https://www.rfc-editor.org/rfc/rfc7521#section-4.1.1)）                                                                      | `invalid_client`（[§4.2.1](https://www.rfc-editor.org/rfc/rfc7521#section-4.2.1)）                                                                                  |
+
+### 簽發模式、Bearer 模型與整體流程
+
+依 [RFC 7521 §3](https://www.rfc-editor.org/rfc/rfc7521#section-3)，斷言由<strong>簽發者（Issuer）</strong>建立並施加數位簽章或訊息鑑別碼（MAC）保護完整性，再由作為<strong>依賴方（Relying Party）</strong>的授權伺服器驗章採信。取得斷言常見兩種模式：
+
+- **第三方簽發**：由用戶端向受授權伺服器信任的安全權杖服務（Security Token Service，STS）或身分提供者（Identity Provider，IdP）申請核發斷言。
+- **用戶端自簽（Self-Issued Assertion）**：由用戶端在本機持預先註冊的金鑰對自行簽署斷言（此時簽發者<strong>必須（MUST）</strong>等於 `client_id`，常見於用戶端認證或受控後端整合，[§5.2](https://www.rfc-editor.org/rfc/rfc7521#section-5.2)）。
+
+此外，[RFC 7521 §3](https://www.rfc-editor.org/rfc/rfc7521#section-3) 區分了 <strong>Bearer 斷言（Bearer Assertion）</strong>與<strong>持有金鑰斷言（Holder-of-Key Assertion）</strong>。RFC 7521–7523 定義的參數與規則鎖定 **Bearer 斷言**——任何持有者不須另行證明持有額外加密金鑰即可出示換取權杖，因此所有權杖端點通訊<strong>必須（MUST）</strong>使用 TLS（HTTPS）傳輸（[RFC 7521 §4](https://www.rfc-editor.org/rfc/rfc7521#section-4)、[RFC 6749 §3.2](https://www.rfc-editor.org/rfc/rfc6749#section-3.2)）。
+
+以下時序圖展示第三方 STS／IdP 簽發斷言並作為授權許可的完整互動：
+
+```mermaid
+sequenceDiagram
+  participant STS as STS / IdP<br/>(Issuer)
+  participant C as 用戶端<br/>(Client)
+  participant AS as 授權伺服器<br/>(AS)
+  C->>STS: (1) 申請斷言（頻外或權杖交換）
+  STS-->>C: (2) 簽章斷言（JWT / SAML）
+  C->>AS: (3) POST /token<br/>grant_type + assertion
+  Note over AS: (4) 驗簽、iss、sub、<br/>aud、exp 與選用重放檢查
+  AS-->>C: (5) 200 Access Token
+```
+
+1. 步驟（1）–（2）：用戶端向受信任的 STS／IdP 取得簽章斷言（若是自簽模式，則由用戶端於本機直接簽署），取得斷言的機制不在 RFC 7521–7523 規範範圍內（[RFC 7521 §3](https://www.rfc-editor.org/rfc/rfc7521#section-3)）。
+2. 步驟（3）：用戶端透過 HTTPS `POST` 將 `grant_type` 與 `assertion`（以及選用的 `scope` 與用戶端認證憑證）送至授權伺服器的權杖端點。
+3. 步驟（4）–（5）：授權伺服器依對應設定檔驗證斷言簽章、必要屬性與有效時間窗口，通過後核發存取權杖；若任一檢查失敗，<strong>必須（MUST）</strong>回傳 `invalid_grant`（[§4.1.1](https://www.rfc-editor.org/rfc/rfc7521#section-4.1.1)）。
+
+### 授權許可共通規則（RFC 7521 §4.1、§5）
+
+無論採用 JWT 或 SAML 2.0，所有斷言授權類型皆須遵守下列框架規則：
+
+- **`scope` 僅能等於或小於原授權範圍（[§4.1](https://www.rfc-editor.org/rfc/rfc7521#section-4.1)）**：由於授權已在頻外先行取得，請求的 [`scope`](/getting-started/scope/) <strong>必須（MUST）</strong>等於或小於原授予該授權存取者的範圍，授權伺服器亦<strong>必須（MUST）</strong>將核發的存取權杖範圍限制在該上限內。
+- **用戶端認證屬授權伺服器政策決定（[§1](https://www.rfc-editor.org/rfc/rfc7521#section-1)、[§4.1](https://www.rfc-editor.org/rfc/rfc7521#section-4.1)）**：依 [RFC 6749 §3.2.1](https://www.rfc-editor.org/rfc/rfc6749#section-3.2.1)，斷言授權請求不一定需要用戶端認證或 `client_id`；然而只要請求中附帶用戶端憑證，授權伺服器<strong>必須（MUST）</strong>加以驗證（[RFC 7522 §3.1](https://www.rfc-editor.org/rfc/rfc7522#section-3.1)、[RFC 7523 §3.1](https://www.rfc-editor.org/rfc/rfc7523#section-3.1)）。
+- **存取權杖效期與更新權杖（[§4.1](https://www.rfc-editor.org/rfc/rfc7521#section-4.1)）**：授權伺服器<strong>不應該（SHOULD NOT）</strong>核發效期顯著超過斷言有效期的存取權杖；實務上通常不核發更新權杖（Refresh Token），權杖到期時由用戶端以仍有效的原斷言（若允許重複使用）或新取得的斷言重新請求。
+- **斷言元模型（[§5.1–§5.2](https://www.rfc-editor.org/rfc/rfc7521#section-5.1)）**：每份斷言都<strong>必須（MUST）</strong>包含簽發者（Issuer）、主體（Subject）、受眾（Audience）、到期時間（Expires At）與有效的簽章或 MAC，並<strong>可以（MAY）</strong>包含簽發時間（Issued At）與供去重使用的斷言識別碼（Assertion ID）；所有時間均<strong>必須（REQUIRED）</strong>以無時區分量的 UTC 表示，識別碼比對預設採用 [RFC 3986 §6.2.1](https://www.rfc-editor.org/rfc/rfc3986#section-6.2.1) 精確字串比對（Exact String Matching）。
+
+## JWT Bearer 授權類型（RFC 7523）
+
+[RFC 7523](https://www.rfc-editor.org/rfc/rfc7523) 將斷言框架具體化為 [JWT（RFC 7519）](/tokens/jwt/) 格式。需留意其與 [JWT 格式存取權杖（RFC 9068）](/tokens/jwt-access-tokens/)的差異：RFC 7523 規範的是「**拿 JWT 換取存取權杖**」，而非「把存取權杖本身編成 JWT」。
+
+### 請求格式與範例（RFC 7523 §2.1、§4）
+
+使用 JWT Bearer 授權類型時，用戶端向權杖端點送出 `application/x-www-form-urlencoded` 編碼的 HTTPS `POST` 請求（[RFC 7523 §2.1](https://www.rfc-editor.org/rfc/rfc7523#section-2.1)、[§8.1](https://www.rfc-editor.org/rfc/rfc7523#section-8.1)）：
+
+- `grant_type`（REQUIRED）：固定為 `urn:ietf:params:oauth:grant-type:jwt-bearer`（表單編碼時須做 URL 編碼）。
+- `assertion`（REQUIRED）：<strong>必須（MUST）</strong>包含單一已簽章或附有 MAC 的精簡序列 JWT。
+- `scope`（OPTIONAL）：請求的授權範圍。
+
+以下為一個 JWT Bearer 授權許可請求範例（表單參數與 JWT 換行僅供閱讀，實際傳輸為單行）：
+
+```http
+POST /token HTTP/1.1
+Host: as.example.com
+Content-Type: application/x-www-form-urlencoded
+
+grant_type=urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Ajwt-bearer
+&assertion=eyJhbGciOiJFUzI1NiIsImtpZCI6ImlkcC1rZXktMjAyNyJ9.
+  eyJpc3MiOiJodHRwczovL2lkcC5leGFtcGxlLmNvbSIsInN1YiI6Im1haWx0bzptaWtlQGV4YW1wbGUuY29tIiwiYXVkIjoiaHR0cHM6Ly9hcy5leGFtcGxlLmNvbSIsImlhdCI6MTgwNDAwMDAwMCwiZXhwIjoxODA0MDAwMzAwLCJqdGkiOiI4ZjNhMWM5ZC02Y2I0LTQxZWUtOTBhMi0xZDRjN2Y4MjkwYWIiLCJodHRwczovL2NsYWltcy5leGFtcGxlLmNvbS9tZW1iZXIiOnRydWV9.
+  J9l-ZhwP...[簽章省略]...bwc0ZOJw
+&scope=orders.read
+```
+
+上述 `assertion` 解碼後的 JOSE 標頭（[RFC 7515](https://www.rfc-editor.org/rfc/rfc7515)）與 JWT 聲明（Claim）集（[RFC 7519](https://www.rfc-editor.org/rfc/rfc7519)，採用 [RFC 10070 §4](https://www.rfc-editor.org/rfc/rfc10070#section-4) 更新 RFC 7523 §4 後以簽發者識別碼為 `aud` 的範例結構）分別如下：
+
+```json
+{
+  "alg": "ES256",
+  "kid": "idp-key-2027"
+}
+```
+
+```json
+{
+  "iss": "https://idp.example.com",
+  "sub": "mailto:mike@example.com",
+  "aud": "https://as.example.com",
+  "iat": 1804000000,
+  "exp": 1804000300,
+  "jti": "8f3a1c9d-6cb4-41ee-90a2-1d4c7f8290ab",
+  "https://claims.example.com/member": true
+}
+```
+
+### JWT 聲明與驗證規則（RFC 7523 §3、RFC 10070 §4）
+
+授權伺服器<strong>必須（MUST）</strong>依 [RFC 7523 §3](https://www.rfc-editor.org/rfc/rfc7523#section-3)（含 [RFC 10070 §4](https://www.rfc-editor.org/rfc/rfc10070#section-4) 更新）逐項驗證每個聲明：
+
+| 聲明  | 必填性 | 規範要求與驗證重點                                                                                                                                                                                                                                           |
+| ----- | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `iss` | MUST   | 簽發者唯一識別碼；除非子規範另有定義，<strong>必須（MUST）</strong>以 [RFC 3986 §6.2.1](https://www.rfc-editor.org/rfc/rfc3986#section-6.2.1) 精確字串比對                                                                                                   |
+| `sub` | MUST   | 授權許可情境下識別授權存取者（資源擁有者、被授權代表，或匿名／假名使用者）；用戶端認證情境下則<strong>必須（MUST）</strong>為 `client_id`                                                                                                                    |
+| `aud` | MUST   | 識別目標授權伺服器；依 [RFC 10070 §4](https://www.rfc-editor.org/rfc/rfc10070#section-4)，授權許可情境<strong>可以（MAY）</strong>為簽發者識別碼或權杖端點 URL，以 RFC 3986 §6.2.1 精確比對，授權伺服器<strong>必須（MUST）</strong>拒絕未包含自身身分的 JWT |
+| `exp` | MUST   | 到期時間（Unix 秒數）；過期（計入可容許時鐘偏移）<strong>必須（MUST）</strong>拒絕，亦可拒絕設定於不合理遙遠未來的 `exp`                                                                                                                                     |
+| `nbf` | MAY    | 生效時間（Unix 秒數）；若存在，早於此時間前<strong>絕對不能（MUST NOT）</strong>接受處理                                                                                                                                                                     |
+| `iat` | MAY    | 簽發時間（Unix 秒數）；授權伺服器可拒絕過於久遠的 `iat`                                                                                                                                                                                                      |
+| `jti` | MAY    | JWT 唯一識別碼；授權伺服器<strong>可以（MAY）</strong>在 `exp` 期間內追蹤已使用的 `jti` 防止重放（[§3](https://www.rfc-editor.org/rfc/rfc7523#section-3) 第 7 項、[§6](https://www.rfc-editor.org/rfc/rfc7523#section-6)）                                   |
+
+除了聲明檢查外，授權伺服器還<strong>必須（MUST）</strong>驗證：
+
+- **簽章或 MAC 完整性（§3 第 9 項、[§5](https://www.rfc-editor.org/rfc/rfc7523#section-5)）**：JWT <strong>必須（MUST）</strong>由簽發者加上數位簽章或 MAC，簽章無效<strong>必須（MUST）</strong>拒絕。`RS256`（[RFC 7518](https://www.rfc-editor.org/rfc/rfc7518)）為本設定檔的強制實作（mandatory-to-implement）演算法；實作亦應以允許清單限制演算法，絕不接受 `none`。
+- **完整 JWT 規範合規（§3 第 10 項）**：必須符合 [RFC 7519](https://www.rfc-editor.org/rfc/rfc7519) 的其餘所有驗證要求。
+
+### 錯誤處理（RFC 7523 §3.1）
+
+若 JWT 無效或當前時間不在其有效窗口內，授權伺服器<strong>必須（MUST）</strong>依 [RFC 6749 §5.2](https://www.rfc-editor.org/rfc/rfc6749#section-5.2) 回傳 `invalid_grant`（與用戶端認證失敗時回傳的 `invalid_client` 明確區分，[§3.1–§3.2](https://www.rfc-editor.org/rfc/rfc7523#section-3.1)）：
+
+```http
+HTTP/1.1 400 Bad Request
+Content-Type: application/json
+Cache-Control: no-store
+
+{
+  "error": "invalid_grant",
+  "error_description": "Audience validation failed"
+}
+```
+
+## SAML 2.0 Bearer 授權類型（RFC 7522）
+
+在以 SAML 2.0 建立企業 Web SSO 的環境中，[RFC 7522](https://www.rfc-editor.org/rfc/rfc7522) 讓用戶端能將 SAML 2.0 Bearer 斷言直接兌換為 OAuth 2.0 存取權杖，藉此橋接既有 SAML 信任基礎設施與現代 OAuth API。
+
+### 請求格式與 Base64url 編碼規則（RFC 7522 §2.1）
+
+依 [RFC 7522 §2.1](https://www.rfc-editor.org/rfc/rfc7522#section-2.1) 與 [§8.1](https://www.rfc-editor.org/rfc/rfc7522#section-8.1)：
+
+- `grant_type`（REQUIRED）：固定為 `urn:ietf:params:oauth:grant-type:saml2-bearer`。
+- `assertion`（REQUIRED）：僅含單一 SAML 2.0 斷言（<strong>絕對不能（MUST NOT）</strong>包含多張斷言）。SAML 斷言 XML 資料<strong>必須（MUST）</strong>以 [RFC 4648 §5](https://www.rfc-editor.org/rfc/rfc4648#section-5) 定義的 Base64url 編碼（填充位元設為 0），且<strong>絕對不能（MUST NOT）</strong>插入換行符號，亦<strong>絕對不能（MUST NOT）</strong>包含 `=` 填充字元，避免進入 `application/x-www-form-urlencoded` 後還需額外轉義。
+
+```http
+POST /token HTTP/1.1
+Host: as.example.com
+Content-Type: application/x-www-form-urlencoded
+
+grant_type=urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Asaml2-bearer
+&assertion=PEFzc2VydGlvbiBJc3N1ZUluc3RhbnQ9IjIwMjctMDMtMDJUMTU6MDY6NDAuMDAwWiI...[Base64url 省略]...PC9Bc3NlcnRpb24-
+```
+
+以下為對應的 SAML 2.0 斷言 XML 結構範例（改編自 [RFC 7522 §4](https://www.rfc-editor.org/rfc/rfc7522#section-4)，縮排僅為排版用途）：
+
+```xml
+<Assertion IssueInstant="2027-03-02T15:06:40.000Z"
+  ID="ef1xsbZxPV2oqjd7HTLRLIBlBb7"
+  Version="2.0"
+  xmlns="urn:oasis:names:tc:SAML:2.0:assertion">
+  <Issuer>https://saml-idp.example.com</Issuer>
+  <ds:Signature xmlns:ds="http://www.w3.org/2000/09/xmldsig#">
+    <!-- XML Digital Signature 省略 -->
+  </ds:Signature>
+  <Subject>
+    <NameID Format="urn:oasis:names:tc:SAML:1.1:nameid-format:emailAddress">
+      brian@example.com
+    </NameID>
+    <SubjectConfirmation Method="urn:oasis:names:tc:SAML:2.0:cm:bearer">
+      <SubjectConfirmationData
+        NotOnOrAfter="2027-03-02T15:11:40.000Z"
+        Recipient="https://as.example.com/token" />
+    </SubjectConfirmation>
+  </Subject>
+  <Conditions>
+    <AudienceRestriction>
+      <Audience>https://as.example.com</Audience>
+    </AudienceRestriction>
+  </Conditions>
+  <AuthnStatement AuthnInstant="2027-03-02T15:06:39.000Z">
+    <AuthnContext>
+      <AuthnContextClassRef>
+        urn:oasis:names:tc:SAML:2.0:ac:classes:X509
+      </AuthnContextClassRef>
+    </AuthnContext>
+  </AuthnStatement>
+</Assertion>
+```
+
+### SAML 2.0 斷言驗證規則（RFC 7522 §3、RFC 10070 §3）
+
+授權伺服器在核發存取權杖前，<strong>必須（MUST）</strong>依 [RFC 7522 §3](https://www.rfc-editor.org/rfc/rfc7522#section-3)（含 [RFC 10070 §3](https://www.rfc-editor.org/rfc/rfc10070#section-3) 更新）完成下列檢查，任一條件不符（包括主體確認無法滿足）均<strong>必須（MUST）</strong>回傳 `invalid_grant`（[§3.1](https://www.rfc-editor.org/rfc/rfc7522#section-3.1)）：
+
+- **`<Issuer>`（§3 第 1 項）**：<strong>必須（MUST）</strong>包含簽發者的唯一識別碼，預設依 [RFC 3986 §6.2.1](https://www.rfc-editor.org/rfc/rfc3986#section-6.2.1) 精確字串比對。
+- **`<Conditions>` 與 `<AudienceRestriction>`（§3 第 2 項、[RFC 10070 §3](https://www.rfc-editor.org/rfc/rfc10070#section-3)）**：<strong>必須（MUST）</strong>包含 `<Conditions>`、`<AudienceRestriction>` 與指出授權伺服器身分的 `<Audience>`；用戶端有責任確認受眾適用於所送達的授權伺服器，受眾<strong>可以（MAY）</strong>為授權伺服器簽發者識別碼、權杖端點 URL 或 SAML Entity ID。授權伺服器<strong>必須（MUST）</strong>拒絕未包含自身身分的斷言。
+- **`<Subject>` 與 Bearer 主體確認（§3 第 3–5 項）**：<strong>必須（MUST）</strong>包含識別主體的 `<Subject>`，且其中<strong>必須（MUST）</strong>至少有一個 `<SubjectConfirmation>` 元素具備 `Method="urn:oasis:names:tc:SAML:2.0:cm:bearer"`。若 `<Conditions>` 未設合適的 `NotOnOrAfter`，則 `<SubjectConfirmation>` <strong>必須（MUST）</strong>包含 `<SubjectConfirmationData>`；只要 `<SubjectConfirmationData>` 存在，就<strong>必須（MUST）</strong>同時具備符合權杖端點 URL（或可接受別名）的 `Recipient` 與限制確認窗口的 `NotOnOrAfter`（另<strong>可以（MAY）</strong>含 `Address` 限制來源位址）。
+- **有效期限與防重放（§3 第 4、6 項）**：斷言<strong>必須（MUST）</strong>在 `<Conditions>` 或 `<SubjectConfirmationData>` 設有效期限 `NotOnOrAfter`。若 `<Conditions>` 的 `NotOnOrAfter` 已過期，授權伺服器<strong>必須（MUST）</strong>拒絕整份斷言；若 `<SubjectConfirmationData>` 的 `NotOnOrAfter` 已過期，則<strong>必須（MUST）</strong>拒絕該 `<SubjectConfirmation>`（均容許合理時鐘偏移）。授權伺服器亦<strong>可以（MAY）</strong>追蹤已使用的斷言 `ID` 直到過期時間以防止重放。
+- **`<AuthnStatement>` 與擴充屬性（§3 第 7–8 項）**：若簽發者直接驗證過該主體，斷言<strong>應該（SHOULD）</strong>包含單一 `<AuthnStatement>`；若核發目的是讓用戶端自主代表主體行動，則<strong>不應該（SHOULD NOT）</strong>包含 `<AuthnStatement>`，並建議透過 `<SubjectConfirmation>` 內的識別元素或委派限制條件標示用戶端。其他屬性<strong>可以（MAY）</strong>放進 `<AttributeStatement>`。
+- **XML 數位簽章／MAC 與加密（§3 第 9–11 項、[§5](https://www.rfc-editor.org/rfc/rfc7522#section-5)）**：斷言<strong>必須（MUST）</strong>由簽發者施加數位簽章或 MAC，驗證失敗<strong>必須（MUST）</strong>拒絕；`RSA-SHA256`（[RFC 6931](https://www.rfc-editor.org/rfc/rfc6931)）為本設定檔的強制實作簽章演算法。斷言內<strong>可以（MAY）</strong>使用加密元素保護敏感資料，且授權伺服器<strong>必須（MUST）</strong>執行其餘所有 SAML 2.0 Core 驗證（例如 `NotBefore` 與未知條件型別）。
+
+<Aside type="caution" title="RFC 10070 已禁止新應用使用 SAML 斷言進行用戶端認證">
+
+[RFC 10070 §3](https://www.rfc-editor.org/rfc/rfc10070#section-3) 正式取代了原本的 [RFC 7522 §2.2](https://www.rfc-editor.org/rfc/rfc7522#section-2.2)，明文規定所有新應用程式<strong>絕對不能（MUST NOT）</strong>使用 SAML Bearer 斷言（`urn:ietf:params:oauth:client-assertion-type:saml2-bearer`）進行用戶端認證。新系統進行非對稱用戶端認證時，請改用 [Private Key JWT](/security/private-key-jwt/) 或 [Mutual TLS](/security/mtls/)；僅有歷史既設系統可由維運方自行評估遷移或比照收緊受眾。
+
+</Aside>
+
+## RFC 10070 安全更新與安全考量
+
+2025 年 1 月，斯圖加特大學研究團隊揭露了因多個 OAuth 規格允許在受眾欄位混用不同端點 URL 所導致的**受眾注入攻擊（Audience Injection）**（[RFC 10070 §1](https://www.rfc-editor.org/rfc/rfc10070#section-1)）：用戶端雖依 [RFC 8414 §3.3](https://www.rfc-editor.org/rfc/rfc8414#section-3.3) 驗證[授權伺服器 Metadata（Authorization Server Metadata）](/discovery/authorization-server-metadata/)中的 `issuer`，卻無法直接驗證其他端點 URL 的歸屬，使惡意伺服器能誘騙用戶端簽出 `aud` 指向誠實伺服器權杖端點的 JWT 並跨伺服器重放。
+
+### RFC 10070 對斷言家族的核心修訂
+
+[RFC 10070](https://www.rfc-editor.org/rfc/rfc10070) 同步更新了四份規格，並刻意區分「用戶端認證」與「授權許可」的受眾規則：
+
+- **抽象框架（[RFC 10070 §2](https://www.rfc-editor.org/rfc/rfc10070#section-2) 更新 RFC 7521 §5.1）**：將 Audience 元模型改為可使用授權伺服器的**簽發者識別碼**（[RFC 8414](https://www.rfc-editor.org/rfc/rfc8414)），取代原本的權杖端點 URL 範例。
+- **JWT 用戶端認證嚴格收緊（[RFC 10070 §4](https://www.rfc-editor.org/rfc/rfc10070#section-4)、[§5](https://www.rfc-editor.org/rfc/rfc10070#section-5) 更新 RFC 7523 §3、§3.2 與 [RFC 9126 §2](https://www.rfc-editor.org/rfc/rfc9126#section-2)）**：`aud` <strong>必須（MUST）</strong>以授權伺服器簽發者識別碼為**唯一值**，權杖端點 URL <strong>絕對不能（MUST NOT）</strong>再使用；並新增標頭建議 `"typ": "client-authentication+jwt"` 或子規範定義的更具體明確類型（**SHOULD**），同時註明主要防護來自收緊 `aud`，因此<strong>不建議（NOT RECOMMENDED）</strong>僅因缺少明確 `typ` 就拒絕已符合新版 `aud` 的請求。
+- **斷言授權許可保留彈性並明確用戶端責任（[RFC 10070 §3–§4](https://www.rfc-editor.org/rfc/rfc10070#section-3) 更新 RFC 7522 §3 與 RFC 7523 §3）**：授權許可 JWT 仍<strong>可以（MAY）</strong>以簽發者識別碼或權杖端點 URL 作為 `aud`（SAML 2.0 授權許可另允許 SAML Entity ID），但明確規定用戶端須確保受眾適用於目標授權伺服器；雖然 RFC 10070 未強制授權許可改用簽發者識別碼（僅於 §4 改寫 RFC 7523 §4 範例以簽發者識別碼示範），實務上建議新部署優先採用簽發者識別碼以維持一致。
+- **升級順序（[RFC 10070 §6](https://www.rfc-editor.org/rfc/rfc10070#section-6)）**：相容性不對稱：已升級用戶端可與新舊伺服器互通，但部分舊版用戶端在嚴格執行新規定之授權伺服器上可能無法互通，因此部署規劃上應先升級用戶端，或與授權伺服器協調同步升級。
+
+### 防範跨 JWT 混淆與重放攻擊
+
+除了受眾注入，部署斷言授權類型時務必落實 [RFC 7521 §8](https://www.rfc-editor.org/rfc/rfc7521#section-8)、[RFC 7522 §6–§7](https://www.rfc-editor.org/rfc/rfc7522#section-6)、[RFC 7523 §6–§7](https://www.rfc-editor.org/rfc/rfc7523#section-6) 與 [RFC 8725](https://www.rfc-editor.org/rfc/rfc8725) 的防護要求：
+
+- **杜絕跨 JWT 混淆（Cross-JWT Confusion，[RFC 8725 §2.8](https://www.rfc-editor.org/rfc/rfc8725#section-2.8)、[§3.11–§3.12](https://www.rfc-editor.org/rfc/rfc8725#section-3.11)）**：若同一簽發者同時簽發 ID Token、[JWT 存取權杖](/tokens/jwt-access-tokens/)（`at+jwt`）、用戶端認證 JWT（`client-authentication+jwt`）與授權許可 JWT，攻擊者可能將某用途的合法 JWT 拿去冒充另一用途。設計新子規範時應為授權許可定義專屬明確 `typ` 標頭，驗證端應拒絕帶有不相關 `typ` 的 JWT，並對不同用途採用獨立簽章金鑰與互斥驗證規則。
+- **防偽造與防竄改（[RFC 7521 §8.1](https://www.rfc-editor.org/rfc/rfc7521#section-8.1)）**：強制驗證數位簽章或 MAC、使用演算法允許清單（禁用 `none` 與避免將非對稱公開金鑰誤用於 HMAC 驗章），且對 XML 斷言須防範 XML Signature Wrapping 等解析漏洞。
+- **防竊取與防重放（[RFC 7521 §8.2](https://www.rfc-editor.org/rfc/rfc7521#section-8.2)、[RFC 7523 §6](https://www.rfc-editor.org/rfc/rfc7523#section-6)）**：所有傳輸一律強制 TLS 並驗證伺服器憑證；將 `exp`／`NotOnOrAfter` 維持短效期。雖然 RFC 7522 與 RFC 7523 將重放防護列為選用機制（允許在效能與單次使用間取捨），高風險場景應搭配 `jti`（或 SAML `ID`）與有效時間窗口建立有界去重快取，阻斷截獲斷言在效期內遭重送。
+- **機密性與隱私最小化（[RFC 7521 §8.3–§8.4](https://www.rfc-editor.org/rfc/rfc7521#section-8.3)）**：斷言僅應納入完成授權所需的最小聲明集合，避免無關個資流經用戶端；若不希望用戶端讀取內容，應針對授權伺服器加密整份 JWT 或 SAML 內的敏感元素；僅需驗證屬性（如年齡門檻）時，可採用假名或約定匿名主體識別碼（[RFC 7521 §6.3.1](https://www.rfc-editor.org/rfc/rfc7521#section-6.3.1)）。
+
+## 與現代跨網域規格的演進關係
+
+[RFC 7521 §3](https://www.rfc-editor.org/rfc/rfc7521#section-3) 與 [RFC 7523 §1](https://www.rfc-editor.org/rfc/rfc7523#section-1) 刻意不規定用戶端如何向第三方取得斷言，而 [RFC 7521 §7](https://www.rfc-editor.org/rfc/rfc7521#section-7) 與 [RFC 7523 §5](https://www.rfc-editor.org/rfc/rfc7523#section-5) 亦將參與方如何交換金鑰、識別碼與受眾設定留待頻外協商或額外設定檔規範。近年來 IETF OAuth 生態系將斷言授權類型與其他標準組合，形成完整的現代企業與 AI 工作負載架構：
+
+- **[權杖交換（Token Exchange，RFC 8693）](/tokens/token-exchange/)**：補上「向 STS 取得或轉換安全權杖」的標準端點協定；RFC 8693 負責換出所需權杖或斷言，RFC 7523 則負責將該 JWT 斷言送往目標授權伺服器兌換存取權杖。
+- **跨網域身分與授權鏈接（[RFC 10092](https://www.rfc-editor.org/rfc/rfc10092)）與 [Cross-App Access（XAA）](/ai/cross-app-access/)**：RFC 10092 將「網域內 RFC 8693 權杖交換 → 跨網域 RFC 7523 `jwt-bearer` 兌換」標準化為兩段式架構；仍在 IETF 草案階段的 XAA（[`draft-ietf-oauth-identity-assertion-authz-grant-06`](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-identity-assertion-authz-grant-06)）則進一步為企業聯邦 SSO 定義具明確型別（`oauth-id-jag+jwt`）、嚴格單一簽發者識別碼 `aud`、用戶端連續性檢查與 Metadata 探索的 ID-JAG 設定檔。
+- **[Workload Authorization Grant（WAG）](/ai/workload-authorization-grant/)**：同屬草案階段的 WAG（[`draft-carleton-workload-authz-grant-02`](https://datatracker.ietf.org/doc/html/draft-carleton-workload-authz-grant-02)）以 RFC 7523 `jwt-bearer` 作為底層授權類型，透過專屬型別 `oauth-wag+jwt`，讓動態建立的雲端工作負載與 AI 代理以平台簽發的斷言直接換取存取權杖，省去為每個工作負載逐一註冊 `client_id` 的維運成本。
+
+## 參考資料
+
+- [RFC 7521: Assertion Framework for OAuth 2.0 Client Authentication and Authorization Grants](https://www.rfc-editor.org/rfc/rfc7521)
+- [RFC 7522: Security Assertion Markup Language (SAML) 2.0 Profile for OAuth 2.0 Client Authentication and Authorization Grants](https://www.rfc-editor.org/rfc/rfc7522)
+- [RFC 7523: JSON Web Token (JWT) Profile for OAuth 2.0 Client Authentication and Authorization Grants](https://www.rfc-editor.org/rfc/rfc7523)
+- [RFC 10070: Updates to OAuth 2.0 JSON Web Token (JWT) Client Authentication and Assertion-Based Authorization Grants](https://www.rfc-editor.org/rfc/rfc10070)
+- [RFC 3986: Uniform Resource Identifier (URI): Generic Syntax §6.2.1 - Simple String Comparison](https://www.rfc-editor.org/rfc/rfc3986#section-6.2.1)
+- [RFC 4648: The Base16, Base32, and Base64 Data Encodings §5 - Base 64 Encoding with URL and Filename Safe Alphabet](https://www.rfc-editor.org/rfc/rfc4648#section-5)
+- [RFC 6749: The OAuth 2.0 Authorization Framework](https://www.rfc-editor.org/rfc/rfc6749)
+- [RFC 6931: Additional XML Security Uniform Resource Identifiers (URIs)](https://www.rfc-editor.org/rfc/rfc6931)
+- [RFC 7515: JSON Web Signature (JWS)](https://www.rfc-editor.org/rfc/rfc7515)
+- [RFC 7518: JSON Web Algorithms (JWA)](https://www.rfc-editor.org/rfc/rfc7518)
+- [RFC 7519: JSON Web Token (JWT)](https://www.rfc-editor.org/rfc/rfc7519)
+- [RFC 8414: OAuth 2.0 Authorization Server Metadata](https://www.rfc-editor.org/rfc/rfc8414)
+- [RFC 8693: OAuth 2.0 Token Exchange](https://www.rfc-editor.org/rfc/rfc8693)
+- [RFC 8725: JSON Web Token Best Current Practices](https://www.rfc-editor.org/rfc/rfc8725)
+- [RFC 9068: JSON Web Token (JWT) Profile for OAuth 2.0 Access Tokens](https://www.rfc-editor.org/rfc/rfc9068)
+- [RFC 9126: OAuth 2.0 Pushed Authorization Requests](https://www.rfc-editor.org/rfc/rfc9126)
+- [RFC 10092: OAuth Identity and Authorization Chaining Across Domains](https://www.rfc-editor.org/rfc/rfc10092)
+- [Identity Assertion JWT Authorization Grant (`draft-ietf-oauth-identity-assertion-authz-grant-06`)](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-identity-assertion-authz-grant-06)
+- [Workload Authorization Grant (`draft-carleton-workload-authz-grant-02`)](https://datatracker.ietf.org/doc/html/draft-carleton-workload-authz-grant-02)

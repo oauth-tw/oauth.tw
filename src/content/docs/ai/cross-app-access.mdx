@@ -156,7 +156,7 @@ Pragma: no-cache
 
 ### 第二步：向資源授權伺服器兌換存取權杖（RFC 7523）
 
-取得 ID-JAG 後，用戶端向資源授權伺服器的權杖端點發起 [RFC 7523 §2.1](https://www.rfc-editor.org/rfc/rfc7523#section-2.1) JWT Bearer 授權許可請求（[`draft-06` §4.4](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-identity-assertion-authz-grant-06#section-4.4)）：
+取得 ID-JAG 後，用戶端向資源授權伺服器的權杖端點發起 [RFC 7523 §2.1](https://www.rfc-editor.org/rfc/rfc7523#section-2.1) [JWT Bearer 授權許可](/extensions/assertions/)請求（[`draft-06` §4.4](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-identity-assertion-authz-grant-06#section-4.4)）：
 
 ```http
 POST /oauth2/token HTTP/1.1

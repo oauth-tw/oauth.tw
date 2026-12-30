@@ -9,7 +9,7 @@ sidebar:
 
 [存取權杖](/tokens/access-tokens/)的格式本來沒有規定。實務上許多授權伺服器選擇把它做成 [JWT](/tokens/jwt/)，讓資源伺服器不必每次詢問授權伺服器，就能自己驗證。各家的聲明名稱與驗證規則卻不一致，[RFC 9068](https://www.rfc-editor.org/rfc/rfc9068) 就是把這種做法標準化的 profile：定義一組共通的聲明、授權伺服器怎麼決定內容，以及資源伺服器怎麼驗證。
 
-RFC 9068 §1 特別提醒，它與 [RFC 7523](https://www.rfc-editor.org/rfc/rfc7523) 不同：RFC 7523 談的是**拿 JWT 去換存取權杖**，RFC 9068 談的是**把存取權杖本身編成 JWT**。
+RFC 9068 §1 特別提醒，它與[斷言框架的 JWT Bearer 授權類型（RFC 7523）](/extensions/assertions/)不同：RFC 7523 談的是**拿 JWT 去換存取權杖**，RFC 9068 談的是**把存取權杖本身編成 JWT**。
 
 ## 標頭
 
