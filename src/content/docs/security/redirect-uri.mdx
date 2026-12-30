@@ -1,0 +1,169 @@
+---
+title: 重新導向 URI 驗證
+description: OAuth 重新導向 URI（redirect_uri）的精確字串比對規範與 Loopback 連接埠例外、萬用字元與部分比對的風險，以及開放重新導向器與 Covert Redirect 防護
+sidebar:
+  order: 2
+---
+
+> 本文依據 RFC 6749 §3.1.2、§4.1.2.1、§10.6、§10.15、RFC 3986 §6.2.1、RFC 6819 §4.1.5、§4.2.4、§5.2.3.5、RFC 8252 §7.3、RFC 9700 §2.1、§2.6、§4.1、§4.2、§4.11 與 `draft-ietf-oauth-v2-1-18` §2.3、§4.1.1、§4.1.2.1、§7.13、§8.4.2，內容查證於 2026 年 12 月。
+
+在基於瀏覽器重新導向的 OAuth 流程中，<strong>重新導向 URI（Redirect URI，`redirect_uri`）</strong>決定授權伺服器（Authorization Server）完成使用者驗證與同意後，要把授權碼（Authorization Code）或錯誤訊息送回哪裡。一旦 `redirect_uri` 驗證不嚴謹，用戶端身分識別就會形同虛設，攻擊者可直接把授權回應導向自己控制的端點竊取憑證（[RFC 9700 §4.1](https://www.rfc-editor.org/rfc/rfc9700#section-4.1)）。
+
+依 [RFC 6749 §3.1.2](https://www.rfc-editor.org/rfc/rfc6749#section-3.1.2) 與 [`draft-ietf-oauth-v2-1-18` §2.3](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-18#section-2.3)，重新導向 URI 需符合下列基本格式與傳輸要求：
+
+- <strong>必須（MUST）</strong>是絕對 URI（[RFC 3986
+  §4.3](https://www.rfc-editor.org/rfc/rfc3986#section-4.3)），
+  <strong>絕對不能（MUST NOT）</strong>包含 Fragment（`#...`）。
+- <strong>可以（MAY）</strong>包含 `application/x-www-form-urlencoded`
+  格式的查詢字串，授權伺服器附加回應參數時<strong>必須（MUST）</strong>
+  保留原有查詢參數；OAuth 2.1 草案另規定，該查詢字串
+  <strong>絕對不能（MUST NOT）</strong>包含任何授權回應定義的參數名稱。
+- 授權回應<strong>絕對不能（MUST NOT）</strong>透過未加密連線傳輸，因此授權伺服器<strong>絕對不能（MUST NOT）</strong>允許 `http` Scheme 的重新導向 URI（原生應用程式的 Loopback 介面例外，見 [RFC 9700 §2.6](https://www.rfc-editor.org/rfc/rfc9700#section-2.6)；早年 [RFC 6749 §3.1.2.1](https://www.rfc-editor.org/rfc/rfc6749#section-3.1.2.1) 僅為 `SHOULD` 使用 TLS）。
+
+<Aside type="note" title="原生應用程式的三種重新導向 URI 選型">
+  原生應用程式可使用的三種重新導向 URI（Claimed `https` Scheme、Loopback
+  介面、私有 URI
+  Scheme）之比較、平台對應與選型原則，請見[行動與原生應用程式](/app-types/native-apps/)，本文不重複贅述。
+</Aside>
+
+## 精確字串比對與唯一例外
+
+### 從部分比對到精確字串比對的演進
+
+早期 OAuth 2.0 為了讓用戶端方便在網址中攜帶動態資訊，對 `redirect_uri` 的註冊與比對保留了不少彈性，但實務證明這類彈性反而成為最常被利用的破口：
+
+- **RFC 6749（2012）**：[§3.1.2.2](https://www.rfc-editor.org/rfc/rfc6749#section-3.1.2.2) 僅強制公開用戶端與使用 Implicit 流程的機密用戶端註冊端點（其他用戶端為 `SHOULD`）；若無法註冊完整 URI，允許只註冊 Scheme、Authority 與 Path，讓查詢字串在請求時動態變化。[§3.1.2.3](https://www.rfc-editor.org/rfc/rfc6749#section-3.1.2.3) 規定只有當用戶端註冊了完整 URI 時，才強制使用簡易字串比對，否則依 URI 元件比對。
+- **RFC 9700 與 OAuth 2.1（現行規範）**：[RFC 9700 §2.1](https://www.rfc-editor.org/rfc/rfc9700#section-2.1)、[§4.1.3](https://www.rfc-editor.org/rfc/rfc9700#section-4.1.3) 與 [`draft-ietf-oauth-v2-1-18` §2.3.1](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-18#section-2.3.1)、[§4.1.1](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-18#section-4.1.1) 全面收緊規則：
+  1. 授權伺服器<strong>必須（MUST）</strong>要求用戶端預先註冊完整的重新導向 URI（包含路徑），並拒絕任何與已註冊 URI 不完全相符的授權請求。
+  2. 比對時<strong>必須（MUST）</strong>採用<strong>精確字串比對（Exact String Matching）</strong>，也就是 [RFC 3986 §6.2.1](https://www.rfc-editor.org/rfc/rfc3986#section-6.2.1) 定義的簡易字串比對（Simple String Comparison）——轉換為一致字元編碼後，逐字元、區分大小寫比對，**不做任何 URI 正規化**（[`draft-ietf-oauth-v2-1-18` §4.1.1](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-18#section-4.1.1)）。
+  3. 用戶端若註冊了多個重新導向 URI，發起授權請求時<strong>必須（MUST）</strong>明確帶上 `redirect_uri`；只註冊單一 URI 時則為選用（[`draft-ietf-oauth-v2-1-18` §2.3.2](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-18#section-2.3.2)）。若有單次請求自訂狀態的需求，<strong>可以（MAY）</strong>改用 `state` 參數，而非動態變動 `redirect_uri`。
+
+在 OAuth 2.0 中，[RFC 6749 §10.6](https://www.rfc-editor.org/rfc/rfc6749#section-10.6) 另外要求授權伺服器在權杖端點核對換取授權碼時的 `redirect_uri` 是否與授權請求時一致；[OAuth 2.1](/getting-started/oauth-2-1/) 因全面強制 [PKCE](/grant-types/pkce/)，已移除權杖端點請求中的 `redirect_uri` 參數。
+
+### 唯一例外：原生應用程式的 Loopback 連接埠
+
+精確字串比對只有一個例外：**原生應用程式使用 Loopback 介面重新導向**（[RFC 8252 §7.3](https://www.rfc-editor.org/rfc/rfc8252#section-7.3)、[RFC 9700 §2.1](https://www.rfc-editor.org/rfc/rfc9700#section-2.1)、[§4.1.3](https://www.rfc-editor.org/rfc/rfc9700#section-4.1.3)、[`draft-ietf-oauth-v2-1-18` §4.1.1](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-18#section-4.1.1)、[§8.4.2](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-18#section-8.4.2)）。
+
+桌面 App 與本機 [CLI](/app-types/cli/) 通常在發起授權時才向作業系統取得隨機的臨時連接埠（Ephemeral Port），無法事先把固定埠號寫死在註冊資料裡。因此：
+
+- 對於 Loopback IP 重新導向 URI（IPv4 的 `http://127.0.0.1:{port}/{path}` 或 IPv6 的 `http://[::1]:{port}/{path}`），授權伺服器<strong>必須（MUST）</strong>允許每次授權請求指定任意連接埠，但 Scheme、Loopback IP 與路徑等其餘部分仍須精確相符。
+- <strong>不建議（NOT RECOMMENDED）</strong>使用 `http://localhost`
+  作為主機名稱，應使用 IP 字面值 `127.0.0.1` 或
+  `[::1]`，以避免誤監聽外部介面或受本機名稱解析設定影響（[`draft-ietf-oauth-v2-1-18`
+  §8.4.2](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-18#section-8.4.2)）。
+
+<Aside type="note" title="可驗證請求來源與完整性時的補充規定">
+  [RFC 9700 §4.1.3](https://www.rfc-editor.org/rfc/rfc9700#section-4.1.3)
+  指出，如果授權伺服器透過經用戶端認證的 PAR（[RFC
+  9126](https://www.rfc-editor.org/rfc/rfc9126)）或 JAR（[RFC
+  9101](https://www.rfc-editor.org/rfc/rfc9101)）驗證了授權請求的來源與完整性，則
+  <strong>可以（MAY）</strong>直接信任請求中的 `redirect_uri` 而無須額外比對。
+</Aside>
+
+## 萬用字元、部分比對與解析差異的風險
+
+容許萬用字元、前綴或自訂樣式比對 `redirect_uri` 會大幅增加實作與維運複雜度，實務上已出現多類可穩定竊取授權碼或存取權杖的攻擊。
+
+### 1. 萬用字元誤判與子網域接管（RFC 9700 §4.1.1）
+
+假設用戶端註冊了 `https://*.somesite.example/*`，原意是只允許 `somesite.example` 的子網域（如 `https://app1.somesite.example/redirect`）。
+
+- **萬用字元實作瑕疵**：若授權伺服器單純將 `*` 當成「任意字元」而非「合法網域名稱字元」，就會放行下列遭竄改的請求（換行僅為便於閱讀）：
+
+```http
+GET /authorize?response_type=code
+  &client_id=example-app
+  &state=9ad67f13
+  &redirect_uri=https%3A%2F%2Fattacker.example%2F.somesite.example HTTP/1.1
+Host: as.somesite.example
+```
+
+- **子網域接管（Subdomain Takeover）**：即使萬用字元確實限定於子網域，只要 `somesite.example` 底下有過期未清的 DNS CNAME 紀錄（例如指向已釋出的外部雲端服務名稱），攻擊者即可搶註該外部名稱接管子網域，合法通過比對並收取授權碼。
+
+一旦授權碼流向攻擊者網域：若是[公開用戶端](/getting-started/client-types/)且未使用 PKCE，攻擊者可直接拿去權杖端點換取存取權杖；若是機密用戶端，攻擊者仍可藉此發動授權碼注入攻擊（[RFC 9700 §4.5](https://www.rfc-editor.org/rfc/rfc9700#section-4.5)）。
+
+### 2. 前綴比對與路徑遍歷（`..`）
+
+當授權伺服器以字串前綴（如 `startsWith`）檢查 `redirect_uri` 時，常見兩類繞過手法：
+
+- **主機名稱邊界遺漏**：若註冊值為 `https://app.example.com`（缺少路徑與結尾斜線），`https://app.example.com.attacker.example/cb` 在字串上完全符合前綴，瀏覽器實際卻連往 `attacker.example`。
+- **路徑遍歷（Path Traversal）**：若允許路徑前綴匹配（例如 `https://app.example.com/oauth/`）而未禁止相對路徑段，攻擊者可構造：
+
+```text
+https://app.example.com/oauth/../redirect?next=https://attacker.example
+```
+
+請求通過授權伺服器的字串前綴檢查後，瀏覽器與用戶端伺服器會解析 `..`，將帶著 `code` 的請求送到 `/redirect`（例如開放重新導向器或載有第三方追蹤腳本的頁面），導致授權碼經由轉導或 `Referer` 標頭外洩。
+
+### 3. URL 解析器差異（Parser Differential）
+
+若授權伺服器捨棄單純字元比對，改用程式庫先剖析 URL 再比對 `host` 或 `path`，就會暴露於不同實作（例如遵循 RFC 3986 與 WHATWG URL 標準的解析器）之間的解讀落差：
+
+```text
+https://app.example.com@attacker.example/cb
+https://app.example.com\@attacker.example/cb
+```
+
+在某些語言或舊版 URL 解析器中，上述網址可能被誤判主機為 `app.example.com`；但現代瀏覽器將 `@` 之前視為 userinfo、反斜線 `\` 視為路徑分隔或正規化，最後把使用者連同授權回應送往 `attacker.example`。遵循 [RFC 3986 §6.2.1](https://www.rfc-editor.org/rfc/rfc3986#section-6.2.1) 直接做不正規化的精確字串比對，就能徹底消除這類解析落差。
+
+### 4. 查詢參數放寬結合 Fragment 重新附加（RFC 9700 §4.1.2）
+
+即使授權伺服器將樣式縮到很窄，例如只允許變更查詢字串（`https://client.example/cb?*`），只要用戶端在 `/cb` 暴露了開放重新導向器，攻擊者就能利用 [Implicit 流程](/grant-types/implicit/)（或 `response_mode=fragment`）與瀏覽器行為竊取存取權杖。
+
+根據 [RFC 9110 §17.11](https://www.rfc-editor.org/rfc/rfc9110#section-17.11)，當瀏覽器收到 HTTP 3xx 重新導向回應且新的 `Location` 標頭**不包含 fragment** 時，瀏覽器會把原本 URL 上的 `#access_token=...` <strong>自動重新附加（re-attach）</strong>到最終目的地：
+
+```text
+瀏覽器             授權伺服器          用戶端          攻擊者
+  |                    |                 |               |
+  |--(1) /authorize -->|                 |               |
+  | (redirect_uri 含轉導參數)            |               |
+  |<-(2) 303 + #token -|                 |               |
+  |--(3) /cb?next=evil ----------------->|               |
+  |<-(4) 303 Location: attacker.example -|               |
+  | (瀏覽器自動重新附加 #access_token)   |               |
+  |--(5) GET /#access_token ---------------------------->|
+```
+
+攻擊者的網頁隨即能從 `window.location.hash` 讀走受害者的存取權杖。
+
+## 開放重新導向器（Open Redirector）與 Covert Redirect
+
+所謂<strong>開放重新導向器（Open Redirector）</strong>，是指伺服器上會依查詢參數值，未經充分驗證就將使用者瀏覽器轉導至任意 URI 的端點（[RFC 6749 §10.15](https://www.rfc-editor.org/rfc/rfc6749#section-10.15)、[RFC 9700 §1.2](https://www.rfc-editor.org/rfc/rfc9700#section-1.2)）。這類功能常見於「登入後導回原頁面」或「離開本站前的跳轉提示頁」。
+
+### Covert Redirect 的本質
+
+2014 年春季，安全研究員王晶（Wang Jing）將利用 OAuth 重新導向機制把授權回應導向惡意網址的手法命名為 **Covert Redirect**。OAuth 社群隨即發布 [OAuth Security Advisory 2014.1](https://oauth.net/advisories/2014-1-covert-redirect/) 說明：這並非 OAuth 協定的新缺陷，而是早在 2013 年 [RFC 6819 §4.1.5](https://www.rfc-editor.org/rfc/rfc6819#section-4.1.5) 與 [§4.2.4](https://www.rfc-editor.org/rfc/rfc6819#section-4.2.4) 就已收錄、並於 [§5.2.3.5](https://www.rfc-editor.org/rfc/rfc6819#section-5.2.3.5) 提出對策的開放重新導向攻擊。
+
+其成因正是實作端未落實完整 `redirect_uri` 註冊與精確比對，讓攻擊者得以竄改授權請求中的 `redirect_uri`，或是結合用戶端自身的開放重新導向器，藉使用者對授權伺服器網域的信任騙取授權碼或存取權杖。
+
+### 兩端成為開放重新導向器的攻擊鏈
+
+- **用戶端作為開放重新導向器（[RFC 9700 §4.11.1](https://www.rfc-editor.org/rfc/rfc9700#section-4.11.1)、[`draft-ietf-oauth-v2-1-18` §7.13.1](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-18#section-7.13.1)）**：除了配合模糊 `redirect_uri` 比對竊取授權碼與存取權杖外，攻擊者也能構造看似屬於合法用戶端的轉導連結進行網路釣魚。
+- **授權伺服器作為開放重新導向器（[RFC 9700 §4.11.2](https://www.rfc-editor.org/rfc/rfc9700#section-4.11.2)、[`draft-ietf-oauth-v2-1-18` §7.13.2](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-18#section-7.13.2)）**：
+  1. **未驗證即轉導錯誤**：若授權伺服器在 `client_id` 或 `redirect_uri` 無效時仍把錯誤訊息重導向請求所帶的 `redirect_uri`，任何攻擊者都能直接把授權端點當成高可信度網域的跳板。
+  2. **濫用已合法註冊的惡意用戶端**：即使實作了精確比對，攻擊者仍可能（例如透過動態用戶端註冊 [RFC 7591](https://www.rfc-editor.org/rfc/rfc7591)）取得受自己控制的合法 `client_id` 與 `redirect_uri`，並透過三種方式觸發釣魚轉導：刻意送出無效 `scope` 等錯誤請求；送出有效請求讓使用者就算按下「拒絕」仍被導向釣魚頁；或發送 `prompt=none` 靜默認證請求直接自動轉導。
+
+## 授權伺服器與用戶端的防禦措施
+
+### 授權伺服器（Authorization Server）
+
+1. **強制註冊完整 URI 並執行精確字串比對**：要求所有用戶端預先註冊完整 `redirect_uri`，以 [RFC 3986 §6.2.1](https://www.rfc-editor.org/rfc/rfc3986#section-6.2.1) 簡易字串比對驗證（僅原生 App Loopback 連接埠例外），並禁止 `http` Scheme（Loopback 例外，[RFC 9700 §2.6](https://www.rfc-editor.org/rfc/rfc9700#section-2.6)）。對於私有 URI Scheme，<strong>應該（SHOULD）</strong>強制反向網域名稱格式，至少<strong>應該（SHOULD）</strong>拒絕不含句點（`.`）的 Scheme（[`draft-ietf-oauth-v2-1-18` §2.3.1](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-18#section-2.3.1)）。
+2. **絕不將錯誤重導向未經驗證的 `redirect_uri`**：當授權請求因缺少、無效或不符的 `redirect_uri`（或缺少／無效的 `client_id`）驗證失敗時，授權伺服器<strong>絕對不能（MUST NOT）</strong>自動將使用者代理重新導向至該無效 URI，而<strong>應該（SHOULD）</strong>直接在授權伺服器頁面通知使用者錯誤（[RFC 6749 §3.1.2.4](https://www.rfc-editor.org/rfc/rfc6749#section-3.1.2.4)、[§4.1.2.1](https://www.rfc-editor.org/rfc/rfc6749#section-4.1.2.1)、[`draft-ietf-oauth-v2-1-18` §2.3.5](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-18#section-2.3.5)、[§4.1.2.1](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-18#section-4.1.2.1)；OAuth 2.1 草案另規定直接回傳錯誤給使用者代理時<strong>應該（SHOULD）</strong>使用 HTTP `400 Bad Request`）。
+3. **先認證使用者再評估是否自動轉導**：面對已註冊但未必可信的 `redirect_uri`，授權伺服器<strong>必須（MUST）</strong>先完成使用者認證（除靜默認證情境外，必要時提示輸入憑證）再重新導向，並依風險評估決定是否信任目標 URI；授權伺服器<strong>應該（SHOULD）</strong>只在信任目標 URI 時才自動重新導向，否則<strong>可以（MAY）</strong>提示使用者自行決定（[RFC 9700 §4.11.2](https://www.rfc-editor.org/rfc/rfc9700#section-4.11.2)、[`draft-ietf-oauth-v2-1-18` §7.13.2](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-18#section-7.13.2)）。
+4. **阻止瀏覽器重新附加 Fragment（選用）**：發送 HTTP 重新導向時，伺服器<strong>可以（MAY）</strong>在 `Location` 標頭附上任意佔位 fragment（例如 `#_`），阻止瀏覽器將原網址的 fragment 重新附加到轉導目標（[RFC 9700 §4.1.3](https://www.rfc-editor.org/rfc/rfc9700#section-4.1.3)）。
+
+### 用戶端（Client）
+
+1. **禁止暴露開放重新導向器**：用戶端<strong>絕對不能（MUST NOT）</strong>暴露開放重新導向器（[RFC 9700 §2.1](https://www.rfc-editor.org/rfc/rfc9700#section-2.1)、[§4.11.1](https://www.rfc-editor.org/rfc/rfc9700#section-4.11.1)、[`draft-ietf-oauth-v2-1-18` §2.3.1](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-18#section-2.3.1)）。登入後的內部轉導應限制在預先核准的允許清單（allowlist）內，或驗證請求來源與完整性；使用 `state` 攜帶狀態時，也不要把任意外部 URL 放進 `state` 並無條件重導向（[OAuth Advisory 2014.1](https://oauth.net/advisories/2014-1-covert-redirect/)）。
+2. **防止經由 `Referer` 與第三方腳本外洩憑證**：接收授權回應後渲染的頁面<strong>不應該（SHOULD NOT）</strong>包含第三方腳本、第三方資源或外部連結（[RFC 6749 §3.1.2.5](https://www.rfc-editor.org/rfc/rfc6749#section-3.1.2.5)、[RFC 9700 §4.2.4](https://www.rfc-editor.org/rfc/rfc9700#section-4.2.4)、[`draft-ietf-oauth-v2-1-18` §2.3.6](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-18#section-2.3.6)）；<strong>應該（SHOULD）</strong>擷取授權碼後立刻再重新導向至不含憑證的端點，並設定 `Referrer-Policy: no-referrer` 標頭抑制 `Referer`。若頁面仍包含第三方腳本，用戶端<strong>必須（MUST）</strong>確保自家擷取並清除網址憑證的腳本最先執行。
+3. **採用授權碼流程搭配 PKCE**：使用[授權碼流程](/grant-types/authorization-code/)與 [PKCE](/grant-types/pkce/) 取代 Implicit 流程，避免存取權杖暴露於重新導向網址，並為授權碼提供防攔截與防注入的縱深保護（[RFC 9700 §4.1.3](https://www.rfc-editor.org/rfc/rfc9700#section-4.1.3)）。
+
+## 參考資料
+
+- [RFC 6749: The OAuth 2.0 Authorization Framework §3.1.2, §4.1.2.1, §10.6 & §10.15](https://www.rfc-editor.org/rfc/rfc6749#section-3.1.2)
+- [RFC 3986: Uniform Resource Identifier (URI): Generic Syntax §6.2.1](https://www.rfc-editor.org/rfc/rfc3986#section-6.2.1)
+- [RFC 6819: OAuth 2.0 Threat Model and Security Considerations §4.1.5, §4.2.4 & §5.2.3.5](https://www.rfc-editor.org/rfc/rfc6819#section-5.2.3.5)
+- [RFC 8252: OAuth 2.0 for Native Apps §7.3](https://www.rfc-editor.org/rfc/rfc8252#section-7.3)
+- [RFC 9700: Best Current Practice for OAuth 2.0 Security §2.1, §4.1, §4.2 & §4.11](https://www.rfc-editor.org/rfc/rfc9700#section-4.1)
+- [The OAuth 2.1 Authorization Framework (`draft-ietf-oauth-v2-1-18`) §2.3, §4.1.1, §4.1.2.1 & §7.13](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-18#section-2.3)
+- [OAuth Security Advisory: 2014.1 "Covert Redirect"](https://oauth.net/advisories/2014-1-covert-redirect/)

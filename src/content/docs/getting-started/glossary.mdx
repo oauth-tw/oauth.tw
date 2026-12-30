@@ -7,33 +7,35 @@ sidebar:
 
 本站的術語以此表為準。協定中的參數名稱、錯誤碼與 header 一律保留英文；概念術語在每篇文章第一次出現時以「中文（English）」標示。譯名為暫定，若有調整會同步更新全站。
 
-| English                  | 本站用語         | 說明                                         |
-| ------------------------ | ---------------- | -------------------------------------------- |
-| Resource Owner           | 資源擁有者       | 通常是使用者本人                             |
-| Client                   | 用戶端           | 想取得存取權限的應用程式                     |
-| Authorization Server     | 授權伺服器       | 驗證使用者並核發權杖的伺服器                 |
-| Resource Server          | 資源伺服器       | 保管受保護資源、接受存取權杖的 API           |
-| Confidential Client      | 機密用戶端       | 能安全保管用戶端密鑰的用戶端                 |
-| Public Client            | 公開用戶端       | 無法安全保管密鑰的用戶端，例如 SPA、行動 App |
-| Client Secret            | 用戶端密鑰       |                                              |
-| Authorization Grant      | 授權許可         | 代表資源擁有者授權的憑證，例如授權碼         |
-| Grant Type               | 授權類型         | 取得權杖的流程種類，對應 `grant_type`        |
-| Authorization Code       | 授權碼           |                                              |
-| Access Token             | 存取權杖         |                                              |
-| Refresh Token            | 更新權杖         |                                              |
-| ID Token                 | ID Token         | 不翻譯                                       |
-| Scope                    | scope            | 不翻譯，必要時說明為「授權範圍」             |
-| Consent                  | 同意             | 使用者授權的同意畫面                         |
-| Redirect URI             | 重新導向 URI     | 對應 `redirect_uri`                          |
-| Authorization Endpoint   | 授權端點         |                                              |
-| Token Endpoint           | 權杖端點         |                                              |
-| Bearer Token             | Bearer 權杖      | 持有即可使用的權杖                           |
-| Sender-Constrained Token | 綁定發送者的權杖 | 例如 DPoP、mTLS                              |
-| Token Introspection      | 權杖內省         | 資源伺服器查詢權杖狀態，RFC 7662             |
-| Token Revocation         | 權杖撤銷         | 讓權杖提前失效，RFC 7009                     |
-| Token Exchange           | 權杖交換         | 以一個權杖換另一個權杖，RFC 8693             |
-| Claim                    | 聲明             | JWT 中的一組名稱與值                         |
-| Audience                 | 受眾             | 權杖預期的接收者，對應 `aud`                 |
-| Reference Token          | 參考型權杖       | 指向授權資料的不透明字串                     |
-| Self-encoded Token       | 自含型權杖       | 權杖本身帶有授權資料                         |
-| Refresh Token Rotation   | 更新權杖輪替     | 每次換發都核發新的更新權杖                   |
+| English                  | 本站用語         | 說明                                                       |
+| ------------------------ | ---------------- | ---------------------------------------------------------- |
+| Resource Owner           | 資源擁有者       | 通常是使用者本人                                           |
+| Client                   | 用戶端           | 想取得存取權限的應用程式                                   |
+| Authorization Server     | 授權伺服器       | 驗證使用者並核發權杖的伺服器                               |
+| Resource Server          | 資源伺服器       | 保管受保護資源、接受存取權杖的 API                         |
+| Confidential Client      | 機密用戶端       | 能安全保管用戶端密鑰的用戶端                               |
+| Public Client            | 公開用戶端       | 無法安全保管密鑰的用戶端，例如 SPA、行動 App               |
+| Client Secret            | 用戶端密鑰       |                                                            |
+| Authorization Grant      | 授權許可         | 代表資源擁有者授權的憑證，例如授權碼                       |
+| Grant Type               | 授權類型         | 取得權杖的流程種類，對應 `grant_type`                      |
+| Authorization Code       | 授權碼           |                                                            |
+| Access Token             | 存取權杖         |                                                            |
+| Refresh Token            | 更新權杖         |                                                            |
+| ID Token                 | ID Token         | 不翻譯                                                     |
+| Scope                    | scope            | 不翻譯，必要時說明為「授權範圍」                           |
+| Consent                  | 同意             | 使用者授權的同意畫面                                       |
+| Redirect URI             | 重新導向 URI     | 對應 `redirect_uri`                                        |
+| Authorization Endpoint   | 授權端點         |                                                            |
+| Token Endpoint           | 權杖端點         |                                                            |
+| Bearer Token             | Bearer 權杖      | 持有即可使用的權杖                                         |
+| Sender-Constrained Token | 綁定發送者的權杖 | 例如 DPoP、mTLS                                            |
+| Token Introspection      | 權杖內省         | 資源伺服器查詢權杖狀態，RFC 7662                           |
+| Token Revocation         | 權杖撤銷         | 讓權杖提前失效，RFC 7009                                   |
+| Token Exchange           | 權杖交換         | 以一個權杖換另一個權杖，RFC 8693                           |
+| Claim                    | 聲明             | JWT 中的一組名稱與值                                       |
+| Audience                 | 受眾             | 權杖預期的接收者，對應 `aud`                               |
+| Reference Token          | 參考型權杖       | 指向授權資料的不透明字串                                   |
+| Self-encoded Token       | 自含型權杖       | 權杖本身帶有授權資料                                       |
+| Refresh Token Rotation   | 更新權杖輪替     | 每次換發都核發新的更新權杖                                 |
+| Open Redirector          | 開放重新導向器   | 依查詢參數將瀏覽器導向任意 URI 的端點，RFC 9700 §1.2       |
+| Exact String Matching    | 精確字串比對     | 逐字元、區分大小寫且不做正規化的 URI 比對，RFC 3986 §6.2.1 |
