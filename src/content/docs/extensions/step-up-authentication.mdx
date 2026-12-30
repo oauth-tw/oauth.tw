@@ -8,17 +8,18 @@ sidebar:
 
 > 本文主要依據 RFC 9470，另引用 RFC 6749、RFC 6750、RFC 7519、RFC 7662、RFC 8414、RFC 9068、RFC 9110、RFC 9449、OpenID Connect Core 1.0、OpenID Connect Discovery 1.0 與 OpenID Connect Core Error Code `unmet_authentication_requirements` 1.0，內容查證於 2026 年 12 月。
 
-在單純的 API 授權情境中，授權伺服器（Authorization Server）通常在發起授權時就依 [`scope`](/getting-started/scope/)、目標資源（見 [Resource Indicators](/extensions/resource-indicators/)）與用戶端身分決定該採用哪種使用者驗證強度。但這套靜態判斷在許多真實業務中並不夠用：例如電商或銀行 API 可能依「本次交易金額是否超過動態門檻」或「即時風險評估結果」，在執行期才判定必須要求多因素驗證（MFA）或剛完成的近時驗證——這些業務邏輯存在於資源伺服器（Resource Server），授權伺服器事先無從得知（[RFC 9470 §1](https://www.rfc-editor.org/rfc/rfc9470#section-1)）。
+在單純的 API 授權情境中，授權伺服器（Authorization Server）通常在發起授權時就依 [`scope`](/getting-started/scope/)、目標資源（見 [Resource Indicators](/extensions/resource-indicators/)）與用戶端（Client）身分決定該採用哪種使用者驗證強度。但這套靜態判斷在許多真實業務中並不夠用：例如電商或銀行 API 可能依「本次交易金額是否超過動態門檻」或「即時風險評估結果」，在執行期才判定必須要求多因素驗證（MFA）或剛完成的近時驗證——這些業務邏輯存在於資源伺服器（Resource Server），授權伺服器事先無從得知（[RFC 9470 §1](https://www.rfc-editor.org/rfc/rfc9470#section-1)）。
 
-定義於 [RFC 9470](https://www.rfc-editor.org/rfc/rfc9470)（Standards Track）的 <strong>OAuth 2.0 Step-up 驗證挑戰協定（Step Up Authentication Challenge Protocol）</strong>，讓資源伺服器能透過標準 HTTP `401` 挑戰主動通知用戶端「目前存取權杖所對應的驗證強度或新鮮度不足，且需符合哪些條件」，再由用戶端透過授權請求請授權伺服器完成進階驗證並核發新權杖。
+定義於 [RFC 9470](https://www.rfc-editor.org/rfc/rfc9470)（Standards Track）的 <strong>OAuth 2.0 Step-up 驗證挑戰協定（Step Up Authentication Challenge Protocol）</strong>，讓資源伺服器能透過標準 HTTP `401` 挑戰主動通知用戶端「目前存取權杖（Access Token）所對應的驗證強度或新鮮度不足，且需符合哪些條件」，再由用戶端透過授權請求請授權伺服器完成進階驗證並核發新權杖。
 
 ## 為什麼不能只靠靜態 `scope`？
 
 以靜態 `scope` 區分驗證強度常面臨兩難：
 
-- **過早強制高強度驗證**：若把所有呼叫 `payments:write` 的操作一律要求硬體金鑰或近 5 分鐘內重新驗證，低金額日常操作會充滿摩擦。
+- **過早強制高強度驗證**：若把所有呼叫 `transfers.write` 的操作一律要求硬體金鑰或近 5 分鐘內重新驗證，低金額日常操作會充滿摩擦。
 - **把風險策略複製到授權伺服器**：當門檻取決於商品風險、帳戶餘額或異常偵測分數等資源伺服器內部資料時，很難在發起 OAuth 授權前就預先決定需要哪個驗證等級。
-- **與增量授權（Step-Up Authorization）的差別**：傳統 [RFC 6750 §3.1](https://www.rfc-editor.org/rfc/rfc6750#section-3.1) 的 `insufficient_scope`（HTTP `403`）處理的是「權限範圍不夠」；RFC 9470 的 `insufficient_user_authentication`（HTTP `401`）處理的則是「權限範圍可能已足夠，但取得該權杖時的使用者驗證強度或驗證時間不夠」。
+
+此外，Step-up 驗證挑戰也與傳統的增量授權（Step-Up Authorization）有所區隔：[RFC 6750 §3.1](https://www.rfc-editor.org/rfc/rfc6750#section-3.1) 的 `insufficient_scope`（HTTP `403`）處理的是「權限範圍不夠」；RFC 9470 的 `insufficient_user_authentication`（HTTP `401`）處理的則是「權限範圍可能已足夠，但取得該權杖時的使用者驗證強度或驗證時間不夠」。
 
 [RFC 9470 §2](https://www.rfc-editor.org/rfc/rfc9470#section-2) 也提醒，「驗證等級（authentication level）」與「step up」只是隱喻，規範並未定義跨系統通用的絕對強度階層；實務上代表的是從目前不被資源伺服器接受的驗證方式，重新協商切換至可被接受的驗證方式。
 
@@ -91,15 +92,15 @@ WWW-Authenticate: Bearer error="insufficient_user_authentication",
 1. **以既有權杖呼叫受保護資源**：用戶端攜帶先前取得的一般存取權杖呼叫資源伺服器（例如發起高金額轉帳 `POST /transfers`）。
 2. **資源伺服器檢查並回傳 `401` 挑戰**：資源伺服器檢查權杖中的驗證資訊（如 `acr` 與 `auth_time`），發現強度或新鮮度不符本次操作要求，於是回傳 `401 Unauthorized` 與 `WWW-Authenticate: Bearer error="insufficient_user_authentication"`，附上所需的 `acr_values` 與／或 `max_age`（[§3](https://www.rfc-editor.org/rfc/rfc9470#section-3)）。
 3. **用戶端解析挑戰並導向授權伺服器**：收到 `insufficient_user_authentication` 後，用戶端<strong>應該（SHOULD）</strong>從 `WWW-Authenticate` 解析 `acr_values` 與 `max_age`，組出新的授權請求並透過使用者代理導向授權端點（[§4](https://www.rfc-editor.org/rfc/rfc9470#section-4)）。
-4. **使用者完成進階驗證**：授權伺服器依授權請求中的 `acr_values` 與 `max_age` 提示使用者完成相應驗證（例如補做 MFA 或重新輸入憑證），完成後核發授權碼（[§4](https://www.rfc-editor.org/rfc/rfc9470#section-4)、[§5](https://www.rfc-editor.org/rfc/rfc9470#section-5)）。
+4. **使用者完成進階驗證**：授權伺服器依授權請求中的 `acr_values` 與 `max_age` 提示使用者完成相應驗證（例如補做 MFA 或重新輸入憑證），完成後核發授權碼（Authorization Code；[§4](https://www.rfc-editor.org/rfc/rfc9470#section-4)、[§5](https://www.rfc-editor.org/rfc/rfc9470#section-5)）。
 5. **瀏覽器回呼用戶端**：使用者代理將授權碼導回用戶端的 `redirect_uri`。
-6. **換取含最新驗證資訊的新存取權杖**：用戶端向權杖端點以授權碼（搭配 PKCE `code_verifier`）兌換新存取權杖；該權杖直接攜帶或透過內省關聯此次驗證事件的 `acr` 與 `auth_time`（[§6](https://www.rfc-editor.org/rfc/rfc9470#section-6)）。
+6. **換取含最新驗證資訊的新存取權杖**：用戶端向權杖端點以授權碼（搭配 [PKCE](/grant-types/pkce/) `code_verifier`）兌換新存取權杖；該權杖直接攜帶或透過內省關聯此次驗證事件的 `acr` 與 `auth_time`（[§6](https://www.rfc-editor.org/rfc/rfc9470#section-6)）。
 7. **以新存取權杖重試原請求**：用戶端使用新取得的高驗證強度存取權杖重新送出步驟 `(1)` 的請求。
 8. **驗證通過並回傳資源**：資源伺服器確認新權杖的 `acr` 與 `auth_time` 符合要求，執行操作並回傳 `200 OK`。
 
 ### 步驟 3–4 的授權請求範例（RFC 9470 §4）
 
-用戶端依步驟 `(2)` 收到的挑戰，將 `acr_values` 與 `max_age` 直接放入授權端點查詢參數（這兩個參數皆沿用 [OpenID Connect Core 1.0 §3.1.2.1](https://openid.net/specs/openid-connect-core-1_0.html#AuthRequest) 的選用參數定義；範例依現代實務加入 PKCE 與 `state`）：
+用戶端依步驟 `(2)` 收到的挑戰，將 `acr_values` 與 `max_age` 直接放入授權端點查詢參數（這兩個參數皆沿用 [OpenID Connect Core 1.0 §3.1.2.1](https://openid.net/specs/openid-connect-core-1_0.html#AuthRequest) 的選用參數定義；範例依現代實務加入 [PKCE](/grant-types/pkce/) 與 `state`）：
 
 ```http
 GET /authorize?response_type=code
@@ -151,7 +152,7 @@ Location: https://app.example.com/callback?
 
 採用 [JWT 格式存取權杖（RFC 9068）](/tokens/jwt-access-tokens/)（[RFC 7519](https://www.rfc-editor.org/rfc/rfc7519)）時，直接使用 [RFC 9068 §2.2.1](https://www.rfc-editor.org/rfc/rfc9068#section-2.2.1) 既有的 `acr` 與 `auth_time` 聲明。
 
-[RFC 9470 §6.1](https://www.rfc-editor.org/rfc/rfc9470#section-6.1) 特別強調：**`auth_time` 與 `acr` 反映的是使用者實際完成驗證的時間與脈絡，在後續以更新權杖換發（renew）存取權杖時不會隨之更新**（否則單靠刷新權杖就能偽造「剛剛才驗證過」的假象）。
+[RFC 9470 §6.1](https://www.rfc-editor.org/rfc/rfc9470#section-6.1) 特別強調：**`auth_time` 與 `acr` 反映的是使用者實際完成驗證的時間與脈絡，在後續以更新權杖（Refresh Token）換發（renew）存取權杖時不會隨之更新**（否則單靠以更新權杖換發就能偽造「剛剛才驗證過」的假象）。
 
 ```json
 {
@@ -204,10 +205,10 @@ Content-Type: application/json
 - **切勿將 OAuth 當成身分驗證協定（[§9](https://www.rfc-editor.org/rfc/rfc9470#section-9)）**：RFC 9470 明確規定本規格<strong>絕對不能（MUST NOT）</strong>被用來將 OAuth 定位為驗證協定。它只負責讓資源伺服器取得「使用者如何向授權伺服器完成驗證」的資訊並請求升階，實際的使用者驗證與工作階段管理仍仰賴底層獨立的驗證層（例如 [OpenID Connect](/oidc/core/)）。
 - **避免資訊與隱私外洩（[§9](https://www.rfc-editor.org/rfc/rfc9470#section-9)）**：
   - 資源伺服器在挑戰中回傳的 `acr_values` 可能無意間暴露敏感資訊——例如僅對高權限帳號要求高保證等級的 `acr`，可能讓攻擊者藉此鎖定高價值魚叉式釣魚目標。實作者應審慎評估何時、對誰揭露何種 `acr_values`。
-  - 資源伺服器<strong>可以（MAY）</strong>在執行常規權杖驗證（如驗簽或內省）之前或之後決定是否回傳挑戰；但若**尚未驗證請求帶有有效權杖就直接回傳 Step-up 挑戰**，將會向未認證的攻擊者洩漏受保護資源所需的驗證屬性。
+  - 檢查邏輯可在常規權杖驗證（如驗簽或內省）之前或之後執行；資源伺服器<strong>可以（MAY）</strong>在尚未驗證用戶端是否出示有效權杖的情況下就回傳挑戰，但這麼做會向尚未證明能取得權杖的對象洩漏受保護資源所需的權杖屬性。
 - **防範惡意資源伺服器濫用使用者互動（[§9](https://www.rfc-editor.org/rfc/rfc9470#section-9)）**：因本協定允許資源伺服器主動觸發瀏覽器重新導向與使用者驗證互動，用戶端與授權伺服器應考量惡意資源伺服器藉此反覆騷擾使用者（如 MFA 疲勞攻擊或釣魚誘導）的風險。
 - **防止無限挑戰迴圈（[§5](https://www.rfc-editor.org/rfc/rfc9470#section-5)、[§8](https://www.rfc-editor.org/rfc/rfc9470#section-8)）**：除授權伺服器應在無法滿足 `acr_values` 時回傳 `unmet_authentication_requirements` 外，用戶端本身也應對同一次操作設下有限的重試上限與終止錯誤處理，避免因 RS 與 AS 政策不一致（例如 RS 要求了 AS 不認識的 `acr` 或 `max_age` 過短、時鐘偏移）造成瀏覽器無限重導。
-- **用戶端不得解析存取權杖與權杖快取策略（[§2](https://www.rfc-editor.org/rfc/rfc9470#section-2)）**：依 [RFC 6749](https://www.rfc-editor.org/rfc/rfc6749) 與 [RFC 9068 §6](https://www.rfc-editor.org/rfc/rfc9068#section-6)，用戶端<strong>絕對不能（MUST NOT）</strong>嘗試拆解存取權杖內容來查看 `acr` 或 `auth_time`。此外，高驗證強度的權杖往往伴隨較短效期；若用戶端將它全面覆蓋掉一般操作用的權杖，可能導致日常請求頻繁跳出驗證提示，因此可視場景分別保存一般權杖與高驗證等級權杖，或僅為單次敏感呼叫使用新權杖（[§2](https://www.rfc-editor.org/rfc/rfc9470#section-2)）。
+- **用戶端不得解析存取權杖與權杖快取策略（[§2](https://www.rfc-editor.org/rfc/rfc9470#section-2)）**：依 [RFC 6749](https://www.rfc-editor.org/rfc/rfc6749) 與 [RFC 9068 §6](https://www.rfc-editor.org/rfc/rfc9068#section-6)，用戶端<strong>絕對不能（MUST NOT）</strong>嘗試拆解存取權杖內容來查看 `acr` 或 `auth_time`。此外，高驗證強度的權杖可能伴隨較短效期；若用戶端將它全面覆蓋掉一般操作用的權杖，可能導致日常請求頻繁跳出驗證提示，因此可視場景分別保存一般權杖與高驗證等級權杖，或僅為單次敏感呼叫使用新權杖（[§2](https://www.rfc-editor.org/rfc/rfc9470#section-2)）。
 
 <Aside type="tip" title="對齊 RS 與 AS 的 ACR 詞彙表與時鐘">
 
