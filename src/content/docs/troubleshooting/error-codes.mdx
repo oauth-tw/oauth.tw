@@ -6,7 +6,7 @@ sidebar:
   label: 常見錯誤碼
 ---
 
-> 本文依據 RFC 6749（§2.3.1、§4.1.2、§4.1.2.1、§4.1.3、§4.2.2.1、§5.2）、RFC 6750（§3、§3.1）、RFC 7636（§4.4.1、§4.6）、RFC 8628（§3.5）、RFC 9700（§4.11.2）與 OpenID Connect Core 1.0（incorporating errata set 2，§3.1.2.6），內容查證於 2026 年 12 月。
+> 本文依據 RFC 6749（§2.3.1、§4.1.2、§4.1.2.1、§4.1.3、§4.2.2.1、§5.2）、RFC 6750（§3、§3.1）、RFC 7636（§4.4.1、§4.6）、RFC 8628（§3.5）、RFC 9700（§4.11.2）與 OpenID Connect Core 1.0（incorporating errata set 2，§3.1.2.6、§6.1），內容查證於 2026 年 12 月。
 
 實作 OAuth 2.0 與 OpenID Connect（OIDC）時，同一個問題在不同階段會呈現完全不同的錯誤形式：瀏覽器跳轉失敗、後端收到 JSON `400`、API 回傳 `401` 挑戰標頭，或是在授權伺服器（Authorization Server）網頁上直接卡住。排查的第一步，是先辨認**錯誤由哪個端點回傳**，再對照對應規格的標準錯誤碼逐項檢查。
 
@@ -69,17 +69,17 @@ Location: https://client.example.com/cb?
 
 若使用 [OpenID Connect Core](/oidc/core/)，授權端點除了上述七個 OAuth 2.0 錯誤碼之外，還定義了九個延伸錯誤碼（[OIDC Core §3.1.2.6](https://openid.net/specs/openid-connect-core-1_0.html#AuthError)）：
 
-| `error` 值                   | 觸發情境與規範說明                                                      | 排查與處理方式                                                                |
-| ---------------------------- | ----------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
-| `interaction_required`       | 請求 `prompt=none` 但 OP 需任何形式的使用者互動才能完成（`MAY` 回傳）   | 改發起一般互動式授權請求，不要在背景重試 `prompt=none`                        |
-| `login_required`             | 請求 `prompt=none` 但使用者尚未在 OP 登入（`MAY` 回傳）                 | 導向完整登入流程讓終端使用者重新驗證身分                                      |
-| `account_selection_required` | 請求 `prompt=none` 且使用者在 OP 同時登入多個帳號但未選擇（`MAY` 回傳） | 改為互動式請求（或搭配 `prompt=select_account`）讓使用者選擇帳號              |
-| `consent_required`           | 請求 `prompt=none` 但使用者尚未同意所請求的 `scope`（`MAY` 回傳）       | 改為互動式請求顯示同意畫面                                                    |
-| `invalid_request_uri`        | 請求中的 `request_uri` 回傳錯誤或內容無效                               | 檢查 `request_uri` 是否過期、可由 OP 存取且回應合法 JWT                       |
-| `invalid_request_object`     | `request` 參數內含無效的 Request Object                                 | 驗證 Request Object 的簽章、必要聲明（如 `client_id`、`response_type`）與效期 |
-| `request_not_supported`      | OP 不支援 `request` 參數                                                | 查詢 OP Discovery 文件，改用一般查詢參數或改用 OP 支援的機制                  |
-| `request_uri_not_supported`  | OP 不支援 `request_uri` 參數                                            | 查詢 OP Discovery 文件確認是否支援 PAR 或改傳一般請求參數                     |
-| `registration_not_supported` | OP 不支援以 `registration` 參數動態提供註冊資訊                         | 改採預先註冊或標準動態用戶端註冊流程                                          |
+| `error` 值                   | 觸發情境與規範說明                                                      | 排查與處理方式                                                                                                                                                                                                   |
+| ---------------------------- | ----------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `interaction_required`       | 請求 `prompt=none` 但 OP 需任何形式的使用者互動才能完成（`MAY` 回傳）   | 改發起一般互動式授權請求，不要在背景重試 `prompt=none`                                                                                                                                                           |
+| `login_required`             | 請求 `prompt=none` 但使用者尚未在 OP 登入（`MAY` 回傳）                 | 導向完整登入流程讓終端使用者重新驗證身分                                                                                                                                                                         |
+| `account_selection_required` | 請求 `prompt=none` 且使用者在 OP 同時登入多個帳號但未選擇（`MAY` 回傳） | 改為互動式請求（或搭配 `prompt=select_account`）讓使用者選擇帳號                                                                                                                                                 |
+| `consent_required`           | 請求 `prompt=none` 但使用者尚未同意所請求的 `scope`（`MAY` 回傳）       | 改為互動式請求顯示同意畫面                                                                                                                                                                                       |
+| `invalid_request_uri`        | 請求中的 `request_uri` 回傳錯誤或內容無效                               | 檢查 `request_uri` 是否過期、可由 OP 存取且回應合法 JWT                                                                                                                                                          |
+| `invalid_request_object`     | `request` 參數內含無效的 Request Object                                 | 驗證簽章、`iss`／`aud` 與效期，且不得內含 `request`／`request_uri`；若含 `client_id`／`response_type`，須與外層參數一致（[OIDC Core §6.1](https://openid.net/specs/openid-connect-core-1_0.html#RequestObject)） |
+| `request_not_supported`      | OP 不支援 `request` 參數                                                | 查詢 OP Discovery 文件，改用一般查詢參數或改用 OP 支援的機制                                                                                                                                                     |
+| `request_uri_not_supported`  | OP 不支援 OIDC 的 `request_uri` 參數                                    | 查詢 OP Discovery 文件的 `request_uri_parameter_supported` 欄位，不支援時改傳一般請求參數（註：PAR 為另一套透過 `pushed_authorization_request_endpoint` 的機制，與此欄位不同）                                   |
+| `registration_not_supported` | OP 不支援以 `registration` 參數動態提供註冊資訊                         | 改採預先註冊或標準動態用戶端註冊流程                                                                                                                                                                             |
 
 此外，[OIDC Core §3.1.2.6](https://openid.net/specs/openid-connect-core-1_0.html#AuthError) 另規定：若授權請求帶了 OP 不支援的 `response_mode`，因為 OP 無法得知該如何編碼回傳錯誤參數，會直接回傳 HTTP `400 Bad Request`（不帶 Error Response 參數）。
 
@@ -145,7 +145,7 @@ Cache-Control: no-store
 收到 `invalid_client` 表示問題出在[用戶端認證](/getting-started/client-authentication/)，與使用者帳號或授權碼無關：
 
 1. **認證方式與伺服器設定不符**：核對用戶端註冊時指定的認證方法（`client_secret_basic`、`client_secret_post` 或 `private_key_jwt`）是否與實際發送方式一致。切記不要同時在 `Authorization` 標頭與表單本文都帶上密鑰——[RFC 6749 §5.2](https://www.rfc-editor.org/rfc/rfc6749#section-5.2) 規定使用超過一種認證機制應回傳 `invalid_request`，但部分伺服器仍會直接回 `invalid_client`。
-2. **HTTP Basic 認證未先做表單編碼**：[RFC 6749 §2.3.1](https://www.rfc-editor.org/rfc/rfc6749#section-2.3.1) 要求在把 `client_id` 與 `client_secret` 拼成 `id:secret` 進行 Base64 編碼**之前**，兩者須各自先依 `application/x-www-form-urlencoded` 編碼。當密鑰含有 `+`、`/`、`=`、`%` 或 `:` 時，未先編碼會直接導致認證失敗。
+2. **HTTP Basic 認證未先做表單編碼**：[RFC 6749 §2.3.1](https://www.rfc-editor.org/rfc/rfc6749#section-2.3.1) 要求在把 `client_id` 與 `client_secret` 拼成 `id:secret` 進行 Base64 編碼**之前**，兩者須各自先依 `application/x-www-form-urlencoded` 編碼。若未先編碼，伺服器做表單解碼時，`+` 會被還原成空白、`%` 會被當成跳脫序列，而 `client_id` 若含 `:` 則會造成 `id:secret` 切分錯位（相較之下，未編碼的 `/`、`=` 與密鑰中的 `:` 在表單解碼與首次冒號切分下通常不受影響）；實際寬鬆或嚴格程度依伺服器實作而異。
 3. **公開用戶端與機密用戶端混用**：[公開用戶端](/getting-started/client-types/)（如 SPA、原生 App）若誤傳空的或無效的 `client_secret`，或機密用戶端漏傳憑證，都會觸發此錯誤。
 4. **憑證過期、打錯或遭輪替**：確認 `client_id` 與 `client_secret` 沒有多餘空白或換行字元（常見於從環境變數或檔案讀入密鑰未做 `trim`），並確認密鑰尚未被管理員輪替撤銷。
 
@@ -189,9 +189,9 @@ WWW-Authenticate: Bearer realm="api.example.com",
 | ----------------------- | ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
 | `authorization_pending` | 使用者尚未在第二台裝置完成驗證與同意      | **繼續輪詢**：每次請求前<strong>必須（MUST）</strong>至少等待 `interval` 秒（未提供時預設 `5` 秒），並遵守 `slow_down` 調整後的間隔        |
 | `slow_down`             | 仍待使用者完成，但裝置輪詢過快            | **繼續輪詢**：從本次與後續所有請求起，輪詢間隔<strong>必須（MUST）</strong>累加 `5` 秒                                                     |
-| `access_denied`         | 使用者拒絕授權                            | <strong>必須（MUST）</strong>停止輪詢並通知使用者                                                                                          |
+| `access_denied`         | 使用者拒絕授權                            | <strong>必須（MUST）</strong>停止輪詢，並<strong>應該（SHOULD）</strong>通知使用者                                                         |
 | `expired_token`         | `device_code` 已過期，授權工作階段結束    | <strong>必須（MUST）</strong>停止輪詢；<strong>可以（MAY）</strong>重啟新請求，但<strong>應該（SHOULD）</strong>等待使用者再次操作後再發起 |
-| 其他任何錯誤碼          | 請求設定或憑證有誤（如 `invalid_client`） | <strong>必須（MUST）</strong>立即停止輪詢並處理錯誤，切勿陷入無限重試迴圈                                                                  |
+| 其他任何錯誤碼          | 請求設定或憑證有誤（如 `invalid_client`） | <strong>必須（MUST）</strong>停止輪詢，並<strong>應該（SHOULD）</strong>適當處理錯誤（例如顯示給使用者），切勿陷入無限重試迴圈             |
 
 排查裝置流程輪詢問題時，最常見的兩個實作錯誤是：
 
@@ -206,20 +206,21 @@ WWW-Authenticate: Bearer realm="api.example.com",
 
 許多開發者在串接 Google、GitHub 等服務時，第一個撞上的錯誤就是 `redirect_uri_mismatch`。但查遍 RFC 6749 §4.1.2.1，你不會找到這個錯誤碼。
 
-原因正是前述 [RFC 6749 §4.1.2.1](https://www.rfc-editor.org/rfc/rfc6749#section-4.1.2.1) 的強制規則：只要 `redirect_uri` 缺失、無效或與註冊值不符，授權伺服器<strong>絕對不能（MUST NOT）</strong>自動重新導向回用戶端，因此也就不會有標準化的「重導錯誤碼」需要交給用戶端程式解析。錯誤直接顯示在授權伺服器自家頁面上，各供應商便各自命名：
+依 [RFC 6749 §4.1.2.1](https://www.rfc-editor.org/rfc/rfc6749#section-4.1.2.1)，當授權請求的 `redirect_uri` 缺失、無效或與註冊值不符時，授權伺服器<strong>絕對不能（MUST NOT）</strong>將瀏覽器重新導向至該無效 URI，<strong>應該（SHOULD）</strong>直接向使用者顯示錯誤。由於規格未定義此碼，各家做法不同：有的供應商停在自家錯誤頁，也有供應商會導回**已註冊**的回呼網址並帶上 `error` 參數，因此用戶端回呼端點實務上仍可能收到 `redirect_uri_mismatch`：
 
-| 常見非標準代碼／現象          | 常見來源              | 實際意義與對應標準規則                                                                                           |
-| ----------------------------- | --------------------- | ---------------------------------------------------------------------------------------------------------------- |
-| `redirect_uri_mismatch`       | Google、GitHub 等     | **非標準錯誤碼**；授權請求的 `redirect_uri` 與後台註冊值未完全一致，AS 依 RFC 6749 §4.1.2.1 直接在網頁顯示錯誤   |
-| `AADSTS50011` 等 `AADSTS*` 碼 | Microsoft Entra ID    | 廠商專有細分代碼（常置於錯誤頁或 `error_description` 開頭），例如 `AADSTS50011` 對應 `redirect_uri` 不符         |
-| `bad_verification_code`       | GitHub                | 非標準授權碼錯誤碼，語意等同 RFC 6749 §5.2 的 `invalid_grant`（授權碼無效或過期）                                |
-| HTTP `200 OK` 回傳表單錯誤    | GitHub（預設 Accept） | 未送 `Accept: application/json` 時以 `200 OK` 回傳 `error=...` 表單字串，不符合 RFC 6749 §5.2 的 `400` JSON 格式 |
+| 常見非標準代碼／現象          | 常見來源                  | 實際意義與對應標準規則                                                                                                                                                                                                                                  |
+| ----------------------------- | ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `redirect_uri_mismatch`       | Google 等                 | **非標準錯誤碼**；授權請求的 `redirect_uri` 與後台註冊值未完全一致，依 RFC 6749 §4.1.2.1 停在授權伺服器自家錯誤頁顯示錯誤                                                                                                                               |
+| `redirect_uri_mismatch`       | GitHub                    | **非標準錯誤碼**；授權請求不符時會重新導向至**已註冊**的 callback URL 並帶上 `error=redirect_uri_mismatch`、`error_description`、`error_uri` 與 `state`（並非導向無效 URI）；權杖端點亦可能回傳此錯誤（JSON 格式為 `"error": "redirect_uri_mismatch"`） |
+| `AADSTS50011` 等 `AADSTS*` 碼 | Microsoft Entra ID        | 廠商專有細分代碼（常置於錯誤頁或 `error_description` 開頭），例如 `AADSTS50011` 對應 `redirect_uri` 不符                                                                                                                                                |
+| `bad_verification_code`       | GitHub                    | 非標準授權碼錯誤碼，語意等同 RFC 6749 §5.2 的 `invalid_grant`（授權碼無效或過期）                                                                                                                                                                       |
+| 權杖端點預設回傳表單格式      | GitHub（未指定 `Accept`） | 依 GitHub 官方文件，權杖端點回應格式由請求的 `Accept` 標頭決定，預設回傳 `application/x-www-form-urlencoded` 表單字串而非 RFC 6749 §5.2 規定的 `application/json`；須帶 `Accept: application/json` 才會收到 JSON（含錯誤回應）                          |
 
 排查 `redirect_uri_mismatch` 時，請依[重新導向 URI 驗證](/security/redirect-uri/)的精確字串比對（Exact String Matching）原則逐字檢查：協定（`http` vs `https`）、主機名稱、連接埠、路徑大小寫、結尾斜線 `/` 與反向代理是否改寫了對外網址。
 
 <Aside type="tip" title="用戶端程式的錯誤處理原則">
 
-程式碼中的自動化分支邏輯（例如「遇到過期權杖自動換發」、「遇到 `slow_down` 累加間隔」）應只依據 RFC 標準 `error` 碼判斷。`error_description`、廠商專有代碼與網頁錯誤文字隨時可能更動，只適合寫入伺服器端日誌供開發者排查，不應做字串比對分支，也不應直接顯示給終端使用者。
+程式碼中的自動化分支邏輯（例如「遇到過期權杖自動換發」、「遇到 `slow_down` 累加間隔」）應優先依據 RFC 標準 `error` 碼判斷；串接非標準供應商時，依其文件對應 `error` 值。`error_description`、廠商專有細分代碼與網頁錯誤文字隨時可能更動，只適合寫入伺服器端日誌供開發者排查，不應做字串比對分支，也不應直接顯示給終端使用者。
 
 </Aside>
 
@@ -230,4 +231,6 @@ WWW-Authenticate: Bearer realm="api.example.com",
 - [RFC 7636: Proof Key for Code Exchange by OAuth Public Clients（§4.4.1、§4.6）](https://www.rfc-editor.org/rfc/rfc7636#section-4.4.1)
 - [RFC 8628: OAuth 2.0 Device Authorization Grant（§3.5）](https://www.rfc-editor.org/rfc/rfc8628#section-3.5)
 - [RFC 9700: Best Current Practice for OAuth 2.0 Security（§4.11.2）](https://www.rfc-editor.org/rfc/rfc9700#section-4.11.2)
-- [OpenID Connect Core 1.0 incorporating errata set 2（§3.1.2.6）](https://openid.net/specs/openid-connect-core-1_0.html#AuthError)
+- [OpenID Connect Core 1.0 incorporating errata set 2（§3.1.2.6、§6.1）](https://openid.net/specs/openid-connect-core-1_0.html#AuthError)
+- [GitHub Docs: Troubleshooting authorization request errors](https://docs.github.com/en/apps/oauth-apps/maintaining-oauth-apps/troubleshooting-authorization-request-errors)
+- [GitHub Docs: Troubleshooting OAuth app access token request errors](https://docs.github.com/en/apps/oauth-apps/maintaining-oauth-apps/troubleshooting-oauth-app-access-token-request-errors)
