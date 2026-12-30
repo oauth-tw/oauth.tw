@@ -1,0 +1,217 @@
+---
+title: 授權伺服器 Issuer 識別（RFC 9207）
+description: 授權伺服器如何透過授權回應中的 iss 參數宣告身分，以及用戶端如何驗證簽發者識別碼以防禦混淆攻擊（Mix-Up Attack）
+sidebar:
+  order: 3
+  label: Issuer 識別（RFC 9207）
+---
+
+> 本文主要依據 RFC 9207 與 RFC 9700 §2.1、§4.4，另引用 RFC 3986、RFC 6749、RFC 7519、RFC 7591、RFC 8414、RFC 9101、OpenID Connect Core 1.0、JARM 與 `draft-ietf-oauth-v2-1-18`，內容查證於 2026 年 12 月。
+
+在傳統 OAuth 2.0（[RFC 6749 §4.1.2](https://www.rfc-editor.org/rfc/rfc6749#section-4.1.2)）中，授權端點透過瀏覽器回傳給用戶端（Client）的授權回應只包含 `code` 與 `state`（或錯誤參數），**沒有任何欄位標示這份回應究竟是由哪一台授權伺服器（Authorization Server）核發**。
+
+當同一個用戶端需要與多台獨立的授權伺服器互動時，這項設計盲點便衍生出嚴重的<strong>混淆攻擊（Mix-Up Attack）</strong>。[RFC 9207](https://www.rfc-editor.org/rfc/rfc9207)（Standards Track）定義了標準授權回應參數 `iss`，讓授權伺服器明確宣告自己的<strong>簽發者識別碼（Issuer Identifier）</strong>，讓用戶端在把授權碼送到權杖端點前就能確認回應來源（[RFC 9207 §1](https://www.rfc-editor.org/rfc/rfc9207#section-1)）。
+
+## 混淆攻擊（Mix-Up Attack）的成因與步驟
+
+本節聚焦多授權伺服器環境下的攻擊細節與 `iss` 的攔截機制；若要掌握完整威脅模型與全站安全要求總覽，請參閱 [OAuth 安全最佳實務（RFC 9700）](/security/oauth-best-practice/)。
+
+### 發生前提
+
+混淆攻擊只會影響**同時對接兩個以上授權伺服器**的用戶端，且其中至少一台授權伺服器由攻擊者控制或遭入侵（例如既有提供者遭駭，或攻擊者透過[動態用戶端註冊（RFC 7591）](/discovery/dynamic-client-registration/)誘導用戶端支援自己的授權伺服器，見 [RFC 9207 §1](https://www.rfc-editor.org/rfc/rfc9207#section-1)、[RFC 9700 §4.4](https://www.rfc-editor.org/rfc/rfc9700#section-4.4)）。
+
+僅對接單一授權伺服器的用戶端當下不受影響，但只要未來擴充支援第二台授權伺服器，便會立刻暴露於此風險（[RFC 9207 §4](https://www.rfc-editor.org/rfc/rfc9207#section-4)）。
+
+### 授權碼流程上的攻擊步驟（RFC 9700 §4.4.1）
+
+假設用戶端同時註冊於誠實的授權伺服器 `H-AS`（`https://honest.as.example`，`client_id=7ZGZldHQ`）與攻擊者控制的 `A-AS`（`https://attacker.example`，`client_id=666RVZJTA`），兩者共用同一個 `redirect_uri`，且用戶端在瀏覽器工作階段記錄使用者選擇的授權伺服器（[RFC 9700 §4.4.1](https://www.rfc-editor.org/rfc/rfc9700#section-4.4.1)）：
+
+```text
++--------+      +--------+      +---------+      +---------+
+| 瀏覽器 |      | 用戶端 |      | 惡意 AS |      | 誠實 AS |
+|  (UA)  |      |(Client)|      | (A-AS)  |      | (H-AS)  |
++--------+      +--------+      +---------+      +---------+
+    |               |                |                |
+    |--(1) 選 A-AS->|                |                |
+    |               | (Session 記    |                |
+    |               |  預期 A-AS)    |                |
+    |<-(2) 302 A-AS-|                |                |
+    |--(3) GET /authorize (A-AS id)->|                |
+    |<-(4) 303 轉 H-AS (換 H-AS id)--|                |
+    |--(5) GET /authorize 並完成授權 (H-AS id)------->|
+    |<-(6) 302 /cb?code=...&state=...&iss=H-AS--------|
+    |-(7) 送回回應->|                |                |
+    |               | [無 RFC 9207]  |                |
+    |               |-(8) 誤送 code->|                |
+    |               | (POST /token)  |                |
+    |               |                |                |
+    |               | [有 RFC 9207]  |                |
+    |               | iss=H-AS!=A-AS |                |
+    |               | -> 中止流程！  |                |
+```
+
+1. **發起流程**：使用者選擇以 `A-AS` 進行授權；用戶端於瀏覽器工作階段記下「本次互動對象為 `A-AS`」，並將瀏覽器重新導向至 `A-AS` 的授權端點（帶著 `A-AS` 的 `client_id`）。
+2. **暗中轉往誠實伺服器**：`A-AS` 收到請求後，直接以 `303 See Other` 把瀏覽器轉導至 `H-AS` 的授權端點，並把請求中的 `client_id` 替換成用戶端在 `H-AS` 註冊的 `7ZGZldHQ`（`redirect_uri`、`state` 與 PKCE 的 `code_challenge` 則原封不動轉送）。
+3. **取得誠實伺服器的授權碼**：使用者在 `H-AS` 完成登入與同意，`H-AS` 核發授權碼並將瀏覽器重新導向回用戶端的 `redirect_uri`。
+4. **用戶端誤認來源並外洩憑證**：由於工作階段記錄仍是 `A-AS` 且 `state` 完全相符，缺乏來源識別機制的用戶端會誤以為這張 `code` 是 `A-AS` 核發的，隨即將 `code`（若有使用 PKCE，亦包含 `code_verifier`）以 `POST` 送往 `A-AS` 的權杖端點。
+5. **攻擊者濫用授權碼**：攻擊者攔截到 `H-AS` 核發的 `code` 後，對公開用戶端可直接向 `H-AS` 換取存取權杖（若同時取得 `code_verifier` 亦能通過 PKCE 驗證）；對機密用戶端則可發動授權碼注入攻擊（[RFC 9700 §4.5](https://www.rfc-editor.org/rfc/rfc9700#section-4.5)）。
+
+<Aside type="note" title="為什麼 state 與 PKCE 無法單獨防禦 Mix-Up？">
+
+[CSRF 防護（`state`）](/security/csrf-and-state/)與 [PKCE](/grant-types/pkce/) 驗證的是「請求與回應屬於同一個瀏覽器工作階段」，而非「回應來自預期的授權伺服器」。在混淆攻擊中，整趟流程始終由受害者自己的瀏覽器完成，`state` 與 `code_challenge` 都被 `A-AS` 原樣轉交給 `H-AS`，最後用戶端還親手把 `code` 與 `code_verifier` 一起交給了 `A-AS` 的權杖端點。
+
+</Aside>
+
+### 常見攻擊變體（RFC 9700 §4.4.1）
+
+除了上述基本情境，[RFC 9700 §4.4.1](https://www.rfc-editor.org/rfc/rfc9700#section-4.4.1) 亦列出幾種實務變體：
+
+- **搭配攔截的混淆攻擊（Mix-Up with Interception）**：若網路攻擊者（A2）能攔截瀏覽器與用戶端之間的第一筆請求，即使使用者原本點擊的是 `H-AS`，攻擊者也能把選項偷換成 `A-AS`，使警覺的使用者在步驟 5 看到 `H-AS` 登入畫面時完全不會起疑。
+- **Implicit 流程（已不建議使用）**：授權端點直接回傳存取權杖，用戶端隨後便把 `H-AS` 的存取權杖送到 `A-AS` 的 UserInfo 端點或攻擊者的資源伺服器。
+- **跨社群網路請求偽造（Cross Social-Network Request Forgery）**：即使為各授權伺服器配置不同 `redirect_uri`，若未將所選授權伺服器綁定至工作階段且未嚴格比對 `redirect_uri`，仍可能遭混淆。
+- **OpenID Connect 變體**：濫用 [OpenID Connect Discovery](/oidc/discovery/) 探索機制或重放權杖達成混淆。
+
+## 授權回應的 `iss` 參數（RFC 9207 §2）
+
+為解決回應來源不明的問題，[RFC 9207 §2](https://www.rfc-editor.org/rfc/rfc9207#section-2) 規定：
+
+- **所有授權回應皆須包含**：支援本規格的授權伺服器在回傳給用戶端的授權回應中——**包含成功回應與錯誤回應**——<strong>必須（MUST）</strong>加入 `iss` 參數以標示自身身分。
+- **參數值格式**：`iss` 的值是授權伺服器的簽發者識別碼（定義於 [RFC 8414 §2](https://www.rfc-editor.org/rfc/rfc8414#section-2)），<strong>必須（MUST）</strong>是採用 `https` scheme、且<strong>不含查詢字串（query）與片段（fragment）</strong>的 URL。
+- **向下相容性**：[RFC 6749 §4.1.2](https://www.rfc-editor.org/rfc/rfc6749#section-4.1.2) 原本即規定不支援擴充參數的用戶端<strong>必須（MUST）</strong>忽略未識別的回應參數，因此授權伺服器啟用 `iss` 不會破壞既有用戶端（[RFC 9207 §2.4](https://www.rfc-editor.org/rfc/rfc9207#section-2.4)）。
+- **OAuth 2.1 升級為必填**：在 [OAuth 2.1](/getting-started/oauth-2-1/) 草案 [`draft-ietf-oauth-v2-1-18` §4.1.2](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-18#section-4.1.2) 與 [§4.1.2.1](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-18#section-4.1.2.1) 中，`iss` 已納入核心規範，成為成功授權回應與錯誤回應的 **REQUIRED** 參數。
+
+### 成功授權回應範例（RFC 9207 §2.1）
+
+假設誠實授權伺服器的簽發者識別碼為 `https://honest.as.example`（為方便閱讀將查詢參數分行，實際傳輸為單行 URL）：
+
+```http
+HTTP/1.1 302 Found
+Location: https://client.example/cb?
+  code=x1848ZT64p4IirMPT0R-X3141MFPTuBX-VFL_cvaplMH58
+  &state=ZWVlNDBlYzA1NjdkMDNhYjg3ZjUxZjAyNGQzMTM2NzI
+  &iss=https%3A%2F%2Fhonest.as.example
+```
+
+### 錯誤授權回應範例（RFC 9207 §2.2）
+
+當授權端點將錯誤導回用戶端（例如使用者拒絕授權）時，同樣<strong>必須（MUST）</strong>附上 `iss`：
+
+```http
+HTTP/1.1 302 Found
+Location: https://client.example/cb?
+  error=access_denied
+  &state=N2JjNGJhY2JiZjRhYzA3MGJkMzNmMDE5OWJhZmJhZjA
+  &iss=https%3A%2F%2Fhonest.as.example
+```
+
+### 不同 `response_mode` 與 JARM 中的行為
+
+- **一般 `application/x-www-form-urlencoded` 回應模式**：不論回應透過 `query`、`fragment` 或 `form_post` 傳遞，`iss` 都以相同方式作為回應參數隨其他參數一同編碼並傳送。
+- **使用 JARM 時**：<strong>JARM（JWT Secured Authorization Response Mode）</strong>（[JARM 規格](https://openid.net/specs/openid-financial-api-jarm.html)）會把整份授權回應參數封裝在單一 JWT 內，而該 JWT 本身已包含 `iss` 聲明。依 [RFC 9207 §2.4](https://www.rfc-editor.org/rfc/rfc9207#section-2.4) 註記與 [§4](https://www.rfc-editor.org/rfc/rfc9207#section-4)，只要用戶端依 §2.4 規則驗證該 JWT 中的 `iss` 聲明，即具備同等防護，因此無需在 JWT 外部重複加上 `iss` 參數（<strong>可以（MAY）</strong>省略）。
+- **IANA 註冊位置**：[RFC 9207 §5.2](https://www.rfc-editor.org/rfc/rfc9207#section-5.2) 將 `iss` 註冊於 IANA OAuth Parameters 註冊表，使用位置同時涵蓋 `authorization response`（RFC 9207 §2）與 `authorization request`（用於 JAR [RFC 9101](https://www.rfc-editor.org/rfc/rfc9101) 與 JWT [RFC 7519 §4.1.1](https://www.rfc-editor.org/rfc/rfc7519#section-4.1.1)）。
+
+## 授權伺服器 Metadata 宣告（RFC 9207 §2.3、§3）
+
+支援 RFC 9207 的授權伺服器<strong>必須（MUST）</strong>向用戶端提供自身的簽發者識別碼，使用戶端能執行驗證（[RFC 9207 §2.3](https://www.rfc-editor.org/rfc/rfc9207#section-2.3)）。
+
+若授權伺服器依 [RFC 8414](https://www.rfc-editor.org/rfc/rfc8414) 發布[授權伺服器 Metadata](/discovery/authorization-server-metadata/)，<strong>必須（MUST）</strong>遵守兩項規則（[RFC 9207 §2.3](https://www.rfc-editor.org/rfc/rfc9207#section-2.3)、[§3](https://www.rfc-editor.org/rfc/rfc9207#section-3)）：
+
+1. Metadata 中的 `issuer` 值<strong>必須（MUST）</strong>與授權回應 `iss` 參數的值完全一致。
+2. 伺服器<strong>必須（MUST）</strong>將 metadata 欄位 `authorization_response_iss_parameter_supported` 設為 `true`（此欄位為布林值，註冊於 IANA OAuth Authorization Server Metadata 註冊表，見 [§5.1](https://www.rfc-editor.org/rfc/rfc9207#section-5.1)；**若省略，預設值為 `false`**）。
+
+```http
+HTTP/1.1 200 OK
+Content-Type: application/json
+
+{
+  "issuer": "https://honest.as.example",
+  "authorization_endpoint": "https://honest.as.example/authorize",
+  "token_endpoint": "https://honest.as.example/token",
+  "response_types_supported": ["code"],
+  "code_challenge_methods_supported": ["S256"],
+  "authorization_response_iss_parameter_supported": true
+}
+```
+
+此外，授權伺服器<strong>可以（MAY）</strong>透過其他帶外機制（例如靜態文件或管理後台設定）向用戶端提供簽發者識別碼（[§2.3](https://www.rfc-editor.org/rfc/rfc9207#section-2.3)）。
+
+## 用戶端驗證流程與必檢規則（RFC 9207 §2.4）
+
+要讓 `iss` 確實發揮防禦效果，用戶端在「發起授權前」與「收到授權回應後」都必須落實嚴格的驗證步驟。
+
+### 發起授權前：綁定預期簽發者並確保唯一性
+
+- **將預期 `issuer` 綁定至瀏覽器工作階段**：依 [RFC 9700 §4.4.2](https://www.rfc-editor.org/rfc/rfc9700#section-4.4.2)，用戶端對每一筆授權請求都<strong>必須（MUST）</strong>儲存請求送往的目標簽發者識別碼，並將其綁定至使用者代理（例如與當次 `state` 及 PKCE `code_verifier` 存於同一筆伺服器端 session 紀錄）。
+- **切勿只記錄授權端點 URL**：[RFC 9700 §4.4.2](https://www.rfc-editor.org/rfc/rfc9700#section-4.4.2) 特別提醒，單獨儲存授權端點網址不足以防禦混淆攻擊——惡意授權伺服器可以在自己的設定中把 `H-AS` 的授權端點宣告為「自己的」授權端點，卻把 `token_endpoint` 指回攻擊者伺服器。簽發者識別碼透過 metadata（或靜態設定）唯一代表「授權端點＋權杖端點」的整組配對。
+- **禁止多個授權伺服器共用相同 `issuer`**：依 [RFC 9207 §4](https://www.rfc-editor.org/rfc/rfc9207#section-4)，用戶端<strong>絕對不能（MUST NOT）</strong>允許兩個以上授權伺服器使用相同的簽發者識別碼；若用戶端支援手動設定授權伺服器，<strong>必須（MUST）</strong>檢查每組設定的預期 `iss` 值皆為唯一。
+
+### 收到授權回應後：解碼與精確字串比對
+
+根據 [RFC 9207 §2.4](https://www.rfc-editor.org/rfc/rfc9207#section-2.4)，支援本規格的用戶端收到授權回應時<strong>必須（MUST）</strong>依序執行下列檢查：
+
+1. **擷取並解碼 `iss`**：若回應包含 `iss` 參數，<strong>必須（MUST）</strong>取出其值，並依 [RFC 6749 Appendix B](https://www.rfc-editor.org/rfc/rfc6749#appendix-B) 從 `application/x-www-form-urlencoded` 格式解碼。
+2. **以簡單字串比對（Simple String Comparison）核對**：將解碼結果與當次授權請求記錄的預期簽發者識別碼比對（若使用 [RFC 8414](https://www.rfc-editor.org/rfc/rfc8414)，<strong>必須（MUST）</strong>比對該伺服器 metadata 文件的 `issuer` 欄位；未使用 metadata 時則<strong>必須（MUST）</strong>比對部署專屬的靜態預期值）。此比對<strong>必須（MUST）</strong>採用 [RFC 3986 §6.2.1](https://www.rfc-editor.org/rfc/rfc3986#section-6.2.1) 的簡單字串比對——逐字元精確比對、區分大小寫、**不做任何 URI 正規化**（例如 `https://honest.as.example` 與 `https://honest.as.example/` 或 `https://HONEST.as.example` 均視為不符）。
+3. **不符即拒絕，錯誤回應亦同**：只要 `iss` 與預期值不符，用戶端<strong>必須（MUST）</strong>拒絕該授權回應，且<strong>絕對不能（MUST NOT）</strong>繼續後續授權流程（絕不可將 `code` 送往權杖端點）。若是錯誤回應，用戶端<strong>絕對不能（MUST NOT）</strong>假設該錯誤來自預期的授權伺服器。
+4. **多處簽發者聲明須一致**：若授權回應同時包含多個簽發者識別碼（例如在 [OpenID Connect Core 1.0](https://openid.net/specs/openid-connect-core-1_0.html) 中於授權端點回傳 ID Token），`iss` 參數值<strong>必須（MUST）</strong>與 ID Token 的 `iss` 聲明完全相同；只要多處簽發者識別碼彼此不一致，用戶端<strong>必須（MUST）</strong>拒絕該回應（[RFC 9207 §2.4](https://www.rfc-editor.org/rfc/rfc9207#section-2.4)、[§4](https://www.rfc-editor.org/rfc/rfc9207#section-4)）。
+
+### 混合環境與防範降級攻擊（RFC 9207 §2.4）
+
+實務上，用戶端常會同時對接「支援 RFC 9207」與「尚未支援 RFC 9207」的授權伺服器。在此情況下，用戶端<strong>必須（MUST）</strong>為每個授權伺服器保存「是否支援 `iss` 參數」的狀態（由其 metadata 的 `authorization_response_iss_parameter_supported` 或靜態組態決定），並依下表處理四種組合，防止攻擊者藉由移除 `iss` 發動降級攻擊（[RFC 9207 §2.4](https://www.rfc-editor.org/rfc/rfc9207#section-2.4)）：
+
+| 授權伺服器是否宣告支援 `iss`    | 回應是否含 `iss` | 用戶端處理規則（RFC 9207 §2.4）                                                                                                                |
+| ------------------------------- | ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| **支援**（`true`）              | 有               | <strong>必須（MUST）</strong>解碼並做精確字串比對；一致才繼續，否則<strong>必須（MUST）</strong>拒絕                                           |
+| **支援**（`true`）              | 缺漏             | <strong>必須（MUST）</strong>拒絕該授權回應（防範剝離 `iss` 的降級攻擊）                                                                       |
+| **未宣告支援**（`false`／省略） | 有               | <strong>應該（SHOULD）</strong>捨棄該回應；但因部分合法伺服器可能回傳 `iss` 卻未於 metadata 宣告，可依本地政策決定是否改為接受並仍執行嚴格比對 |
+| **未宣告支援**（`false`／省略） | 缺漏             | <strong>可以（MAY）</strong>依本地政策接受（多 AS 環境下仍須套用其他混淆防禦），或直接拒絕並僅支援提供 `iss` 的授權伺服器                      |
+
+<Aside type="caution" title="切勿「有帶才驗、沒帶就放行」">
+
+如果用戶端沒有為各授權伺服器記錄是否支援 `iss`，而是寫成 `if (params.iss) verify(params.iss)`，就無法偵測支援 `iss` 的授權伺服器回應被降級，也無法確保在多授權伺服器架構下每個不支援 `iss` 的伺服器都已改用其他防禦措施。
+
+</Aside>
+
+## 為什麼明文 `iss` 參數不需要加密或簽章？
+
+開發者初次閱讀 RFC 9207 時，常會疑惑：`iss` 只是透過瀏覽器重新導向傳遞的明文查詢參數，沒有數位簽章保護，攻擊者難道不能竄改它嗎？
+
+[RFC 9207 §4](https://www.rfc-editor.org/rfc/rfc9207#section-4) 對此給出了關鍵的安全推論：
+
+- 在混淆攻擊中，授權回應是由<strong>未遭入侵的誠實授權伺服器（`H-AS`）</strong>透過 TLS 直接傳給使用者瀏覽器，再由瀏覽器送達用戶端。`A-AS` 在步驟 4 將瀏覽器轉走後，並不在步驟 6 與步驟 7 的傳輸路徑上。
+- 如果攻擊者有能力在授權回應送達用戶端之前攔截並竄改 `iss`，那就代表攻擊者**已經能直接讀取這份回應裡的 `code`（或權杖）**，根本不需要大費周章發動混淆攻擊。
+- 因此，**防禦混淆攻擊本身不需要對授權回應提供密碼學完整性保護**。若部署場景另有防範回應參數遭竄改或需確保不可否認性的需求（例如開放銀行等高安全標準），可再選用 JARM。
+
+## 與其他 Mix-Up 防禦機制的比較
+
+[RFC 9700 §2.1](https://www.rfc-editor.org/rfc/rfc9700#section-2.1) 與 [§4.4.2](https://www.rfc-editor.org/rfc/rfc9700#section-4.4.2) 明確定義了多授權伺服器用戶端在防禦混淆攻擊時的規範層級：
+
+- **具備混淆攻擊防禦**：對接兩個以上授權伺服器的用戶端<strong>必須（REQUIRED／MUST）</strong>防禦混淆攻擊。
+- **優先採用 `iss` 識別**：用戶端<strong>應該（SHOULD）</strong>使用 [RFC 9207](https://www.rfc-editor.org/rfc/rfc9207) 的 `iss` 參數，或使用授權回應中其他攜帶簽發者值的機制（例如 OIDC ID Token 或 JARM 的 `iss` 聲明），並依 [RFC 9207 §2.4](https://www.rfc-editor.org/rfc/rfc9207#section-2.4) 規則驗證。
+- **無其他選項時才退回獨立 `redirect_uri`**：只有在缺乏上述 `iss` 機制時，用戶端才<strong>可以（MAY）</strong>改為替每個授權伺服器配置獨立的 `redirect_uri`（[RFC 9700 §4.4.2.2](https://www.rfc-editor.org/rfc/rfc9700#section-4.4.2.2) 亦明示此法<strong>應該（SHOULD）</strong>僅於無其他選項時使用）。
+
+| 防禦機制                                    | 規範強度（RFC 9700） | 適用範圍與前置條件                                                                             | 優點與限制                                                                                                                                                                                              |
+| ------------------------------------------- | -------------------- | ---------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **RFC 9207 `iss` 參數**                     | **SHOULD**（首選）   | 授權伺服器需支援 RFC 9207（OAuth 2.1 中為 **REQUIRED**）                                       | 實作最單純、無額外密碼學開銷、同時涵蓋錯誤回應，亦適用於動態探索與多租戶場景                                                                                                                            |
+| **OIDC 授權端點回傳之 ID Token `iss` 聲明** | **SHOULD**（替代）   | 僅限授權端點直接回傳 ID Token 的流程（如 `code id_token`）                                     | 已有 ID Token 時可省略 `iss` 參數（[RFC 9207 §4](https://www.rfc-editor.org/rfc/rfc9207#section-4)）；**注意**：純 `response_type=code` 無法使用，因 ID Token 在送出授權碼後才於權杖端點取得            |
+| **JARM（JWT 安全授權回應）**                | **SHOULD**（替代）   | 授權伺服器與用戶端皆需支援 JARM                                                                | JWT 內的 `iss` 聲明提供同等混淆防護，同時具備回應簽章完整性與選用加密保護；實作與金鑰管理複雜度較高                                                                                                     |
+| **每個簽發者獨立的 `redirect_uri`**         | **MAY**（最後退路）  | 不需授權伺服器支援新擴充；收到回應時<strong>必須（MUST）</strong>核對接收 URI 與預期簽發者相符 | 無法用於單一註冊跨多間授權伺服器的生態系，自動化部署困難；且若攻擊者能在 `H-AS` 以該 `redirect_uri` 註冊新用戶端即可繞過（[RFC 9700 §4.4.2.2](https://www.rfc-editor.org/rfc/rfc9700#section-4.4.2.2)） |
+
+### 實作注意事項
+
+- **純 OIDC 授權碼流程仍需要 RFC 9207**：在 [OpenID Connect Core](/oidc/core/)（[OpenID Connect Core 1.0 §3.1](https://openid.net/specs/openid-connect-core-1_0.html#CodeFlowAuth)）最推薦的授權碼流程（`response_type=code`）中，授權端點只回傳 `code`，ID Token 是在權杖端點才取得——若等到驗證 ID Token 的 `iss` 才發現來源不符，授權碼早就已經交給 `A-AS` 了。因此現代 OIDC 依賴方仍應採用 RFC 9207 的 `iss` 參數。
+- **同時支援多種機制時仍須檢查一致性**：若在 OIDC Hybrid 流程或 JARM 回應中同時收到多個簽發者識別碼，所有值都必須彼此一致且符合預期，否則一律拒絕（[RFC 9207 §4](https://www.rfc-editor.org/rfc/rfc9207#section-4)）。
+- **搭配完整的重新導向安全防護**：RFC 9207 專門處理授權回應來源混淆；在端對端部署中，仍應搭配[重新導向 URI 精確比對](/security/redirect-uri/)、[PKCE](/grant-types/pkce/) 與 [CSRF 防護](/security/csrf-and-state/)，以及 [RFC 8414 metadata 的 `issuer` 嚴格比對](/discovery/authorization-server-metadata/)。
+
+## 參考資料
+
+- [RFC 9207: OAuth 2.0 Authorization Server Issuer Identification](https://www.rfc-editor.org/rfc/rfc9207)
+- [RFC 9700: Best Current Practice for OAuth 2.0 Security](https://www.rfc-editor.org/rfc/rfc9700)
+- [RFC 3986: Uniform Resource Identifier (URI): Generic Syntax](https://www.rfc-editor.org/rfc/rfc3986)
+- [RFC 6749: The OAuth 2.0 Authorization Framework](https://www.rfc-editor.org/rfc/rfc6749)
+- [RFC 7519: JSON Web Token (JWT)](https://www.rfc-editor.org/rfc/rfc7519)
+- [RFC 7591: OAuth 2.0 Dynamic Client Registration Protocol](https://www.rfc-editor.org/rfc/rfc7591)
+- [RFC 8414: OAuth 2.0 Authorization Server Metadata](https://www.rfc-editor.org/rfc/rfc8414)
+- [RFC 9101: The OAuth 2.0 Authorization Framework: JWT-Secured Authorization Request (JAR)](https://www.rfc-editor.org/rfc/rfc9101)
+- [OpenID Connect Core 1.0](https://openid.net/specs/openid-connect-core-1_0.html)
+- [Financial-grade API: JWT Secured Authorization Response Mode for OAuth 2.0 (JARM)](https://openid.net/specs/openid-financial-api-jarm.html)
+- [The OAuth 2.1 Authorization Framework (`draft-ietf-oauth-v2-1-18`)](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-18)
