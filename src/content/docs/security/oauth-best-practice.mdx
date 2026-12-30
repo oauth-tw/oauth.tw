@@ -147,6 +147,8 @@ OAuth 憑證可能在前端瀏覽器或後端服務多個環節外洩：
 | 點擊劫持                 | [§4.16](https://www.rfc-editor.org/rfc/rfc9700#section-4.16) | 授權端點與登入頁搭配 CSP `frame-ancestors` 與傳統防框嵌機制                                                                         |
 | `postMessage` 攔截／注入 | [§4.17](https://www.rfc-editor.org/rfc/rfc9700#section-4.17) | 雙向精確比對 Origin，<strong>絕對不能（MUST NOT）</strong>使用 `*`（見[瀏覽器應用](/app-types/browser-based-apps/)）                |
 
+若系統涉及[裝置授權流程](/grant-types/device-code/)、CIBA 或 QR Code 跨裝置授權／工作階段轉移，另請參閱專屬最佳實務[跨裝置流程的安全性（RFC 10027）](/security/cross-device-security/)。
+
 ## 已不建議使用的做法
 
 RFC 9700 明確淘汰或禁止了多項早期 OAuth 2.0 規範中曾經允許的作法：
