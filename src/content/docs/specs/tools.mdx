@@ -57,9 +57,20 @@ sidebar:
 
 `oauth2c`（原由 Cloudentity 開發，現維護於 `SecureAuthCorp/oauth2c`）支援 Authorization Code、Client Credentials、Refresh Token、Device、JWT Bearer、Token Exchange 等流程，以及 `client_secret_basic`、`client_secret_post`、`client_secret_jwt`、`private_key_jwt` 與 `tls_client_auth`（mTLS）等[用戶端認證](/getting-started/client-authentication/)方式，並內建 **PKCE**（`--pkce`）、**PAR**（`--par`）、**DPoP**（`--dpop`）、**JAR**（`--request-object`）、**JARM**、**RAR**（`--rar`）與 **Resource Indicators**（`--resource`）支援。
 
-以下範例示範以授權碼流程搭配 PKCE、PAR 與 DPoP 向測試用授權伺服器取得存取權杖（`oauth2c` 會自動透過 Discovery 讀取端點並開啟本機瀏覽器完成登入）；使用 `--dpop` 時必須搭配 `--signing-key` 指定 JWKS 檔案（`{"keys":[...]}`），內含具備 `"use": "sig"` 與 `"alg"` 欄位的測試用私密金鑰（例如以 `step crypto jwk create` 產生測試金鑰後包裝為 `{"keys":[...]}`）：
+以下範例示範以授權碼流程搭配 PKCE、PAR 與 DPoP 向測試用授權伺服器取得存取權杖（`oauth2c` 會自動透過 Discovery 讀取端點並開啟本機瀏覽器完成登入）。使用 `--dpop` 時，必須透過 `--signing-key` 提供 JWKS 檔案（`{"keys":[...]}`），且內容須包含具備 `"use": "sig"` 與 `"alg"` 欄位的未加密**私密金鑰 JWK**（非公開金鑰），因為 `oauth2c` 需要以該私密金鑰簽發 DPoP proof JWT。
+
+由於 `step crypto jwk create` 預設會以密碼加密私密金鑰並輸出為 JWE 封裝格式（直接包成 JWKS 會讓 `oauth2c` 無法讀取金鑰類型），在本機建立**一次性測試用金鑰**時須加上 `--no-password --insecure`，再將私密金鑰檔案 `priv.json` 包裝為 JWKS（注意：`--no-password --insecure` 會將未加密私密金鑰寫入磁碟，<strong>僅限本機測試使用，絕不可用於正式環境</strong>）：
 
 ```sh
+# 1. 產生測試用未加密 EC P-256 金鑰對（僅限本機測試，切勿用於正式環境）
+step crypto jwk create pub.json priv.json \
+  --kty EC --crv P-256 --alg ES256 --use sig \
+  --no-password --insecure
+
+# 2. 將私密金鑰 JWK（priv.json，而非 pub.json）包成 JWKS 格式
+jq -s '{keys: .}' priv.json > dpop-jwks.json
+
+# 3. 以 Authorization Code + PKCE + PAR + DPoP 取得測試權杖
 oauth2c https://as.example.com \
   --client-id example-app \
   --grant-type authorization_code \
