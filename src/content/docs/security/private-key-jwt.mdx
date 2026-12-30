@@ -226,7 +226,7 @@ grant_type=client_credentials
   <Step title="檢查 jti 防重放">
     對要求單次使用的部署（如遵循 [OpenID Connect Core 1.0
     §9](https://openid.net/specs/openid-connect-core-1_0.html#ClientAuthentication)
-    或高安全性設定檔），確認 `jti`
+    或 [FAPI 2.0](/related/fapi/) 等高安全性設定檔），確認 `jti`
     存在且尚未在該授權伺服器的全端點去重快取中出現；驗證通過後將 `(client_id,
     jti)` 寫入快取直到
     `exp`（加計時鐘偏移寬限）過期，以防止同端點與跨端點重放（[RFC 7521
