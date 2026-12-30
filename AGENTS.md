@@ -61,7 +61,7 @@ A section is a directory under `src/content/docs/` with an `index.mdx` that sets
 | `grant-types` | 授權類型 | 0 | Authorization Code、PKCE、Client Credentials、Device Code、Refresh Token；不建議使用的 Implicit / Password（OAuth Grant Types） |
 | `app-types` | 依應用程式類型 | 1 | 伺服器端 Web 應用、Browser-Based Apps（SPA、BFF）、Native Apps（RFC 8252）、CLI、輸入受限裝置（Mobile and Other Devices） |
 | `tokens` | 權杖 | 2 | Access / Refresh / Bearer Token、JWT、JWT Access Token、Introspection、Revocation、Token Exchange、ID Token vs Access Token（Token and Token Management） |
-| `discovery` | 探索與註冊 | 3 | Authorization Server Metadata（RFC 8414）、Dynamic Client Registration（RFC 7591／7592）（Discovery and Registration） |
+| `discovery` | 探索與註冊 | 3 | Authorization Server Metadata（RFC 8414）、Protected Resource Metadata（RFC 9728）、Dynamic Client Registration（RFC 7591／7592）（Discovery and Registration） |
 | `security` | 安全性 | 4 | Security BCP（RFC 9700）、威脅模型（RFC 6819）、redirect URI、state / CSRF、PAR、DPoP、mTLS、Private Key JWT（Security + High Security OAuth） |
 | `extensions` | 其他擴充 | 5 | Assertions（RFC 7521–7523）、Issuer Identification（RFC 9207）、RAR、Step-up（Additional Extensions） |
 | `ai` | 草案與 AI 代理 | 6 | MCP 授權、Client ID Metadata Document、Cross-App Access、Workload Authorization Grant（Draft Specs） |
