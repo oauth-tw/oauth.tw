@@ -17,7 +17,7 @@ sidebar:
 
 1. **已知弱點持續遭濫用**：雖然多數威脅早已記載於 RFC 6819，但實務上仍有大量實作因模糊的重新導向 URI 比對、未妥善驗證 `state` 等反模式遭到攻擊，需要更具體且易於正確實作的防禦要求。
 2. **高安全性場景普及**：OAuth 被廣泛用於開放銀行（Open Banking）、電子健康醫療（eHealth）、電子化政府與電子簽章，對權杖保護與身分驗證的要求遠高於早年設計。
-3. **動態多方部署取代靜態信任**：早期的 OAuth 假設用戶端在部署時就固定知道單一授權伺服器與資源伺服器的網址；如今透過動態用戶端註冊（[RFC 7591](https://www.rfc-editor.org/rfc/rfc7591)）與授權伺服器中繼資料（[RFC 8414](https://www.rfc-editor.org/rfc/rfc8414)），同一個用戶端可能動態對接多家提供者或多租戶服務，衍生出混淆攻擊（Mix-Up Attack）等新威脅。
+3. **動態多方部署取代靜態信任**：早期的 OAuth 假設用戶端在部署時就固定知道單一授權伺服器與資源伺服器的網址；如今透過[動態用戶端註冊（RFC 7591）](/discovery/dynamic-client-registration/)與[授權伺服器中繼資料（RFC 8414）](/discovery/authorization-server-metadata/)，同一個用戶端可能動態對接多家提供者或多租戶服務，衍生出混淆攻擊（Mix-Up Attack）等新威脅。
 4. **瀏覽器技術演進**：現代瀏覽器在處理 HTTP 重新導向時會自動重新附加 URL Fragment（[RFC 9110 §17.11](https://www.rfc-editor.org/rfc/rfc9110#section-17.11)），徹底動搖了 Implicit 流程原本仰賴的安全假設。
 
 ### 適用對象與更新後的攻擊者模型

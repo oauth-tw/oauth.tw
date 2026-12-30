@@ -1,0 +1,274 @@
+---
+title: 動態用戶端註冊（RFC 7591）
+description: 用戶端如何透過 API 向授權伺服器動態註冊取得 client_id：註冊端點、用戶端 metadata、Initial Access Token、Software Statement 與開放註冊的風險取捨
+sidebar:
+  order: 3
+  label: 動態用戶端註冊
+---
+
+> 本文主要依據 RFC 7591，另引用 RFC 5246、RFC 5646（BCP 47）、RFC 6125、RFC 6750、RFC 7515、RFC 7517、RFC 7519、RFC 7522、RFC 7523、RFC 7592、RFC 8414、RFC 9700、BCP 195 與 `draft-ietf-oauth-client-id-metadata-document-03`，內容查證於 2026 年 12 月。
+
+在傳統的 OAuth 2.0 部署中，開發者必須先在授權伺服器（Authorization Server）的後台手動建立應用程式，才能取得 `client_id` 並登記重新導向 URI（Redirect URI）。然而在多租戶環境、原生應用程式每裝置個別註冊，或用戶端需要自動對接多個授權伺服器的情境下，人工註冊往往難以擴展。
+
+定義於 [RFC 7591](https://www.rfc-editor.org/rfc/rfc7591)（Standards Track）的<strong>動態用戶端註冊（Dynamic Client Registration，簡稱 DCR）</strong>，制定了一套標準 HTTP API，讓用戶端（Client）能直接將自己的 metadata 以 JSON 送往授權伺服器的**用戶端註冊端點（Client Registration Endpoint）**，並立即取得 `client_id`（機密用戶端亦可同時取得 `client_secret`）。這份規格源自 OpenID Connect Dynamic Client Registration，與支援 OIDC 的授權伺服器相容。用戶端通常會先透過[授權伺服器 Metadata（RFC 8414）](/discovery/authorization-server-metadata/)的 `registration_endpoint` 欄位探索註冊端點位置。
+
+<Aside type="caution" title="開放註冊在實務上並不建議單獨使用">
+  若將動態用戶端註冊端點完全開放給任何人呼叫（Open
+  Registration），授權伺服器無法驗證用戶端提交的名稱、圖示或政策連結，也無法將同一套軟體的不同安裝實例歸類管理或套用統一政策，長期下來更會累積大量難以判斷能否安全清理的殭屍註冊紀錄。在實務上，動態用戶端註冊最適合搭配初始存取權杖（Initial
+  Access Token）或受信任的軟體聲明（Software
+  Statement）使用；若目標是讓未知用戶端在免事前註冊下互通，請一併評估 [Client ID
+  Metadata Document](/ai/client-id-metadata-document/)。
+</Aside>
+
+## 運作流程
+
+```text
++------------+                                +------------+
+|   用戶端   |                                | 授權伺服器 |
+|  (Client)  |                                |    (AS)    |
++------------+                                +------------+
+      |                                              |
+      |--(1) GET /.well-known/                       |
+      |      oauth-authorization-server ------------>|
+      |<-(2) 200 OK (含 registration_endpoint) ------|
+      |                                              |
+      |--(3) POST /register (JSON metadata) -------->|
+      |      (選用 Initial Access Token /            |
+      |       software_statement)                    |
+      |<-(4) 201 Created ----------------------------|
+      |      (client_id、選用 client_secret、        |
+      |       實際生效的 metadata)                   |
+      |                                              |
+      |--(5) 使用取得的 client_id 進行 OAuth 流程 -->|
+      |                                              |
+```
+
+## 註冊端點請求與回應
+
+### 請求格式（RFC 7591 §3、§3.1）
+
+根據 [RFC 7591 §3](https://www.rfc-editor.org/rfc/rfc7591#section-3) 與 [§3.1](https://www.rfc-editor.org/rfc/rfc7591#section-3.1)：
+
+- 註冊端點<strong>必須（MUST）</strong>接受 `Content-Type: application/json` 的 HTTP `POST` 請求，請求本體為包含用戶端 metadata 的 JSON 物件。
+- 註冊端點<strong>必須（MUST）</strong>受 TLS 保護（[§3](https://www.rfc-editor.org/rfc/rfc7591#section-3)、[§5](https://www.rfc-editor.org/rfc/rfc7591#section-5)）。
+- 註冊端點<strong>可以（MAY）</strong>作為一個 OAuth 2.0 受保護資源，要求請求攜帶<strong>初始存取權杖（Initial Access Token）</strong>才能呼叫；若伺服器打算支援開放註冊（Open Registration），則<strong>應該（SHOULD）</strong>允許不帶授權憑證的請求，但<strong>可以（MAY）</strong>對該端點實施速率限制（Rate Limiting）以防範濫用。
+
+以下是一個攜帶 Initial Access Token 的註冊請求範例：
+
+```http
+POST /register HTTP/1.1
+Host: as.example.com
+Content-Type: application/json
+Accept: application/json
+Authorization: Bearer iat-example-token-01
+
+{
+  "redirect_uris": [
+    "https://client.example.org/callback",
+    "https://client.example.org/callback2"
+  ],
+  "client_name": "Example App",
+  "client_name#zh-Hant-TW": "範例應用程式",
+  "client_uri": "https://client.example.org",
+  "logo_uri": "https://client.example.org/logo.png",
+  "token_endpoint_auth_method": "client_secret_basic",
+  "grant_types": ["authorization_code", "refresh_token"],
+  "response_types": ["code"],
+  "scope": "read write",
+  "contacts": ["support@client.example.org"]
+}
+```
+
+### 成功回應：`201 Created`（RFC 7591 §3.2.1）
+
+註冊成功時，授權伺服器<strong>必須（MUST）</strong>回傳 HTTP `201 Created` 與 `Content-Type: application/json` 的 JSON 物件，包含核發的用戶端識別碼與所有實際生效的用戶端 metadata（[RFC 7591 §3.2.1](https://www.rfc-editor.org/rfc/rfc7591#section-3.2.1)）。
+
+```http
+HTTP/1.1 201 Created
+Content-Type: application/json
+Cache-Control: no-store
+Pragma: no-cache
+
+{
+  "client_id": "s6BhdRkqt3",
+  "client_secret": "s3cr3t-example-value",
+  "client_id_issued_at": 1767225600,
+  "client_secret_expires_at": 1775001600,
+  "redirect_uris": [
+    "https://client.example.org/callback",
+    "https://client.example.org/callback2"
+  ],
+  "client_name": "Example App",
+  "client_name#zh-Hant-TW": "範例應用程式",
+  "client_uri": "https://client.example.org",
+  "logo_uri": "https://client.example.org/logo.png",
+  "token_endpoint_auth_method": "client_secret_basic",
+  "grant_types": ["authorization_code", "refresh_token"],
+  "response_types": ["code"],
+  "scope": "read write",
+  "contacts": ["support@client.example.org"]
+}
+```
+
+下表整理 [RFC 7591 §3.2.1](https://www.rfc-editor.org/rfc/rfc7591#section-3.2.1) 定義的憑證回應欄位：
+
+| 欄位名稱                   | 需求程度        | 說明與規範要求                                                                                                                                                                                                                                  |
+| -------------------------- | --------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `client_id`                | **REQUIRED**    | 授權伺服器核發的用戶端識別碼。<strong>不應該（SHOULD NOT）</strong>與目前其他有效用戶端重複，但<strong>可以（MAY）</strong>在同套軟體的多個實例間共用；用戶端不得自行指定 `client_id`（[§6](https://www.rfc-editor.org/rfc/rfc7591#section-6)） |
+| `client_secret`            | OPTIONAL        | 核發給[機密用戶端](/getting-started/client-types/)的密鑰。若核發，對個別 `client_id` <strong>必須（MUST）</strong>唯一，且即使多個實例共用 `client_id`，亦<strong>應該（SHOULD）</strong>為各實例核發唯一密鑰                                   |
+| `client_id_issued_at`      | OPTIONAL        | `client_id` 核發時間，以 UTC Unix Epoch 秒數表示                                                                                                                                                                                                |
+| `client_secret_expires_at` | 條件式 REQUIRED | <strong>有核發 `client_secret` 時必填（REQUIRED）</strong>。表示密鑰過期的 UTC Unix Epoch 秒數；若密鑰永不過期，則填入 `0`                                                                                                                      |
+
+除此之外，回應<strong>必須（MUST）</strong>包含所有已註冊的用戶端 metadata，涵蓋授權伺服器自行套用的預設值或替換後的欄位值；若註冊過程中採用了 `software_statement`，授權伺服器<strong>必須（MUST）</strong>原封不動地回傳該 `software_statement`，同時也要將其中被採用的欄位直接列在頂層 JSON 中（[§3.2.1](https://www.rfc-editor.org/rfc/rfc7591#section-3.2.1)）。
+
+如果授權伺服器同時支援 [RFC 7592（動態用戶端註冊管理）](/discovery/dynamic-client-management/)，此回應還會額外包含 `registration_client_uri` 與 `registration_access_token` 兩個欄位，供用戶端後續讀取、更新或刪除這筆註冊。
+
+### 錯誤回應與錯誤碼（RFC 7591 §3.2.2）
+
+當註冊請求因 metadata 或軟體聲明不合規而失敗時，授權伺服器<strong>必須（MUST）</strong>回傳 HTTP `400 Bad Request`（除非另有指定）與 `Content-Type: application/json`，本體包含必填的 `error` 與選用的 `error_description`；用戶端<strong>必須（MUST）</strong>忽略任何無法辨識的額外錯誤欄位（[RFC 7591 §3.2.2](https://www.rfc-editor.org/rfc/rfc7591#section-3.2.2)）。
+
+<Aside type="note" title="Initial Access Token 無效時的狀態碼不是 400">
+  若註冊請求因初始存取權杖（Initial Access
+  Token）無效、過期或權限不足遭拒，授權伺服器會依該權杖類型本身的 OAuth 2.0
+  規範回傳錯誤（例如使用 Bearer 權杖時依 [RFC
+  6750](https://www.rfc-editor.org/rfc/rfc6750) 回傳 HTTP `401 Unauthorized` 或
+  `403 Forbidden`），而非下表的 `400` 註冊錯誤碼（[RFC 7591
+  §3.2.2](https://www.rfc-editor.org/rfc/rfc7591#section-3.2.2)）。
+</Aside>
+
+[RFC 7591 §3.2.2](https://www.rfc-editor.org/rfc/rfc7591#section-3.2.2) 定義了四個標準錯誤碼：
+
+| `error` 錯誤碼                  | 說明                                                                                      |
+| ------------------------------- | ----------------------------------------------------------------------------------------- |
+| `invalid_redirect_uri`          | 請求中的一個或多個 `redirect_uris` 值無效或不被接受                                       |
+| `invalid_client_metadata`       | 請求中的一個或多個用戶端 metadata 欄位無效（例如 `grant_types` 與 `response_types` 衝突） |
+| `invalid_software_statement`    | 請求中的 `software_statement` 格式錯誤、簽章驗證失敗或不被伺服器接受                      |
+| `unapproved_software_statement` | `software_statement` 格式與簽章雖有效，但未被此授權伺服器核准註冊                         |
+
+錯誤回應範例：
+
+```http
+HTTP/1.1 400 Bad Request
+Content-Type: application/json
+Cache-Control: no-store
+Pragma: no-cache
+
+{
+  "error": "invalid_redirect_uri",
+  "error_description": "Redirect URI must use https or a loopback address."
+}
+```
+
+## 用戶端 Metadata 欄位（RFC 7591 §2）
+
+[RFC 7591 §2](https://www.rfc-editor.org/rfc/rfc7591#section-2) 定義了標準的用戶端 metadata 欄位，並於 [§4.1](https://www.rfc-editor.org/rfc/rfc7591#section-4.1) 建立 IANA [OAuth Dynamic Client Registration Metadata](https://www.iana.org/assignments/oauth-parameters/oauth-parameters.xhtml#client-metadata) 註冊表供其他規格擴充。除非特別說明，所有欄位皆為選用（OPTIONAL）；授權伺服器<strong>必須（MUST）</strong>忽略它不認識的 metadata 欄位，且對於用戶端提交的值，伺服器<strong>可以（MAY）</strong>拒絕或以預設值覆蓋（並於 `201` 回應中回傳實際生效的值）。
+
+### 核心欄位對照表
+
+| 欄位名稱                     | 型別        | 預設值／規範要求與說明                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| ---------------------------- | ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `redirect_uris`              | 字串陣列    | 使用重新導向型授權流程的用戶端<strong>必須（MUST）</strong>註冊其重新導向 URI，支援此類流程動態註冊的伺服器<strong>必須（MUST）</strong>實作本欄位。依 [§5](https://www.rfc-editor.org/rfc/rfc7591#section-5)，註冊的 URI <strong>必須（MUST）</strong>為受 TLS 保護的遠端網站（`https://`）、本機 HTTP URI，或應用程式專屬的非 HTTP URI（現代實作請參考[原生應用程式](/app-types/native-apps/)與 [RFC 9700](/security/oauth-best-practice/)）                                               |
+| `token_endpoint_auth_method` | 字串        | [用戶端認證](/getting-started/client-authentication/)方式。RFC 7591 定義 `none`、`client_secret_post`、`client_secret_basic`（省略時預設為 `client_secret_basic`），可透過 IANA 註冊表（如 `private_key_jwt`）或絕對 URI 擴充                                                                                                                                                                                                                                                                |
+| `grant_types`                | 字串陣列    | 支援的[授權類型](/grant-types/)陣列；省略時預設為 `["authorization_code"]`。常見值包含 `authorization_code`、`refresh_token`、`client_credentials`、`urn:ietf:params:oauth:grant-type:jwt-bearer`（[RFC 7523](https://www.rfc-editor.org/rfc/rfc7523)）、`urn:ietf:params:oauth:grant-type:saml2-bearer`（[RFC 7522](https://www.rfc-editor.org/rfc/rfc7522)）；規格亦列出 `implicit` 與 `password`，但在現代 OAuth（[RFC 9700](/security/oauth-best-practice/)／OAuth 2.1）中**不建議使用** |
+| `response_types`             | 字串陣列    | 授權端點使用的 `response_type` 陣列；省略時預設為 `["code"]`（`code` 或已不建議使用的 `token`）。須與 `grant_types` 一致，詳見下方對應規則                                                                                                                                                                                                                                                                                                                                                   |
+| `scope`                      | 字串        | 以**空白字元分隔**的 [`scope`](/getting-started/scope/) 字串（注意：**不是 JSON 陣列**）。若省略，伺服器<strong>可以（MAY）</strong>指派預設 scope                                                                                                                                                                                                                                                                                                                                           |
+| `client_name`                | 字串        | 顯示給終端使用者的應用程式名稱，支援多語系                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| `client_uri`                 | 字串（URL） | 應用程式首頁 URL。<strong>建議（RECOMMENDED）</strong>提供；伺服器<strong>應該（SHOULD）</strong>以可點擊連結顯示給使用者，且<strong>必須（MUST）</strong>指向有效網頁，支援多語系                                                                                                                                                                                                                                                                                                           |
+| `logo_uri`                   | 字串（URL） | 應用程式圖示 URL。伺服器<strong>應該（SHOULD）</strong>顯示給使用者，且<strong>必須（MUST）</strong>指向有效圖片檔，支援多語系                                                                                                                                                                                                                                                                                                                                                               |
+| `tos_uri`、`policy_uri`      | 字串（URL） | 分別為服務條款與隱私權政策 URL。伺服器<strong>應該（SHOULD）</strong>顯示給使用者，且<strong>必須（MUST）</strong>指向有效網頁，支援多語系                                                                                                                                                                                                                                                                                                                                                   |
+| `contacts`                   | 字串陣列    | 應用程式負責團隊的聯絡方式（通常為電子郵件）。為保護個人隱私，[§6](https://www.rfc-editor.org/rfc/rfc7591#section-6) 建議填寫團隊或支援專用信箱，而非開發者個人信箱                                                                                                                                                                                                                                                                                                                          |
+| `jwks_uri`、`jwks`           | 字串／物件  | 用戶端的公開金鑰 [JWK Set（RFC 7517）](https://www.rfc-editor.org/rfc/rfc7517)（例如供 `private_key_jwt` 驗證）。`jwks_uri` 以 URL 提供（利於金鑰輪替，優先使用）；`jwks` 直接內嵌 JSON 物件（適合無法公開託管網址的用戶端）。<strong>兩者絕對不能（MUST NOT）同時出現在同一份請求或回應中</strong>                                                                                                                                                                                          |
+| `software_id`                | 字串        | 識別同一套用戶端軟體的唯一識別碼（例如 UUID）。在同一軟體的不同安裝實例與不同版本間<strong>應該（SHOULD）</strong>維持不變                                                                                                                                                                                                                                                                                                                                                                   |
+| `software_version`           | 字串        | 軟體版本識別字串。軟體更新時<strong>應該（SHOULD）</strong>變更；授權伺服器若需比較版本，應以字串相等比對                                                                                                                                                                                                                                                                                                                                                                                    |
+| `software_statement`         | 字串（JWT） | 由軟體發行方或受信任方簽章或 MAC 的軟體聲明 JWT，詳見下節                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+
+### `grant_types` 與 `response_types` 的對應規則（RFC 7591 §2.1）
+
+[RFC 7591 §2.1](https://www.rfc-editor.org/rfc/rfc7591#section-2.1) 要求 `grant_types` 與 `response_types` 保持邏輯一致，授權伺服器<strong>應該（SHOULD）</strong>阻止不一致的組合（例如回傳 `invalid_client_metadata`）：
+
+| `grant_types` 包含值                                                                 | 對應的 `response_types` 值 |
+| ------------------------------------------------------------------------------------ | -------------------------- |
+| `authorization_code`                                                                 | `code`                     |
+| `implicit`（不建議使用）                                                             | `token`（不建議使用）      |
+| `client_credentials`、`refresh_token`、`password`（不建議使用）、JWT／SAML Bearer 等 | 無需對應 `response_types`  |
+
+例如，只使用[用戶端憑證流程](/grant-types/client-credentials/)的後端服務註冊時，應送出 `"grant_types": ["client_credentials"]` 與 `"response_types": []`（若省略 `response_types`，會套用預設值 `["code"]` 而造成衝突）。
+
+### 多語系 Metadata（RFC 7591 §2.2）
+
+顯示給使用者的欄位（`client_name`、`client_uri`、`logo_uri`、`tos_uri`、`policy_uri`）<strong>可以（MAY）</strong>在欄位名稱後加上 `#` 與 BCP 47（[RFC 5646](https://www.rfc-editor.org/rfc/rfc5646)）語言標籤來提供多語系版本，例如 `client_name#zh-Hant-TW` 或 `logo_uri#en-US`（[RFC 7591 §2.2](https://www.rfc-editor.org/rfc/rfc7591#section-2.2)）：
+
+- 雖然 BCP 47 慣例採混合大小寫，但實作<strong>應該（SHOULD）</strong>以不分大小寫方式解讀語言標籤。
+- **提供未帶標籤的預設欄位**：規格<strong>建議（RECOMMENDED）</strong>同時提供一個不帶語言標籤的預設欄位（如 `client_name`），供找不到匹配語系時使用；授權伺服器<strong>絕對不能（MUST NOT）</strong>自行假設未帶標籤的值屬於特定語言。
+
+## 初始存取權杖與軟體聲明
+
+在多數正式環境中，授權伺服器不會把註冊端點完全公開，而是透過以下兩種機制建立信任邊界。
+
+### 初始存取權杖（Initial Access Token，RFC 7591 §1.2、§3）
+
+所謂<strong>初始存取權杖（Initial Access Token）</strong>，是由授權伺服器透過帶外方式（out-of-band，例如開發者入口網站或企業部署系統）預先發放的 OAuth 2.0 存取權杖，用來授權呼叫註冊端點。它決定「誰有權限來註冊新用戶端」，且同一把權杖可依政策用於多次註冊或配發給多個實例。請注意不要將它與 RFC 7592 核發、僅綁定於單一已註冊 `client_id` 的[註冊存取權杖（Registration Access Token）](/discovery/dynamic-client-management/)混淆。
+
+### 軟體聲明（Software Statement，RFC 7591 §2.3、§3.1.1、§5）
+
+所謂<strong>軟體聲明（Software Statement）</strong>，是一份封裝用戶端軟體 metadata 的 [JWT（RFC 7519）](/tokens/jwt/)，通常由軟體開發商或生態系信任機構核發（[RFC 7591 §2.3](https://www.rfc-editor.org/rfc/rfc7591#section-2.3)）：
+
+- **簽章與必填聲明**：呈交給授權伺服器時，軟體聲明<strong>必須（MUST）</strong>以 JWS（[RFC 7515](https://www.rfc-editor.org/rfc/rfc7515)）進行數位簽章或 MAC，且<strong>必須（MUST）</strong>包含 `iss`（簽發者）聲明以標示背書方。規格<strong>建議（RECOMMENDED）</strong>使用 `RS256` 進行數位簽章（特定應用亦<strong>可以（MAY）</strong>指定其他演算法），並<strong>建議（RECOMMENDED）</strong>包含 `software_id` 聲明以關聯同一套軟體的不同安裝實例。
+- **優先權規則（[§2](https://www.rfc-editor.org/rfc/rfc7591#section-2)、[§3.1.1](https://www.rfc-editor.org/rfc/rfc7591#section-3.1.1)、[§5](https://www.rfc-editor.org/rfc/rfc7591#section-5)）**：不支援軟體聲明的授權伺服器<strong>可以（MAY）</strong>忽略 `software_statement` 欄位；一旦伺服器支援且信任該軟體聲明，<strong>軟體聲明內的欄位值必須（MUST）優先於外層純 JSON 中的同名欄位</strong>，防止送出請求的實例擅自竄改發行方已背書的設定（例如偷換 `redirect_uris` 或 `client_name`）。
+- **回應規則（[§3.2.1](https://www.rfc-editor.org/rfc/rfc7591#section-3.2.1)）**：若請求使用了 `software_statement`，授權伺服器在 `201 Created` 回應中<strong>必須（MUST）</strong>原樣回傳該 `software_statement`，並且將從中採用的 metadata 一併攤平為頂層 JSON 欄位。
+
+以下是一個軟體聲明 JWT 內部的聲明（Claims）範例：
+
+```json
+{
+  "iss": "https://directory.example.org",
+  "software_id": "4NRB1-0XZABZI9E6-5SM3R",
+  "client_name": "Example Certified App",
+  "client_uri": "https://client.example.org",
+  "redirect_uris": ["https://client.example.org/callback"]
+}
+```
+
+<Aside type="note" title="軟體聲明不等於實例身分證明">
+  [RFC 7591 §5](https://www.rfc-editor.org/rfc/rfc7591#section-5)
+  特別提醒：即使軟體聲明本身有可信發行方的簽章，呈交這份聲明的請求方仍屬自我宣告（例如任何取得公開安裝包的人都能複製內嵌的軟體聲明）。因此授權伺服器必須（MUST）綜合評估整筆註冊請求——包含軟體聲明、初始存取權杖與外層
+  JSON metadata——來決定最終信任與授權策略。
+</Aside>
+
+## 開放註冊的風險、安全防護與替代方案
+
+### 安全要求與開放註冊防護（RFC 7591 §5、§6）
+
+由於註冊端點會核發憑證並記錄將呈現於使用者同意畫面的資訊，[RFC 7591 §5](https://www.rfc-editor.org/rfc/rfc7591#section-5) 與 [§6](https://www.rfc-editor.org/rfc/rfc7591#section-6) 列出多項關鍵安全要求與防護建議：
+
+- **傳輸層安全（TLS）**：授權伺服器<strong>必須（MUST）</strong>要求註冊端點使用傳輸層安全機制，<strong>必須（MUST）</strong>支援 TLS 1.2（[RFC 5246](https://www.rfc-editor.org/rfc/rfc5246)），用戶端則<strong>必須（MUST）</strong>依 [RFC 6125](https://www.rfc-editor.org/rfc/rfc6125) 驗證伺服器憑證；實作應遵循 [BCP 195](https://www.rfc-editor.org/info/bcp195) 的 TLS 安全指引。
+- **把未背書的 Metadata 視為自我宣告**：除非來自受信任的軟體聲明，否則授權伺服器<strong>必須（MUST）</strong>將所有用戶端 metadata 視為自我宣告（self-asserted），並採取適當措施防範冒名與釣魚。
+- **防範資源耗盡與殭屍註冊**：開放註冊環境中，短生命週期或惡意用戶端可能大量重複註冊，導致資料庫膨脹與 `client_id` 氾濫。授權伺服器<strong>可以（MAY）</strong>對註冊端點實施速率限制（[§3](https://www.rfc-editor.org/rfc/rfc7591#section-3)），並對長期未使用的註冊紀錄設定過期與清理策略（[§5](https://www.rfc-editor.org/rfc/rfc7591#section-5)）。
+- **檢驗顯示用連結（`logo_uri`、`client_uri`、`tos_uri`、`policy_uri`）**：攻擊者可能利用這些 URL 在同意畫面上誘導使用者前往惡意網站或載入惡意圖檔。授權伺服器<strong>應該（SHOULD）</strong>檢查這些 URL 是否與 `redirect_uris` 使用相同的主機與 scheme、確認它們指向有效資源，並視情況進行內容掃描或於跳轉前顯示警示頁（[§5](https://www.rfc-editor.org/rfc/rfc7591#section-5)）。
+- **偵測重複註冊與避免共用密鑰**：對於原本不應有多實例的軟體，若授權伺服器收到具相同 `software_id` 與 `software_version` 的重複註冊請求，<strong>應該（SHOULD）</strong>將其視為可疑並拒絕；伺服器亦<strong>不應該（SHOULD NOT）</strong>將同一個 `client_secret` 核發給多個安裝實例（[§5](https://www.rfc-editor.org/rfc/rfc7591#section-5)）。此外，伺服器端也須禁止用戶端自訂 `client_id`（[§6](https://www.rfc-editor.org/rfc/rfc7591#section-6)）。
+
+### 何時該改用 Client ID Metadata Document（CIMD）？
+
+當今在 AI 代理（例如 MCP 生態系）與分散式應用中，經常面臨「未知用戶端要對接大量彼此無預先合作關係的授權伺服器」的難題。
+
+- **適合繼續使用 DCR（RFC 7591）的情境**：受控生態系中搭配 Initial Access Token 或受信任的 Software Statement（如開放銀行目錄）、[原生應用程式](/app-types/native-apps/)需要為每個裝置實例配發個別憑證、用戶端沒有穩定的公開 HTTPS 網域，或是授權伺服器處於禁止對外發起 HTTP 請求的封閉網路。
+- **適合評估 [Client ID Metadata Document（CIMD）](/ai/client-id-metadata-document/) 的情境**：開放生態系中不希望對所有人敞開無驗證的註冊端點、用戶端本身擁有穩定的公開 HTTPS 網域，且授權伺服器希望避免長期儲存與清理海量未知用戶端的註冊紀錄，並以網域名稱作為同意畫面的直覺信任依據。
+
+關於兩者的完整對照，請參閱 [Client ID Metadata Document 與動態用戶端註冊的取捨](/ai/client-id-metadata-document/)。
+
+### 後續的註冊讀取、更新與刪除
+
+RFC 7591 只涵蓋「初次註冊（`POST`）」這個步驟；若用戶端在註冊後需要查詢現有設定、輪替 `redirect_uris` 或撤銷自己的註冊，則需搭配延伸規格[動態用戶端註冊管理（RFC 7592）](/discovery/dynamic-client-management/)。
+
+## 參考資料
+
+- [RFC 7591: OAuth 2.0 Dynamic Client Registration Protocol](https://www.rfc-editor.org/rfc/rfc7591)
+- [RFC 7592: OAuth 2.0 Dynamic Client Registration Management Protocol](https://www.rfc-editor.org/rfc/rfc7592)
+- [RFC 8414: OAuth 2.0 Authorization Server Metadata](https://www.rfc-editor.org/rfc/rfc8414)
+- [RFC 9700: Best Current Practice for OAuth 2.0 Security](https://www.rfc-editor.org/rfc/rfc9700)
+- [RFC 7515: JSON Web Signature (JWS)](https://www.rfc-editor.org/rfc/rfc7515)
+- [RFC 7517: JSON Web Key (JWK)](https://www.rfc-editor.org/rfc/rfc7517)
+- [RFC 7519: JSON Web Token (JWT)](https://www.rfc-editor.org/rfc/rfc7519)
+- [BCP 195: Recommendations for Secure Use of Transport Layer Security (TLS) and Datagram Transport Layer Security (DTLS)](https://www.rfc-editor.org/info/bcp195)
+- [IANA: OAuth Dynamic Client Registration Metadata Registry](https://www.iana.org/assignments/oauth-parameters/oauth-parameters.xhtml#client-metadata)
+- [OAuth.net: Dynamic Client Registration](https://oauth.net/2/dynamic-client-registration/)
