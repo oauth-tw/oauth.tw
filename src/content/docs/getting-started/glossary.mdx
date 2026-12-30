@@ -63,6 +63,7 @@ sidebar:
 | Nested JWT                                          | 巢狀 JWT                            | 先以 JWS 簽章、再以 JWE 加密的雙層 JWT                                                                                      |
 | JWK Set (JWKS)                                      | JWK Set（JWKS）                     | 表示一組 JWK 的 JSON 格式，OP 用來發布公開金鑰                                                                              |
 | Resource Indicator                                  | 資源識別參數                        | 用戶端以 `resource` 參數指定目標受保護資源的規範 URI，RFC 8707                                                              |
+| Downscoping                                         | 縮減授權範圍                        | 核發權杖時僅授予原始授權中的子集權限，例如依目標資源移除不相關的 scope，RFC 8707 §2.2                                       |
 | Token Passthrough                                   | 權杖透傳                            | 反模式：資源伺服器未驗證受眾便將收到的存取權杖直接轉傳給上游 API                                                            |
 | Step-Up Authorization                               | 增量授權                            | 執行期權限不足時，透過擴大 scope 重新請求授權的流程                                                                         |
 | Confused Deputy                                     | 混淆代理人                          | 伺服器或代理誤用自身權限替未獲同意的請求執行操作                                                                            |
@@ -77,6 +78,10 @@ sidebar:
 | Cross-App Access (XAA)                              | Cross-App Access（XAA）             | 透過雙方信任的 IdP 中介跨應用 API 存取的 OAuth 授權模式                                                                     |
 | Identity Assertion JWT Authorization Grant (ID-JAG) | ID-JAG                              | 不翻譯；IdP 透過權杖交換核發、供資源授權伺服器兌換存取權杖的跨網域 JWT 授權許可                                             |
 | Subject Resolution                                  | 主體解析                            | 資源授權伺服器依 ID-JAG 聲明對應出本地使用者帳號的程序                                                                      |
+| Account Linking                                     | 帳號連結                            | 將多個外部登入身分或憑證綁定至同一個本地使用者帳號的機制                                                                    |
+| Account Takeover                                    | 帳號接管                            | 攻擊者未經授權取得既有使用者帳號控制權的攻擊                                                                                |
+| Single Logout (SLO)                                 | 單一登出                            | 登出時跨 OP 與各依賴方同步終止工作階段的機制，見 OIDC Logout 延伸規格                                                       |
+| Clickjacking                                        | 點擊劫持                            | 以透明或遮蔽框架誘使使用者在不知情下點擊授權按鈕的攻擊，RFC 6819 §4.4.1.9                                                   |
 | Workload Authorization Grant (WAG)                  | Workload Authorization Grant（WAG） | 由平台工作負載身分提供者簽發的 JWT 授權許可，讓工作負載免逐一註冊即可取得存取權杖，`draft-carleton-workload-authz-grant-02` |
 | Workload Identity Provider                          | 工作負載身分提供者                  | 平台中負責為工作負載簽發 Workload Authorization Grant 的元件                                                                |
 | Agent Identifier                                    | 代理識別碼                          | 工作負載在單一工作負載身分提供者內唯一、不透明且永不重新指派的識別碼，對應 `sub`                                            |
