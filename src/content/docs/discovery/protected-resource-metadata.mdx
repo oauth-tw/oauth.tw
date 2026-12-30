@@ -1,0 +1,241 @@
+---
+title: 受保護資源 Metadata（RFC 9728）
+description: 資源伺服器如何透過 well-known URI 與 WWW-Authenticate 宣告授權伺服器、scope 與權杖要求，讓用戶端從 API URL 探索完整授權流程
+sidebar:
+  order: 2
+  label: 受保護資源 Metadata
+---
+
+> 本文依據 RFC 9728、RFC 8414、RFC 6750、RFC 8707、RFC 8615、RFC 9110、RFC 9111、RFC 9525 與 RFC 9700 §2.3，內容查證於 2026 年 12 月。
+
+在傳統的 OAuth 整合裡，用戶端（Client）開發者通常事前就知道「要呼叫哪個 API，就要去哪台授權伺服器申請權杖」。但在越來越多情境下，同一套用戶端程式必須連線到多個獨立部署的資源伺服器（Resource Server）——例如連線至不同組織自架的郵件伺服器（JMAP）或 Model Context Protocol（MCP）伺服器——用戶端手上只有一個 API 的 URL，根本無從得知該向哪台授權伺服器（Authorization Server）取得[存取權杖](/tokens/access-tokens/)、需要哪些 [`scope`](/getting-started/scope/)，以及權杖該怎麼傳送。
+
+<strong>受保護資源 Metadata（Protected Resource Metadata）</strong>定義於 [RFC
+9728](https://www.rfc-editor.org/rfc/rfc9728)，在結構上刻意對齊動態用戶端註冊（[RFC
+7591](https://www.rfc-editor.org/rfc/rfc7591)）與授權伺服器 Metadata（[RFC
+8414](https://www.rfc-editor.org/rfc/rfc8414)），讓受保護資源（Protected
+Resource）透過標準的 well-known JSON 文件與 `WWW-Authenticate`
+回應標頭宣告自身設定，補齊「從 API URL 出發自動探索授權伺服器」這塊拼圖（[RFC
+9728 §1](https://www.rfc-editor.org/rfc/rfc9728#section-1)）。
+
+<Aside type="note" title="不在 RFC 9728 範疇內的事">
+  如何取得受保護資源的初始位置（例如由使用者手動輸入 URL，或透過 WebFinger（[RFC
+  7033](https://www.rfc-editor.org/rfc/rfc7033)）探索）屬於 [RFC 9728
+  §1](https://www.rfc-editor.org/rfc/rfc9728#section-1)
+  劃在範疇外的項目；用戶端在探索到授權伺服器之後如何建立
+  `client_id`（例如透過動態用戶端註冊 [RFC
+  7591](https://www.rfc-editor.org/rfc/rfc7591) 或未來的 URL
+  用戶端識別擴充）亦不在本規格範疇內（[RFC 9728
+  §5.3](https://www.rfc-editor.org/rfc/rfc9728#section-5.3)）。
+</Aside>
+
+## 完整探索流程：從 API URL 到取得權杖
+
+當用戶端僅知道 API URL、事先不認識該資源伺服器時，可透過 `WWW-Authenticate` 與受保護資源 Metadata 串起完整的探索與授權流程（[RFC 9728 §5 Figure 1](https://www.rfc-editor.org/rfc/rfc9728#section-5)）：
+
+```text
++--------+              +------------+        +------------+
+| 用戶端 |              | 資源伺服器 |        | 授權伺服器 |
+|(Client)|              |    (RS)    |        |    (AS)    |
++--------+              +------------+        +------------+
+    |                         |                     |
+    |--(1) 請求受保護資源 --->|                     |
+    |      (未帶存取權杖)     |                     |
+    |<-(2) 401 Unauthorized --|                     |
+    |   WWW-Authenticate:     |                     |
+    |   Bearer resource_      |                     |
+    |   metadata="..."        |                     |
+    |                         |                     |
+    |--(3) GET RS Metadata -->|                     |
+    |<-(4) 200 OK (JSON) -----|                     |
+    |   resource,             |                     |
+    |   authorization_servers |                     |
+    |                         |                     |
+    |  (5) 驗證 resource      |                     |
+    |      組出 AS Metadata   |                     |
+    |                         |                     |
+    |--(6) GET AS Metadata (RFC 8414) ------------->|
+    |<-(7) 200 OK (端點與能力 JSON) ----------------|
+    |                         |                     |
+    |--(8) 執行 OAuth 授權流程 (如授權碼 + PKCE) -->|
+    |<-(9) 取得存取權杖 (搭配 RFC 8707 resource) ---|
+    |                         |                     |
+    |--(10) 帶存取權杖重試 -->|                     |
+    |<-(11) 200 OK 資源回應 --|                     |
+    |                         |                     |
+```
+
+整個流程分為四個階段：
+
+1. **觸發挑戰（步驟 1–2）**：用戶端在未帶存取權杖的情況下呼叫受保護資源，資源伺服器回傳 `401 Unauthorized` 並在 `WWW-Authenticate` 標頭附上 `resource_metadata` URL（若用戶端已知資源識別碼，亦可直接依 §3 規則組出 well-known URL 抓取）。
+2. **探索受保護資源（步驟 3–5）**：用戶端以 HTTP `GET` 取得受保護資源 Metadata，依 [§3.3](https://www.rfc-editor.org/rfc/rfc9728#section-3.3) 驗證回傳的 `resource` 與目標完全一致，並從 `authorization_servers` 選出授權伺服器的簽發者識別碼，依 [RFC 8414](https://www.rfc-editor.org/rfc/rfc8414) 組出授權伺服器 Metadata 的 URL。
+3. **探索授權伺服器並取得權杖（步驟 6–9）**：用戶端取得並驗證授權伺服器 Metadata，得知授權端點與權杖端點後，執行 OAuth 流程（例如[授權碼流程](/grant-types/authorization-code/)），並在授權與權杖請求中搭配 [RFC 8707](https://www.rfc-editor.org/rfc/rfc8707) 的 `resource` 參數申請受眾受限的存取權杖。
+4. **存取受保護資源（步驟 10–11）**：用戶端依照 `bearer_methods_supported` 等要求帶上存取權杖重新發起原本的 API 請求，取得資源回應。
+
+## Well-Known URI 組法（RFC 9728 §3）
+
+每個發布 Metadata 的受保護資源都具有一個<strong>資源識別碼（Resource Identifier）</strong>：這是一個採用 `https` scheme 且<strong>不含片段（fragment）元件</strong>的 URL。依 [RFC 8707 §2](https://www.rfc-editor.org/rfc/rfc8707#section-2)，它也<strong>不應該（SHOULD NOT）</strong>包含查詢（query）元件，但 [RFC 9728 §1.2](https://www.rfc-editor.org/rfc/rfc9728#section-1.2) 認可部分情境下查詢元件是資源識別碼有用且必要的一部分。
+
+根據 [RFC 9728 §3](https://www.rfc-editor.org/rfc/rfc9728#section-3) 與 [§3.1](https://www.rfc-editor.org/rfc/rfc9728#section-3.1)，支援 Metadata 的受保護資源<strong>必須（MUST）</strong>依以下規則提供 JSON 文件：
+
+1. **預設路徑**：預設的 well-known 字串為 `/.well-known/oauth-protected-resource`（`.well-known` 語法與語意定義於 [RFC 8615](https://www.rfc-editor.org/rfc/rfc8615)，後綴 `oauth-protected-resource` 註冊於 IANA Well-Known URIs 註冊表）。
+2. **插入位置**：將 well-known 字串**插入在資源識別碼的 host 元件與 path 和／或 query 元件之間**（若兩者皆無，則直接接在 host 之後）。
+3. **移除 host 後的結尾斜線**：若資源識別碼含有 path 或 query 元件，在插入 `/.well-known/<suffix>` 之前，<strong>必須（MUST）</strong>先移除緊接在 host 元件之後的結尾斜線（`/`）。
+4. **查詢方式**：取用者<strong>必須（MUST）</strong>以 HTTP `GET` 查詢該 URL。
+
+| 資源識別碼（`resource`）                   | 實際查詢路徑（Host: `resource.example.com`）        |
+| ------------------------------------------ | --------------------------------------------------- |
+| `https://resource.example.com`             | `/.well-known/oauth-protected-resource`             |
+| `https://resource.example.com/resource1`   | `/.well-known/oauth-protected-resource/resource1`   |
+| `https://resource.example.com/api/v2/mail` | `/.well-known/oauth-protected-resource/api/v2/mail` |
+
+在資源識別碼中使用路徑元件，可讓單一主機在多租戶（multi-tenant）架構下託管多個彼此獨立的受保護資源；每個資源都有各自從資源識別碼決定性推導出來的 well-known 位置，防止同主機其他路徑冒充發布不具權威性的 Metadata（[RFC 9728 §1](https://www.rfc-editor.org/rfc/rfc9728#section-1)、[§3.1](https://www.rfc-editor.org/rfc/rfc9728#section-3.1)）。
+
+### 請求範例
+
+無路徑元件的資源（`https://resource.example.com`）：
+
+```http
+GET /.well-known/oauth-protected-resource HTTP/1.1
+Host: resource.example.com
+```
+
+含路徑元件的資源（`https://resource.example.com/resource1`）：
+
+```http
+GET /.well-known/oauth-protected-resource/resource1 HTTP/1.1
+Host: resource.example.com
+```
+
+### 應用程式自訂後綴與多重發布
+
+使用 RFC 9728 的 OAuth 2.0 應用<strong>必須（MUST）</strong>明確指定要採用的 well-known URI 後綴，且該後綴<strong>必須（MUST）</strong>註冊於 IANA Well-Known URIs 註冊表。一般用途的受保護資源應使用預設的 `oauth-protected-resource`；同一個受保護資源也<strong>可以（MAY）</strong>在多個衍生自其資源識別碼的 well-known 位置同時發布 Metadata（[RFC 9728 §3](https://www.rfc-editor.org/rfc/rfc9728#section-3)）。
+
+## 回應格式與主要 Metadata 欄位
+
+根據 [RFC 9728 §3.2](https://www.rfc-editor.org/rfc/rfc9728#section-3.2)：
+
+- 成功的回應<strong>必須（MUST）</strong>使用 `200 OK` HTTP 狀態碼，並以 `Content-Type: application/json` 回傳 JSON 物件。
+- <strong>可以（MAY）</strong>定義並使用額外的 Metadata 參數；任何無法理解的參數
+  <strong>必須（MUST）</strong>予以忽略。
+- 多值參數以 JSON 陣列表示；無任何值的參數<strong>必須（MUST）</strong>從回應中省略（`bearer_methods_supported` 另有空陣列語意，見下表）。
+- 發生錯誤時回傳適用的 HTTP 狀態碼。
+
+### 範例 JSON 回應
+
+```http
+HTTP/1.1 200 OK
+Content-Type: application/json
+Cache-Control: public, max-age=3600
+
+{
+  "resource": "https://resource.example.com",
+  "authorization_servers": [
+    "https://as1.example.com",
+    "https://as2.example.net"
+  ],
+  "jwks_uri": "https://resource.example.com/jwks.json",
+  "scopes_supported": ["profile", "email", "mail.read"],
+  "bearer_methods_supported": ["header"],
+  "resource_name": "Example Mail API",
+  "resource_name#zh-Hant": "範例郵件 API",
+  "resource_documentation": "https://resource.example.com/docs",
+  "dpop_signing_alg_values_supported": ["ES256", "RS256"],
+  "dpop_bound_access_tokens_required": false
+}
+```
+
+### 核心欄位一覽（RFC 9728 §2）
+
+| 欄位名稱                                     | 需求程度        | 說明與規範要求                                                                                                                                                                                                                         |
+| -------------------------------------------- | --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `resource`                                   | **REQUIRED**    | 受保護資源的資源識別碼（§1.2），整份規格唯一必填的欄位                                                                                                                                                                                 |
+| `authorization_servers`                      | OPTIONAL        | 可搭配此受保護資源使用的授權伺服器簽發者識別碼（[RFC 8414](https://www.rfc-editor.org/rfc/rfc8414)）陣列。受保護資源<strong>可以（MAY）</strong>隱藏部分支援的伺服器；集合無法列舉時不使用此欄                                         |
+| `jwks_uri`                                   | OPTIONAL        | 受保護資源的 JWK Set 文件 URL（例如用於驗證資源回應簽章的公鑰），<strong>必須（MUST）</strong>使用 `https`。同時提供簽章與加密金鑰時，JWK Set 內所有金鑰都<strong>必須（REQUIRED）</strong>含 `use` 參數                               |
+| `scopes_supported`                           | **RECOMMENDED** | 申請存取此受保護資源時使用的 [`scope`](/getting-started/scope/) 值陣列；受保護資源<strong>可以（MAY）</strong>選擇不公開部分支援的 scope                                                                                               |
+| `bearer_methods_supported`                   | OPTIONAL        | 支援的 [Bearer 權杖](/tokens/bearer-tokens/)（[RFC 6750](https://www.rfc-editor.org/rfc/rfc6750)）傳遞方式，定義值為 `"header"`、`"body"`、`"query"`。空陣列 `[]` 表示不支援任何 Bearer 傳遞方式；省略時不代表預設支援，也不代表不支援 |
+| `resource_signing_alg_values_supported`      | OPTIONAL        | 受保護資源簽署回應時支援的 JWS `alg` 值陣列。省略時無預設演算法；<strong>絕對不能（MUST NOT）</strong>使用 `"none"`                                                                                                                    |
+| `resource_name`                              | **RECOMMENDED** | 顯示給終端使用者的受保護資源名稱，<strong>可以（MAY）</strong>國際化（§2.1）                                                                                                                                                           |
+| `resource_documentation`                     | OPTIONAL        | 開發者說明文件網頁 URL，<strong>可以（MAY）</strong>國際化（§2.1）                                                                                                                                                                     |
+| `resource_policy_uri`                        | OPTIONAL        | 資料使用規範網頁 URL，<strong>可以（MAY）</strong>國際化（§2.1）                                                                                                                                                                       |
+| `resource_tos_uri`                           | OPTIONAL        | 服務條款網頁 URL，<strong>可以（MAY）</strong>國際化（§2.1）                                                                                                                                                                           |
+| `tls_client_certificate_bound_access_tokens` | OPTIONAL        | 布林值，表示是否支援 mTLS 憑證綁定存取權杖（[RFC 8705](https://www.rfc-editor.org/rfc/rfc8705)）；省略時預設為 `false`                                                                                                                 |
+| `authorization_details_types_supported`      | OPTIONAL        | 支援的 `authorization_details` 類型值陣列（Rich Authorization Requests，[RFC 9396](https://www.rfc-editor.org/rfc/rfc9396)）                                                                                                           |
+| `dpop_signing_alg_values_supported`          | OPTIONAL        | 驗證 DPoP proof JWT（[RFC 9449](https://www.rfc-editor.org/rfc/rfc9449)）時支援的 JWS `alg` 值陣列                                                                                                                                     |
+| `dpop_bound_access_tokens_required`          | OPTIONAL        | 布林值，表示是否一律要求 DPoP 綁定存取權杖（[RFC 9449](https://www.rfc-editor.org/rfc/rfc9449)）；省略時預設為 `false`                                                                                                                 |
+
+### 多語系欄位、已簽章 Metadata 與授權伺服器對應欄位
+
+- **多語系標記（[RFC 9728 §2.1](https://www.rfc-editor.org/rfc/rfc9728#section-2.1)）**：`resource_name`、`resource_documentation`、`resource_policy_uri` 與 `resource_tos_uri` 等人類可讀欄位，<strong>可以（MAY）</strong>在欄位名稱後加上 `#` 與 BCP 47 語言標籤提供多語版本（例如 `"resource_name#zh-Hant"`、`"resource_name#en"`）。實作<strong>應該（SHOULD）</strong>不分大小寫解讀語言標籤；為了互通性，規範<strong>建議（RECOMMENDED）</strong>同時提供一個不帶語言標籤的預設版本。若收到未帶語言標籤的字串，使用方<strong>絕對不能（MUST NOT）</strong>對其語言或字集做假設，<strong>必須（MUST）</strong>原樣顯示。
+- **已簽章 Metadata（`signed_metadata`，[RFC 9728 §2.2](https://www.rfc-editor.org/rfc/rfc9728#section-2.2)）**：OPTIONAL，是一份以 JWS Compact Serialization（[§1.1](https://www.rfc-editor.org/rfc/rfc9728#section-1.1)）簽章或 MAC 的 [JWT](/tokens/jwt/)，<strong>必須（MUST）</strong>包含 `iss` 聲明標示背書方。不支援此功能的取用者<strong>可以（MAY）</strong>忽略它；若支援，其中欄位值<strong>必須（MUST）</strong>優先於外層純 JSON 的同名欄位。JWT 內部<strong>不應該（SHOULD NOT）</strong>再出現 `signed_metadata` 聲明，規範<strong>建議（RECOMMENDED）</strong>直接拒絕此類 Metadata。接收者<strong>必須（MUST）</strong>驗證簽章確實屬於 `iss` 的金鑰且有效；若驗證失敗或簽發者不受信任，<strong>應該（SHOULD）</strong>視為錯誤（[§3.3](https://www.rfc-editor.org/rfc/rfc9728#section-3.3)）。
+- **授權伺服器側的 `protected_resources`（[RFC 9728 §4](https://www.rfc-editor.org/rfc/rfc9728#section-4)）**：本規格亦在 IANA「OAuth Authorization Server Metadata」註冊表新增了 OPTIONAL 欄位 `protected_resources`，讓授權伺服器列出可搭配使用的受保護資源識別碼陣列。若兩邊的清單皆可列舉，應用程式可互相交叉核對一致性。
+
+## `WWW-Authenticate` 的 `resource_metadata` 參數
+
+受保護資源<strong>可以（MAY）</strong>在 `WWW-Authenticate` HTTP 回應標頭（[RFC 9110](https://www.rfc-editor.org/rfc/rfc9110)）中使用本規格新增的 `resource_metadata` 參數，主動把受保護資源 Metadata 的 URL 回傳給用戶端（[RFC 9728 §5](https://www.rfc-editor.org/rfc/rfc9728#section-5)、[§5.1](https://www.rfc-editor.org/rfc/rfc9728#section-5.1)）。
+
+搭配 [RFC 6750](/tokens/bearer-tokens/) 的 `401 Unauthorized` 挑戰範例（為方便閱讀折行，實際傳輸時標頭為單行）：
+
+```http
+HTTP/1.1 401 Unauthorized
+WWW-Authenticate: Bearer resource_metadata=
+  "https://resource.example.com/.well-known/oauth-protected-resource"
+```
+
+使用時的重點規範：
+
+- **不限於 `Bearer` 方案（[§5.1](https://www.rfc-editor.org/rfc/rfc9728#section-5.1)）**：`resource_metadata` <strong>可以（MAY）</strong>用於 `Bearer` 以外的認證方案（例如 [RFC 9449](https://www.rfc-editor.org/rfc/rfc9449) 的 `DPoP`），也<strong>可以（MAY）</strong>與其他擴充參數並存（例如 [RFC 9470](https://www.rfc-editor.org/rfc/rfc9470) 的 `max_age`）。
+- **動態通知 Metadata 變更（[§5.2](https://www.rfc-editor.org/rfc/rfc9728#section-5.2)）**：受保護資源<strong>可以（MAY）</strong>在任何時候、基於任何理由回傳帶有 `resource_metadata` 的新 `WWW-Authenticate` 挑戰，提示用戶端 Metadata 可能已異動（例如更換信任的授權伺服器）。收到此回應的用戶端<strong>應該（SHOULD）</strong>重新抓取 Metadata，依 §3.3 驗證後改用新設定。
+- **相容其他認證方式（[§5.4](https://www.rfc-editor.org/rfc/rfc9728#section-5.4)）**：資源伺服器<strong>可以（MAY）</strong>同時回傳其他認證方案的 `WWW-Authenticate` 標頭，讓未實作 RFC 9728 的用戶端仍可選擇支援的方案。
+
+## 安全考量
+
+受保護資源 Metadata 讓用戶端在事前缺乏信任設定的情況下，自動向資源伺服器與授權伺服器發起連線，因此 [RFC 9728 §3.3](https://www.rfc-editor.org/rfc/rfc9728#section-3.3)、[§6](https://www.rfc-editor.org/rfc/rfc9728#section-6) 與 [§7](https://www.rfc-editor.org/rfc/rfc9728#section-7) 訂立了多層防護要求：
+
+### 1. 資源識別碼嚴格比對與 TLS 驗證
+
+[RFC 9728 §3.3](https://www.rfc-editor.org/rfc/rfc9728#section-3.3) 針對兩種取得途徑分別規定驗證規則：
+
+- **由 well-known URL 取得時**：回應中的 `resource` 值<strong>必須（MUST）</strong>與用戶端用來組出 well-known URL 的資源識別碼完全相同。
+- **由 `WWW-Authenticate` 的 `resource_metadata` URL 取得時**：回應中的 `resource` 值<strong>必須（MUST）</strong>與用戶端向資源伺服器發起請求時所用的 URL 完全相同。
+
+只要兩者不一致，用戶端<strong>絕對不能（MUST NOT）</strong>使用這份回應的任何資料。字串比對<strong>必須（MUST）</strong>依 [§6](https://www.rfc-editor.org/rfc/rfc9728#section-6) 執行：移除 JSON 跳脫字元後，<strong>絕對不能（MUST NOT）</strong>套用任何 Unicode 正規化，並<strong>必須（MUST）</strong>逐一碼位（code-point-to-code-point）精確比對。
+
+這項比對搭配傳輸層驗證能防範<strong>冒用攻擊（Impersonation Attack）</strong>（[§7.3](https://www.rfc-editor.org/rfc/rfc9728#section-7.3)）：
+
+- 所有實作<strong>必須（MUST）</strong>支援 TLS 並遵循 BCP 195，保護 Metadata 傳輸過程免於竊聽與竄改（[§7.1](https://www.rfc-editor.org/rfc/rfc9728#section-7.1)）。
+- 用戶端請求受保護資源 Metadata 時，<strong>必須（MUST）</strong>依 [RFC 9525](https://www.rfc-editor.org/rfc/rfc9525) 執行 TLS 伺服器憑證檢查，確認憑證對資源識別碼的主機有效，防止中間人（Adversary-in-the-Middle）與 DNS 攻擊（[§7.3](https://www.rfc-editor.org/rfc/rfc9728#section-7.3)）。
+
+### 2. 防範 SSRF 與惡意探索目標
+
+用戶端會依照受保護資源 Metadata 中的授權伺服器簽發者主動發起對外 HTTP 請求以取得授權伺服器 Metadata；在事前不認識資源伺服器與授權伺服器的動態探索情境下，惡意使用者或惡意資源伺服器可能藉此發動<strong>伺服器端請求偽造（SSRF）</strong>（[RFC 9728 §7.7](https://www.rfc-editor.org/rfc/rfc9728#section-7.7)）。用戶端<strong>應該（SHOULD）</strong>採取適當的 SSRF 防護措施，例如封鎖連往內部 IP 位址區段的請求。實務上，對 `WWW-Authenticate` 回傳的 `resource_metadata` URL 發起請求前，也應套用相同的 SSRF 檢查。
+
+### 3. 受眾受限存取權杖（RFC 8707）
+
+如果存取權杖沒有受眾限制，惡意資源伺服器（RS1）可以透過 `WWW-Authenticate` 誘導用戶端申請帶有合法資源伺服器（RS2）所用 scope 的存取權杖；等用戶端把權杖送到 RS1 後，RS1 就能拿這張權杖重放到 RS2 存取資料（[RFC 9728 §7.4](https://www.rfc-editor.org/rfc/rfc9728#section-7.4)）。
+
+當用戶端預期與多個資源伺服器互動時，用戶端<strong>應該（SHOULD）</strong>使用 [RFC 8707](https://www.rfc-editor.org/rfc/rfc8707) 申請受眾受限存取權杖，授權伺服器亦<strong>應該（SHOULD）</strong>支援。RFC 9728 §7.4 明確<strong>建議（RECOMMENDED）</strong>使用本規格功能時一併採用受眾受限存取權杖與 Resource Indicators（RFC 8707）。
+
+### 4. 多授權伺服器信任策略
+
+[RFC 9728 §7.6](https://www.rfc-editor.org/rfc/rfc9728#section-7.6) 指出，如何安全地決定受保護資源應該搭配哪些授權伺服器，取決於應用情境（例如透過頻外設定、信任框架或清單核對），超出本規格範疇。若用戶端使用了不當的授權伺服器，攻擊者可能充當合法授權伺服器的中間人代理而不被察覺。
+
+當受保護資源的 `authorization_servers` 與授權伺服器的 `protected_resources` 皆可列舉時，兩份清單可互相交叉比對一致性（[§4](https://www.rfc-editor.org/rfc/rfc9728#section-4)、[§7.6](https://www.rfc-editor.org/rfc/rfc9728#section-7.6)）。若使用 `signed_metadata`，其完整性除了 HTTPS 站台的 PKI 外，還多了一層簽章背書方（`iss`）的 JWS 簽章，應用程式可依 `iss` 做出信任決策（[§7.9](https://www.rfc-editor.org/rfc/rfc9728#section-7.9)）。
+
+### 5. 最小 scope、釣魚風險與快取
+
+- **只申請最小 scope（[§7.2](https://www.rfc-editor.org/rfc/rfc9728#section-7.2)）**：`scopes_supported` 僅列出資源伺服器願意公開的支援範圍，不代表用戶端要全部申請；用戶端<strong>應該（SHOULD）</strong>依 [RFC 9700 §2.3](https://www.rfc-editor.org/rfc/rfc9700#section-2.3) 只申請執行當下操作所需的最小 scope。
+- **釣魚風險（[§7.8](https://www.rfc-editor.org/rfc/rfc9728#section-7.8)）**：在由使用者輸入目標 URL 的情境下，惡意或遭入侵的資源可能誘導使用者洩漏憑證或授權非預期權限；應透過清楚顯示授權伺服器網域、支援綁定來源的防釣魚認證器與密碼管理器等最佳實務降低風險。
+- **標準格式暴露（[§7.5](https://www.rfc-editor.org/rfc/rfc9728#section-7.5)）**：以標準格式發布資訊同時也方便攻擊者探查，不論是否採用標準格式，原本針對資源端點的防禦都應維持。
+- **HTTP 快取（[§7.10](https://www.rfc-editor.org/rfc/rfc9728#section-7.10)）**：受保護資源 Metadata 以 HTTP `GET` 取得，適用標準 HTTP 快取行為；實作應搭配 `Cache-Control`（例如 `max-age`，見 [RFC 9111](https://www.rfc-editor.org/rfc/rfc9111)）控管合適的快取時間。
+
+## 參考資料
+
+- [RFC 9728: OAuth 2.0 Protected Resource Metadata](https://www.rfc-editor.org/rfc/rfc9728)
+- [RFC 8414: OAuth 2.0 Authorization Server Metadata](https://www.rfc-editor.org/rfc/rfc8414)
+- [RFC 6750: The OAuth 2.0 Authorization Framework: Bearer Token Usage](https://www.rfc-editor.org/rfc/rfc6750)
+- [RFC 8707: Resource Indicators for OAuth 2.0](https://www.rfc-editor.org/rfc/rfc8707)
+- [RFC 8615: Well-Known Uniform Resource Identifiers (URIs)](https://www.rfc-editor.org/rfc/rfc8615)
+- [RFC 9525: Service Identity in TLS](https://www.rfc-editor.org/rfc/rfc9525)
+- [RFC 9700: Best Current Practice for OAuth 2.0 Security §2.3](https://www.rfc-editor.org/rfc/rfc9700#section-2.3)
+- [OAuth.net: Protected Resource Metadata](https://oauth.net/2/protected-resource-metadata/)
