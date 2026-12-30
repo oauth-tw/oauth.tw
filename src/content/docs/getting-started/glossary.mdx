@@ -113,3 +113,6 @@ sidebar:
 | Authenticator                                       | 驗證器                              | 負責產生並保管私密金鑰、驗證使用者並在挑戰上簽章的硬體或軟體元件（含平台與漫遊驗證器）                                      |
 | Client to Authenticator Protocol (CTAP)             | CTAP                                | FIDO Alliance 定義之用戶端平台與外部／漫遊驗證器之間的通訊協定（如 USB、NFC、BLE 與 hybrid 傳輸）                           |
 | Discoverable Credential                             | 可探索憑證                          | 由驗證器端保存使用者與依賴方資訊的 WebAuthn 公開金鑰憑證，登入時無須先輸入帳號即可挑選使用                                  |
+| Security Token Service (STS)                        | 安全權杖服務（STS）                 | 核發、轉換與驗證安全權杖（斷言）的第三方信任元件，RFC 7521 §3／RFC 8693 §1                                                  |
+| Bearer Assertion                                    | Bearer 斷言                         | 任何持有者不須另行證明持有加密金鑰即可出示使用的斷言，RFC 7521 §3                                                           |
+| Holder-of-Key Assertion                             | 持有金鑰斷言                        | 出示時須額外證明持有綁定加密金鑰才能使用的斷言，RFC 7521 §3                                                                 |
