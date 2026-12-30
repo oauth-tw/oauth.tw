@@ -1,0 +1,239 @@
+---
+title: 動態用戶端註冊管理（RFC 7592）
+description: RFC 7592（實驗性規格）如何延伸 RFC 7591，透過用戶端設定端點與 Registration Access Token 讀取、更新（全量覆蓋）與刪除已註冊用戶端
+sidebar:
+  order: 4
+  label: 動態用戶端註冊管理
+---
+
+> 本文主要依據 RFC 7592（Experimental），另引用 RFC 5246、RFC 6125、RFC 6750、RFC 6819、RFC 7591 與 BCP 195，內容查證於 2026 年 12 月。
+
+[動態用戶端註冊（RFC 7591）](/discovery/dynamic-client-registration/)只定義了用戶端初次註冊的步驟，並未規定註冊完成後該如何查詢、修改或移除這筆紀錄。實務上，用戶端常需要更新重新導向 URI（Redirect URI）、更換圖示或服務條款連結、調整[用戶端認證](/getting-started/client-authentication/)方式，或在解除安裝時主動撤銷註冊。
+
+定義於 [RFC 7592](https://www.rfc-editor.org/rfc/rfc7592) 的<strong>動態用戶端註冊管理（OAuth 2.0 Dynamic Client Registration Management Protocol）</strong>，在 RFC 7591 之上延伸出一個 RESTful 的**用戶端設定端點（Client Configuration Endpoint）**，讓用戶端能以專屬的<strong>註冊存取權杖（Registration Access Token）</strong>對自己的註冊資料執行讀取（`GET`）、更新（`PUT`）與刪除（`DELETE`）。
+
+<Aside type="caution" title="RFC 7592 屬於實驗性規格（Experimental）">
+  [RFC 7592](https://www.rfc-editor.org/rfc/rfc7592) 在 IETF 的文件類別為
+  **Experimental（實驗性）**，並非正式的網際網路標準軌道（Standards
+  Track）規格。它是建立在 RFC 7591 之上的選用延伸：支援 RFC 7591
+  的授權伺服器不一定實作 RFC 7592，即使實作也可能只開放部分 HTTP
+  方法（例如不開放 `DELETE`）。整合前應先確認目標授權伺服器的文件與支援範圍。
+</Aside>
+
+## 運作流程
+
+```text
++------------+                                +------------+
+|   用戶端   |                                | 授權伺服器 |
+|  (Client)  |                                |    (AS)    |
++------------+                                +------------+
+      |                                              |
+      |--(1) POST /register (RFC 7591) ------------->|
+      |<-(2) 201 Created ----------------------------|
+      |      (registration_client_uri +              |
+      |       registration_access_token)             |
+      |                                              |
+      |--(3) GET <registration_client_uri> --------->|
+      |      (Authorization: Bearer <reg_token>)     |
+      |<-(4) 200 OK (現有設定，可能輪替憑證) --------|
+      |                                              |
+      |--(5) PUT <registration_client_uri> --------->|
+      |      (Bearer <reg_token> + 完整 JSON)        |
+      |<-(6) 200 OK (更新後設定，可能輪替憑證) ------|
+      |                                              |
+      |--(7) DELETE <registration_client_uri> ------>|
+      |      (Authorization: Bearer <reg_token>)     |
+      |<-(8) 204 No Content (撤銷用戶端與權杖) ------|
+      |                                              |
+```
+
+## 註冊回應延伸欄位與三種憑證區分
+
+### Client Information Response（RFC 7592 §3）
+
+支援 RFC 7592 的授權伺服器，在初次註冊回應（[RFC 7591 §3.2.1](https://www.rfc-editor.org/rfc/rfc7591#section-3.2.1)）以及後續的讀取、更新回應中，會回傳延伸後的 **Client Information Response**，除原本的 `client_id`、`client_secret` 與 metadata 之外，額外包含兩個<strong>必填（REQUIRED）</strong>欄位（[RFC 7592 §3](https://www.rfc-editor.org/rfc/rfc7592#section-3)）：
+
+| 欄位名稱                    | 需求程度     | 說明與規範要求                                                                                                                                                                                                                                                                                                                                            |
+| --------------------------- | ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `registration_access_token` | **REQUIRED** | 供用戶端呼叫用戶端設定端點的 OAuth 2.0 [Bearer 權杖](/tokens/bearer-tokens/)（[RFC 6750](https://www.rfc-editor.org/rfc/rfc6750)），唯一綁定於此 `client_id`；所有管理請求都<strong>必須（MUST）</strong>以 Bearer 權杖形式附帶（[§2](https://www.rfc-editor.org/rfc/rfc7592#section-2)）                                                                 |
+| `registration_client_uri`   | **REQUIRED** | 對應此用戶端的**用戶端設定端點**完整 URL。依[附錄 B](https://www.rfc-editor.org/rfc/rfc7592#appendix-B)，授權伺服器<strong>必須（MUST）</strong>提供完整 URL 且<strong>絕對不能（MUST NOT）</strong>預期用戶端自行組裝或探索；用戶端<strong>必須（MUST）</strong>照原樣使用，<strong>絕對不能（MUST NOT）</strong>自行從 `client_id` 或其他片段拼湊此網址 |
+
+初次註冊（`POST /register`）成功並啟用 RFC 7592 時的回應範例：
+
+```http
+HTTP/1.1 201 Created
+Content-Type: application/json
+Cache-Control: no-store
+Pragma: no-cache
+
+{
+  "client_id": "s6BhdRkqt3",
+  "client_secret": "s3cr3t-example-value",
+  "client_id_issued_at": 1767225600,
+  "client_secret_expires_at": 1775001600,
+  "registration_access_token": "reg-token-example-01",
+  "registration_client_uri": "https://as.example.com/register/s6BhdRkqt3",
+  "redirect_uris": ["https://client.example.org/callback"],
+  "client_name": "Example App",
+  "token_endpoint_auth_method": "client_secret_basic",
+  "grant_types": ["authorization_code", "refresh_token"],
+  "response_types": ["code"]
+}
+```
+
+### 三種憑證的用途比較（RFC 7592 附錄 A）
+
+同時使用 RFC 7591 與 RFC 7592 時，系統裡會出現三種容易混淆的憑證。[RFC 7592 附錄 A](https://www.rfc-editor.org/rfc/rfc7592#appendix-A) 明確區分了各自的職責與使用邊界：
+
+| 憑證種類                                           | 適用端點                   | 核發時機與綁定範圍                                           | 實例間是否共用與輪替方式                                                                     |
+| -------------------------------------------------- | -------------------------- | ------------------------------------------------------------ | -------------------------------------------------------------------------------------------- |
+| **初始存取權杖**<br/>（Initial Access Token）      | 用戶端註冊端點（RFC 7591） | 帶外預先核發（選用），代表「有權註冊新用戶端」               | 可依政策在多個註冊流程或實例間共用；不在管理端點輪替                                         |
+| **註冊存取權杖**<br/>（Registration Access Token） | 用戶端設定端點（RFC 7592） | 註冊端點於註冊成功時核發，唯一綁定於單一 `client_id`         | 不應在多實例間共用（否則任一實例皆可修改或刪除所有實例的註冊）；可透過 `GET`／`PUT` 回應輪替 |
+| **用戶端憑證**<br/>（例如 `client_secret`）        | 權杖端點（Token Endpoint） | 註冊時核發給機密用戶端（公開用戶端無此憑證，故不能用於管理） | 不應在多實例間共用；可透過 `GET`／`PUT` 回應輪替                                             |
+
+## 三種管理操作（`GET`／`PUT`／`DELETE`）
+
+所有管理操作皆對 `registration_client_uri` 發起，並透過 TLS 與 `Authorization: Bearer <registration_access_token>` 認證（[RFC 7592 §2](https://www.rfc-editor.org/rfc/rfc7592#section-2)）。若授權伺服器不支援某個 HTTP 方法，<strong>必須（MUST）</strong>回傳適當的 HTTP 錯誤狀態碼（[§2](https://www.rfc-editor.org/rfc/rfc7592#section-2)）。
+
+| 操作 | HTTP 方法 | 成功狀態碼       | 常見錯誤狀態碼                          | 核心語意                                                    |
+| ---- | --------- | ---------------- | --------------------------------------- | ----------------------------------------------------------- |
+| 讀取 | `GET`     | `200 OK`         | `401`、`403`（或 RFC 6750 錯誤）        | 取回目前生效的用戶端 metadata 與憑證；回應可能輪替憑證      |
+| 更新 | `PUT`     | `200 OK`         | `400`、`401`、`403`（或 RFC 6750 錯誤） | **全量覆蓋**用戶端 metadata；不可夾帶唯讀欄位；可能輪替憑證 |
+| 刪除 | `DELETE`  | `204 No Content` | `401`、`403`、`405`（或 RFC 6750 錯誤） | 撤銷用戶端與註冊存取權杖，並應儘可能撤銷既有授權與權杖      |
+
+### 讀取用戶端設定：`GET`（RFC 7592 §2.1）
+
+用戶端透過對 `registration_client_uri` 發送 HTTP `GET` 查詢目前在授權伺服器上生效的設定（[RFC 7592 §2.1](https://www.rfc-editor.org/rfc/rfc7592#section-2.1)）：
+
+```http
+GET /register/s6BhdRkqt3 HTTP/1.1
+Host: as.example.com
+Accept: application/json
+Authorization: Bearer reg-token-example-01
+```
+
+- **成功回應**：回傳 HTTP `200 OK` 與 `application/json`，內容為完整的 Client Information Response（[§3](https://www.rfc-editor.org/rfc/rfc7592#section-3)）。
+- **憑證輪替**：即使只是 `GET` 讀取操作，回應中仍<strong>可以（MAY）</strong>包含新輪替的 `client_secret` 與（或）`registration_access_token`；一旦收到新值，用戶端<strong>必須（MUST）</strong>立即捨棄舊的憑證。`client_id` <strong>絕對不能（MUST NOT）</strong>改變。
+- **錯誤處理**：
+  - 權杖格式錯誤或無效：依 [RFC 6750](https://www.rfc-editor.org/rfc/rfc6750) 回傳 Bearer 權杖錯誤。
+  - 該用戶端不存在：<strong>必須（MUST）</strong>回傳 HTTP `401 Unauthorized`，且伺服器<strong>應該（SHOULD）</strong>立即撤銷此次請求所用的 `registration_access_token`。
+  - 權杖有效但不允許讀取該用戶端設定：<strong>必須（MUST）</strong>回傳 HTTP `403 Forbidden`。
+
+### 更新用戶端設定：`PUT`（RFC 7592 §2.2）
+
+用戶端透過對 `registration_client_uri` 發送 `Content-Type: application/json` 的 HTTP `PUT` 來更新自己的 metadata（[RFC 7592 §2.2](https://www.rfc-editor.org/rfc/rfc7592#section-2.2)）。實作 `PUT` 時有幾項嚴格的語意規則最容易踩坑：
+
+1. **全量覆蓋語意（非部分更新）**：請求<strong>必須（MUST）</strong>包含先前註冊、讀取或更新回應中回傳的所有用戶端 metadata 欄位（四個唯讀欄位除外）。伺服器收到合法的新值時<strong>必須（MUST）</strong>直接覆蓋（取代而非附加）既有值；若請求中省略某個 metadata 欄位，該欄位<strong>必須（MUST）</strong>被視為 `null` 或空值（即請求刪除該欄位），不過伺服器<strong>可以（MAY）</strong>選擇忽略 `null` 或空值。
+2. **四個禁止送出的唯讀欄位**：用戶端在 `PUT` 請求本體中<strong>絕對不能（MUST NOT）</strong>包含以下欄位：
+   - `registration_access_token`
+   - `registration_client_uri`
+   - `client_secret_expires_at`
+   - `client_id_issued_at`
+3. **`client_id` 與 `client_secret` 的比對限制**：請求<strong>必須（MUST）</strong>包含 `client_id` 且與目前註冊的值相符；若包含 `client_secret`，其值<strong>必須（MUST）</strong>與目前的密鑰相符，且授權伺服器<strong>絕對不能（MUST NOT）</strong>允許用戶端以自訂值覆蓋既有的 `client_secret`。
+4. **無效 Metadata 的處理**：若請求中有無效或不被接受的 metadata，伺服器<strong>可以（MAY）</strong>以適當的預設值取代，且<strong>必須（MUST）</strong>在回應中回傳這些欄位，或依 [RFC 7591 §3.2.2](https://www.rfc-editor.org/rfc/rfc7591#section-3.2.2) 回傳 HTTP `400 Bad Request` 錯誤。
+
+<Aside type="warning" title="別把 PUT 當成部分更新（PATCH）使用">
+  由於 [RFC 7592 §2.2](https://www.rfc-editor.org/rfc/rfc7592#section-2.2)
+  採用全量覆蓋語意，如果用戶端只想新增一個 `redirect_uri`，卻在 `PUT`
+  請求中只送出 `client_id` 與 `redirect_uris`，其餘未列出的欄位（如
+  `client_name`、`scope` 或
+  `grant_types`）會被視為請求刪除或還原成預設值。實務上應先執行 `GET`
+  取得完整設定（或保留上次的完整回應），移除四個唯讀欄位後修改目標欄位，再整份送出
+  `PUT`。
+</Aside>
+
+以下範例將原本的 `redirect_uris` 更新為包含第二個回呼網址，並加上 `logo_uri`：
+
+```http
+PUT /register/s6BhdRkqt3 HTTP/1.1
+Host: as.example.com
+Content-Type: application/json
+Accept: application/json
+Authorization: Bearer reg-token-example-01
+
+{
+  "client_id": "s6BhdRkqt3",
+  "client_secret": "s3cr3t-example-value",
+  "redirect_uris": [
+    "https://client.example.org/callback",
+    "https://client.example.org/callback-v2"
+  ],
+  "client_name": "Example App",
+  "logo_uri": "https://client.example.org/logo.png",
+  "token_endpoint_auth_method": "client_secret_basic",
+  "grant_types": ["authorization_code", "refresh_token"],
+  "response_types": ["code"]
+}
+```
+
+更新成功回傳 HTTP `200 OK` 與更新後的完整 Client Information Response（此例同時示範伺服器輪替了 `registration_access_token`）：
+
+```http
+HTTP/1.1 200 OK
+Content-Type: application/json
+Cache-Control: no-store
+Pragma: no-cache
+
+{
+  "client_id": "s6BhdRkqt3",
+  "client_secret": "s3cr3t-example-value",
+  "client_id_issued_at": 1767225600,
+  "client_secret_expires_at": 1775001600,
+  "registration_access_token": "reg-token-example-02",
+  "registration_client_uri": "https://as.example.com/register/s6BhdRkqt3",
+  "redirect_uris": [
+    "https://client.example.org/callback",
+    "https://client.example.org/callback-v2"
+  ],
+  "client_name": "Example App",
+  "logo_uri": "https://client.example.org/logo.png",
+  "token_endpoint_auth_method": "client_secret_basic",
+  "grant_types": ["authorization_code", "refresh_token"],
+  "response_types": ["code"]
+}
+```
+
+與 `GET` 相同，若回應中輪替了 `client_secret` 或 `registration_access_token`，用戶端<strong>必須（MUST）</strong>立即捨棄舊值，且 `client_id` <strong>絕對不能（MUST NOT）</strong>改變；若用戶端不存在，授權伺服器<strong>必須（MUST）</strong>回傳 `401 Unauthorized`，且<strong>應該（SHOULD）</strong>立即撤銷此次請求所用的權杖；若不允許更新，則<strong>必須（MUST）</strong>回傳 `403 Forbidden`。
+
+### 刪除用戶端註冊：`DELETE`（RFC 7592 §2.3）
+
+當用戶端要主動取消註冊（例如使用者移除 App 或停用整合）時，可對 `registration_client_uri` 發送 HTTP `DELETE`（[RFC 7592 §2.3](https://www.rfc-editor.org/rfc/rfc7592#section-2.3)）：
+
+```http
+DELETE /register/s6BhdRkqt3 HTTP/1.1
+Host: as.example.com
+Authorization: Bearer reg-token-example-02
+```
+
+成功時授權伺服器<strong>必須（MUST）</strong>回傳 HTTP `204 No Content`：
+
+```http
+HTTP/1.1 204 No Content
+Cache-Control: no-store
+Pragma: no-cache
+```
+
+- **撤銷範圍（[§2.3](https://www.rfc-editor.org/rfc/rfc7592#section-2.3)、[§5](https://www.rfc-editor.org/rfc/rfc7592#section-5)）**：刪除後，該用戶端的 `client_id`、`client_secret` 與 `registration_access_token` 都會失效（[§5](https://www.rfc-editor.org/rfc/rfc7592#section-5) 要求伺服器<strong>必須（MUST）</strong>同時使該用戶端所有流通中的 `registration_access_token` 失效，任何後續請求都<strong>必須（MUST）</strong>視為無效權杖並回傳 `401 Unauthorized`）。此外，在可行範圍內，授權伺服器<strong>應該（SHOULD）</strong>立即讓該用戶端既有的所有授權許可（grants）、有效存取權杖、更新權杖與其他權杖一併失效。
+- **不支援刪除時的回應**：若授權伺服器不支援刪除註冊，<strong>必須（MUST）</strong>回傳 HTTP `405`（RFC 7592 §2.3 原文記為 `HTTP 405 Not Supported`，對應標準 HTTP 狀態詞組為 `405 Method Not Allowed`）。
+- **其他錯誤處理**：無效權杖依 [RFC 6750](https://www.rfc-editor.org/rfc/rfc6750) 回應；用戶端不存在<strong>必須（MUST）</strong>回傳 `401 Unauthorized` 並<strong>應該（SHOULD）</strong>儘可能撤銷該權杖；權杖有效但不允許刪除此用戶端則<strong>必須（MUST）</strong>回傳 `403 Forbidden`。
+
+## 安全與維運考量（RFC 7592 §5、附錄 A.1）
+
+用戶端設定端點能直接修改 `redirect_uris`、讀取或觸發輪替 `client_secret`，甚至刪除整個用戶端，因此 `registration_access_token` 的安全等級極高。[RFC 7592 §5](https://www.rfc-editor.org/rfc/rfc7592#section-5) 與[附錄 A.1](https://www.rfc-editor.org/rfc/rfc7592#appendix-A.1) 提出以下核心安全與維運原則：
+
+- **強制使用 TLS**：授權伺服器<strong>必須（MUST）</strong>要求對用戶端設定端點的請求採用傳輸層安全機制，<strong>必須（MUST）</strong>支援 TLS 1.2（[RFC 5246](https://www.rfc-editor.org/rfc/rfc5246)），用戶端<strong>必須（MUST）</strong>依 [RFC 6125](https://www.rfc-editor.org/rfc/rfc6125) 驗證伺服器憑證；實作建議遵循 [BCP 195](https://www.rfc-editor.org/info/bcp195)。
+- **保護 `registration_access_token` 與足夠熵值**：權杖<strong>必須（MUST）</strong>依 [RFC 6750](https://www.rfc-editor.org/rfc/rfc6750) 妥善保護，且其隨機熵值<strong>必須（MUST）</strong>足以防範猜測攻擊（見 [RFC 6750 §5.2](https://www.rfc-editor.org/rfc/rfc6750#section-5.2) 與 [RFC 6819 §5.1.4.2.2](https://www.rfc-editor.org/rfc/rfc6819#section-5.1.4.2.2)）。不同安裝實例間不應共用同一把 `registration_access_token`（[附錄 A](https://www.rfc-editor.org/rfc/rfc7592#appendix-A)）。
+- **註冊有效期間，權杖不應自動過期**：只要用戶端仍處於有效註冊狀態，`registration_access_token` <strong>不應該（SHOULD NOT）</strong>自行過期，否則用戶端或開發者可能被永遠鎖在管理端點之外（[§5](https://www.rfc-editor.org/rfc/rfc7592#section-5)、[附錄 A.1](https://www.rfc-editor.org/rfc/rfc7592#appendix-A.1)）。
+- **由伺服器主導的憑證輪替**：授權伺服器<strong>可以（MAY）</strong>在回應 `GET` 或 `PUT` 時輪替 `registration_access_token` 或 `client_secret`，且[附錄 A.1](https://www.rfc-editor.org/rfc/rfc7592#appendix-A.1) 指出 `registration_access_token` <strong>應該（SHOULD）</strong>僅在回應 `GET` 或 `PUT` 請求時輪替；無論是否輪替，`GET` 與 `PUT` 的 Client Information Response 都<strong>必須（MUST）</strong>包含用戶端目前的 `registration_access_token` 與用戶端憑證（若適用）。輪替頻率完全由授權伺服器決定（用戶端如何主動請求輪替不在 RFC 7592 範疇內）；每次輪替後，用戶端<strong>必須（MUST）</strong>捨棄舊權杖，伺服器在可行時亦<strong>應該（SHOULD）</strong>立即作廢舊權杖。
+- **刪除與權杖失效同步完成**：當用戶端註冊遭刪除時，授權伺服器<strong>必須（MUST）</strong>同步撤銷其 `registration_access_token`，避免出現「權杖驗證通過但操作因用戶端已不存在而失敗」的不一致狀態，後續使用舊權杖的呼叫一律<strong>必須（MUST）</strong>回傳 `401 Unauthorized`（[§5](https://www.rfc-editor.org/rfc/rfc7592#section-5)）。
+
+## 參考資料
+
+- [RFC 7592: OAuth 2.0 Dynamic Client Registration Management Protocol (Experimental)](https://www.rfc-editor.org/rfc/rfc7592)
+- [RFC 7591: OAuth 2.0 Dynamic Client Registration Protocol](https://www.rfc-editor.org/rfc/rfc7591)
+- [RFC 5246: The Transport Layer Security (TLS) Protocol Version 1.2](https://www.rfc-editor.org/rfc/rfc5246)
+- [RFC 6125: Representation and Verification of Domain-Based Application Service Identity within Internet Public Key Infrastructure Using X.509 (PKIX) Certificates in the Context of Transport Layer Security (TLS)](https://www.rfc-editor.org/rfc/rfc6125)
+- [RFC 6750: The OAuth 2.0 Authorization Framework: Bearer Token Usage](https://www.rfc-editor.org/rfc/rfc6750)
+- [RFC 6819: OAuth 2.0 Threat Model and Security Considerations](https://www.rfc-editor.org/rfc/rfc6819)
+- [BCP 195: Recommendations for Secure Use of Transport Layer Security (TLS) and Datagram Transport Layer Security (DTLS)](https://www.rfc-editor.org/info/bcp195)
+- [OAuth.net: Dynamic Client Registration Management](https://oauth.net/2/dynamic-client-management/)
