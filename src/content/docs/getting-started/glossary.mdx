@@ -122,4 +122,9 @@ sidebar:
 | DPoP                                                | DPoP                                | 不翻譯；Demonstrating Proof of Possession，透過每筆 HTTP 請求附加簽章 JWT 證明持有私鑰的應用層綁定發送者機制，RFC 9449      |
 | DPoP Proof                                          | DPoP 證明                           | 用戶端以私鑰簽章並透過 `DPoP` HTTP 標頭傳送、證明持有對應金鑰的短效 JWT（`typ: dpop+jwt`），RFC 9449 §4                     |
 | JWK Thumbprint                                      | JWK 指紋                            | 對 JWK 必要成員的正規化 JSON 計算雜湊並以無填充 Base64url 編碼的摘要值，DPoP 對應 `cnf.jkt` 與 `dpop_jkt`，RFC 7638         |
+| Cross-Device Flow                                   | 跨裝置流程                          | 使用者在一台裝置發起、並在另一台裝置完成授權或承接工作階段的協定流程，RFC 10027                                             |
+| Consumption Device                                  | 消費裝置                            | 跨裝置流程中最終取得授權或承接工作階段、用來存取受保護資源的裝置（如智慧電視、白板或 Kiosk），RFC 10027 §1.1–§1.2           |
+| Authorization Device                                | 授權裝置                            | 跨裝置流程中由使用者個人信任、負責驗證身分並核准授權或發起工作階段轉移的裝置（如手機），RFC 10027 §1.1–§1.2                 |
+| Cross-Device Consent Phishing (CDCP)                | 跨裝置同意釣魚（CDCP）              | 利用消費裝置與授權裝置間缺乏驗證通道，透過社交工程誘騙受害者在授權裝置按下同意的攻擊，RFC 10027 §1.1、§4.1                  |
+| Cross-Device Session Phishing (CDSP)                | 跨裝置工作階段釣魚（CDSP）          | 透過社交工程誘騙已登入使用者在授權裝置產出並分享工作階段轉移碼，藉此接管工作階段的攻擊，RFC 10027 §1.2、§4.2                |
 | Financial-grade API (FAPI)                          | FAPI                                | 不翻譯；OpenID Foundation 制定的高安全性 OAuth 2.0 API 設定檔，強制機密用戶端、PAR、PKCE、非對稱認證與發送者綁定權杖        |
