@@ -6,9 +6,9 @@ sidebar:
   label: IndieAuth
 ---
 
-> 本文依據 _IndieAuth_（IndieWeb Living Standard，2024 年 7 月 11 日）、RFC 6749、RFC 6750、RFC 7009、RFC 7591、RFC 7636、RFC 7662、RFC 8288、RFC 8414、RFC 9207 與 `draft-ietf-oauth-client-id-metadata-document-03`，內容查證於 2026 年 12 月。
+> 本文依據 _IndieAuth_（IndieWeb Living Standard，2024 年 7 月 11 日）、W3C _Micropub_（W3C Recommendation，2017 年 5 月 23 日）、RFC 6749、RFC 6750、RFC 7009、RFC 7591、RFC 7636、RFC 7662、RFC 8288、RFC 8414、RFC 9207、`draft-parecki-oauth-client-id-metadata-document-03`、`draft-ietf-oauth-client-id-metadata-document-03`、OpenID Connect Core 1.0 與 OpenID Connect Discovery 1.0，內容查證於 2026 年 12 月。
 
-**IndieAuth** 是由 IndieWeb 社群發展（並曾貢獻至 W3C Social Web 工作群組）的開放協定，現行規範為 [_IndieAuth_（IndieWeb Living Standard，2024 年 7 月 11 日）](https://indieauth.spec.indieweb.org/)。它直接建立在 [OAuth 2.0（RFC 6749）](/getting-started/what-is-oauth/)之上，讓使用者以自己的個人網站 URL 作為網路身分登入任意應用程式，同時也能核發<strong>存取權杖（Access Token）</strong>供外部工具（例如 Micropub 寫作工具）操作使用者掌控的資源。
+**IndieAuth** 是由 IndieWeb 社群發展（並曾貢獻至 W3C Social Web 工作群組）的開放協定，現行規範為 [_IndieAuth_（IndieWeb Living Standard，2024 年 7 月 11 日）](https://indieauth.spec.indieweb.org/)。它直接建立在 [OAuth 2.0（RFC 6749）](/getting-started/what-is-oauth/)之上，讓使用者以自己的個人網站 URL 作為網路身分登入任意應用程式，同時也能核發<strong>存取權杖（Access Token）</strong>供外部工具（例如 [W3C Micropub](https://www.w3.org/TR/micropub/) 寫作工具）操作使用者掌控的資源。
 
 ## IndieAuth 解決的問題
 
@@ -26,7 +26,7 @@ IndieAuth 統一使用標準 URL 辨識參與者，並訂出嚴格格式限制�
 - **使用者個人檔案 URL（User Profile URL，`me`，[§3.2](https://indieauth.spec.indieweb.org/#user-profile-url)）**：<strong>必須（MUST）</strong>使用 `https` 或 `http` scheme、包含路徑元件（根路徑 `/` 合法），且主機<strong>必須（MUST）</strong>為網域名稱（不可為 IPv4／IPv6 位址）；<strong>絕對不能（MUST NOT）</strong>包含單點／雙點路徑（`.`／`..`）、片段（`#`）、`userinfo`（`user:pass@`）或埠號。
 - **用戶端識別碼（Client Identifier，`client_id`，[§3.3](https://indieauth.spec.indieweb.org/#client-identifier)、[§4.2](https://indieauth.spec.indieweb.org/#client-information-discovery)）**：同樣為 `https` 或 `http` URL，但允許指定埠號以及 Loopback 位址（`127.0.0.1` 或 `[::1]`）。用戶端<strong>應該（SHOULD）</strong>在 `client_id` 網址提供沿用 [RFC 7591](https://www.rfc-editor.org/rfc/rfc7591) 欄位的 JSON metadata 文件（包含 `client_id`、`client_uri` 與選用的 `client_name`、`logo_uri`、`redirect_uris`），供授權伺服器於登入畫面顯示應用資訊與驗證 `redirect_uri`。
 
-這套以 URL 託管用戶端 metadata 的設計，正是 IETF 草案 [Client ID Metadata Document（`draft-ietf-oauth-client-id-metadata-document-03`）](/ai/client-id-metadata-document/) 的先驅；現行 IndieAuth 規範（[§4.2.1](https://indieauth.spec.indieweb.org/#client-metadata)）亦明確以該草案為規範依據。若 `redirect_uri` 與 `client_id` 的 scheme、host 或 port 不同，授權伺服器<strong>必須（MUST）</strong>比對 `redirect_uris` 清單（或向使用者明確顯示網址供手動確認，[§4.2.2](https://indieauth.spec.indieweb.org/#redirect-url)、[§10.1](https://indieauth.spec.indieweb.org/#preventing-phishing-and-redirect-attacks)）。
+這套以 URL 託管用戶端 metadata 的設計，是 IETF 工作小組草案 [Client ID Metadata Document（`draft-ietf-oauth-client-id-metadata-document-03`）](/ai/client-id-metadata-document/)的重要實踐來源之一；現行 IndieAuth 規範（[§4.2.1](https://indieauth.spec.indieweb.org/#client-metadata)）實際引用其前身個人草案 [`draft-parecki-oauth-client-id-metadata-document-03`](https://datatracker.ietf.org/doc/html/draft-parecki-oauth-client-id-metadata-document-03) 作為規範依據（該草案後續已由 IETF OAuth 工作小組收編為 `draft-ietf-oauth-client-id-metadata-document`）。若 `redirect_uri` 與 `client_id` 的 scheme、host 或 port 不同，授權伺服器<strong>必須（MUST）</strong>比對 `redirect_uris` 清單（或向使用者明確顯示網址供手動確認，[§4.2.2](https://indieauth.spec.indieweb.org/#redirect-url)、[§10.1](https://indieauth.spec.indieweb.org/#preventing-phishing-and-redirect-attacks)）。
 
 ### 2. 透過 `indieauth-metadata` 自動探索端點
 
@@ -44,19 +44,19 @@ Link: <https://auth.alice.example/.well-known/oauth-authorization-server>; rel="
 
 IndieAuth 僅採用 [Authorization Code 流程](/grant-types/authorization-code/)，並強制以下安全措施（[§5.2](https://indieauth.spec.indieweb.org/#authorization-request)、[§5.2.1](https://indieauth.spec.indieweb.org/#authorization-response)）：
 
-- **強制 PKCE**：所有 IndieAuth 用戶端<strong>必須（MUST）</strong>使用 [PKCE（RFC 7636）](/grant-types/pkce/)（`code_challenge` 與 `code_challenge_method=S256`）搭配隨機 `state` 參數，防範授權碼注入攻擊與跨站請求偽造（CSRF）。
-- **授權回應必帶 `iss`**：使用者完成驗證並<strong>同意（Consent）</strong>後，授權端點導回 `redirect_uri` 時<strong>必須（MUST）</strong>帶上**授權碼（Authorization Code，`code`）**、`state` 與 [RFC 9207](/extensions/issuer-identification/) 的 `iss` 參數。用戶端<strong>必須（MUST）</strong>以<strong>精確字串比對（Exact String Matching）</strong>確認 `iss` 與先前探索到的 `issuer` 一致，否則必須拒絕回應，防止混淆攻擊（Mix-Up Attack）。
+- **強制 PKCE**：所有 IndieAuth 用戶端<strong>必須（MUST）</strong>使用 [PKCE（RFC 7636）](/grant-types/pkce/)（`code_challenge` 與 `code_challenge_method=S256`）搭配隨機 `state` 參數，防範<strong>授權碼（Authorization Code）</strong>注入攻擊與跨站請求偽造（CSRF）。
+- **授權回應必帶 `iss`**：使用者完成驗證並<strong>同意（Consent）</strong>後，<strong>授權端點（Authorization Endpoint）</strong>導回 `redirect_uri` 時<strong>必須（MUST）</strong>帶上授權碼（`code`）、`state` 與 [RFC 9207](/extensions/issuer-identification/) 的 `iss` 參數。在兌換授權碼之前，用戶端<strong>必須（MUST）</strong>先驗證 `state`，並以<strong>精確字串比對（Exact String Matching）</strong>確認 `iss` 與先前探索到的 `issuer` 一致，否則必須拒絕回應並中止流程，防止混淆攻擊（Mix-Up Attack）。
 
 ### 4. 雙模式兌換：個人檔案 URL 驗證 vs. API 授權
 
-取得授權碼後，用戶端依是否需要存取權杖，將 `grant_type=authorization_code`、`code`、`client_id`、`redirect_uri` 與 `code_verifier` 以 `POST` 送往不同端點（[§5.3](https://indieauth.spec.indieweb.org/#redeeming-the-authorization-code)）：
+完成 `state` 與 `iss` 驗證後，用戶端依是否需要存取權杖，將 `grant_type=authorization_code`、`code`、`client_id`、`redirect_uri` 與 `code_verifier` 以 `POST` 送往不同端點（[§5.3](https://indieauth.spec.indieweb.org/#redeeming-the-authorization-code)）：
 
-| 模式                           | 授權請求的 `scope`                  | 兌換端點                               | 回應核心欄位                                   |
-| ------------------------------ | ----------------------------------- | -------------------------------------- | ---------------------------------------------- |
-| 個人檔案 URL 驗證（僅登入）    | 省略（或僅請求 `profile`／`email`） | **授權端點（Authorization Endpoint）** | `me`（及選用的 `profile`），不核發存取權杖     |
-| OAuth 2.0 委託授權（呼叫 API） | 至少一個 API scope（如 `create`）   | **權杖端點（Token Endpoint）**         | `access_token`、`token_type`、`scope`、`me` 等 |
+| 模式                           | 授權請求的 `scope`                                  | 兌換端點                       | 回應核心欄位                                   |
+| ------------------------------ | --------------------------------------------------- | ------------------------------ | ---------------------------------------------- |
+| 個人檔案 URL 驗證（僅登入）    | 省略（或僅請求 `profile`／`profile email`）         | **授權端點**                   | `me`（及選用的 `profile`），不核發存取權杖     |
+| OAuth 2.0 委託授權（取得權杖） | 至少一個任意 scope（如 `create`，亦可併帶個人資訊） | **權杖端點（Token Endpoint）** | `access_token`、`token_type`、`scope`、`me` 等 |
 
-若初始授權請求未包含任何 `scope`，權杖端點<strong>絕對不能（MUST NOT）</strong>核發存取權杖（[§5.2](https://indieauth.spec.indieweb.org/#authorization-request)、[§5.3.3](https://indieauth.spec.indieweb.org/#access-token-response)）。授權模式核發的權杖為 [RFC 6750](/tokens/bearer-tokens/) Bearer 權杖，可選配**更新權杖（Refresh Token）**（[§5.5](https://indieauth.spec.indieweb.org/#refresh-tokens)）；獨立的<strong>資源伺服器（Resource Server）</strong>可透過延伸[權杖內省（RFC 7662）](/tokens/token-introspection/)的端點驗證權杖（回應<strong>必須（MUST）</strong>多帶 `me` 欄位，[§6.1](https://indieauth.spec.indieweb.org/#access-token-verification-request)），用戶端亦可依[權杖撤銷（RFC 7009）](/tokens/token-revocation/)撤銷權杖（[§7](https://indieauth.spec.indieweb.org/#token-revocation)）。
+若初始授權請求未包含任何 `scope`，權杖端點<strong>絕對不能（MUST NOT）</strong>核發存取權杖（[§5.2](https://indieauth.spec.indieweb.org/#authorization-request)、[§5.3.3](https://indieauth.spec.indieweb.org/#access-token-response)）；若需透過個人資訊 scope 取得電子郵件，`email` 必須與 `profile` 一併請求，不可單獨請求 `email`（[§5.3.4](https://indieauth.spec.indieweb.org/#profile-information)）。授權模式核發的權杖為 [RFC 6750](/tokens/bearer-tokens/) Bearer 權杖，可選配**更新權杖（Refresh Token）**（[§5.5](https://indieauth.spec.indieweb.org/#refresh-tokens)）；獨立的<strong>資源伺服器（Resource Server）</strong>可透過延伸[權杖內省（Token Introspection，RFC 7662）](/tokens/token-introspection/)的端點驗證權杖（回應<strong>必須（MUST）</strong>多帶 `me` 欄位，[§6.1](https://indieauth.spec.indieweb.org/#access-token-verification-request)），用戶端亦可依[權杖撤銷（Token Revocation，RFC 7009）](/tokens/token-revocation/)撤銷權杖（[§7](https://indieauth.spec.indieweb.org/#token-revocation)）。
 
 <Aside
   type="caution"
@@ -85,9 +85,10 @@ sequenceDiagram
   C->>AS: (5) 導向授權端點<br/>（client_id URL + PKCE + state）
   Note over AS: 抓取 client_id metadata<br/>驗證使用者並取得同意
   AS-->>C: (6) 導回 redirect_uri<br/>（code + state + iss）
+  Note over C: 驗證 state 與 iss<br/>（不符即中止流程）
   C->>AS: (7) POST 授權端點或權杖端點<br/>（code + code_verifier）
   AS-->>C: (8) 回傳 me（授權模式另含 access_token）
-  Note over C: 驗證 iss 並確認 me<br/>宣告同一個授權端點
+  Note over C: 確認回傳的 me 宣告<br/>同一個授權端點
 ```
 
 步驟 (8) 僅執行個人檔案 URL 驗證時，授權端點回應如下（[§5.3.2](https://indieauth.spec.indieweb.org/#profile-url-response)）：
@@ -117,20 +118,21 @@ sequenceDiagram
 
 ## 與 OAuth 2.0 及 OpenID Connect 的比較
 
-| 比較面向     | OAuth 2.0（RFC 6749）          | [OpenID Connect](/oidc/core/)            | IndieAuth                                            |
-| ------------ | ------------------------------ | ---------------------------------------- | ---------------------------------------------------- |
-| 核心定位     | 委託 API 授權                  | 聯邦身分驗證（建於 OAuth 2.0 之上）      | 去中心化 Web 登入與個人資源 API 授權                 |
-| 使用者識別碼 | 規格未定義                     | `(iss, sub)` 組合                        | 使用者自管的個人檔案 URL（`me`）                     |
-| 身分回傳方式 | 無標準身分回應                 | 簽章 JWT（[ID Token](/oidc/id-token/)）  | 透過 TLS 直接回傳 JSON（`me`）並反向探索確認所有權   |
-| 用戶端註冊   | 事前註冊或動態註冊（RFC 7591） | 事前註冊或動態註冊                       | 無須事前註冊，以可解析 `client_id` URL 提供 metadata |
-| 伺服器探索   | RFC 8414 well-known URI        | OIDC Discovery（`openid-configuration`） | 由個人網址透過 `rel="indieauth-metadata"` 動態探索   |
-| 典型應用場景 | 第三方整合特定平台 API         | 企業 SSO、SaaS 社群登入                  | 個人網站、網誌、Micropub 與 IndieWeb 開放社群應用    |
+| 比較面向     | OAuth 2.0（RFC 6749）          | [OpenID Connect Core 1.0](/oidc/core/)           | IndieAuth                                            |
+| ------------ | ------------------------------ | ------------------------------------------------ | ---------------------------------------------------- |
+| 核心定位     | 委託 API 授權                  | 聯邦身分驗證（建於 OAuth 2.0 之上）              | 去中心化 Web 登入與個人資源 API 授權                 |
+| 使用者識別碼 | 規格未定義                     | `(iss, sub)` 組合                                | 使用者自管的個人檔案 URL（`me`）                     |
+| 身分回傳方式 | 無標準身分回應                 | 簽章 JWT（[ID Token](/oidc/id-token/)）          | 透過 TLS 直接回傳 JSON（`me`）並反向探索確認所有權   |
+| 用戶端註冊   | 事前註冊或動態註冊（RFC 7591） | 事前註冊或動態註冊                               | 無須事前註冊，以可解析 `client_id` URL 提供 metadata |
+| 伺服器探索   | RFC 8414 well-known URI        | [OpenID Connect Discovery 1.0](/oidc/discovery/) | 由個人網址透過 `rel="indieauth-metadata"` 動態探索   |
+| 典型應用場景 | 第三方整合特定平台 API         | 企業 SSO、SaaS 社群登入                          | 個人網站、網誌、Micropub 與 IndieWeb 開放社群應用    |
 
 總結而言，若系統面向企業單一登入或需要由中心化 OpenID Provider 簽發可離線驗章的身分**聲明（Claim）**，應選擇 [OpenID Connect](/oidc/core/)；若目標是讓使用者完全自主掌控個人網域身分、並與任意開放網站免註冊互通，IndieAuth 提供了一套極為精簡且與現代 OAuth 安全模型（PKCE、`iss` 驗證、URL 用戶端 metadata）高度契合的標準。
 
 ## 參考資料
 
 - [IndieWeb Living Standard: IndieAuth (2024-07-11)](https://indieauth.spec.indieweb.org/)
+- [W3C Recommendation: Micropub (2017-05-23)](https://www.w3.org/TR/micropub/)
 - [RFC 6749: The OAuth 2.0 Authorization Framework](https://www.rfc-editor.org/rfc/rfc6749)
 - [RFC 6750: The OAuth 2.0 Authorization Framework: Bearer Token Usage](https://www.rfc-editor.org/rfc/rfc6750)
 - [RFC 7009: OAuth 2.0 Token Revocation](https://www.rfc-editor.org/rfc/rfc7009)
@@ -140,4 +142,7 @@ sequenceDiagram
 - [RFC 8288: Web Linking](https://www.rfc-editor.org/rfc/rfc8288)
 - [RFC 8414: OAuth 2.0 Authorization Server Metadata](https://www.rfc-editor.org/rfc/rfc8414)
 - [RFC 9207: OAuth 2.0 Authorization Server Issuer Identification](https://www.rfc-editor.org/rfc/rfc9207)
+- [`draft-parecki-oauth-client-id-metadata-document-03`: OAuth Client ID Metadata Document](https://datatracker.ietf.org/doc/html/draft-parecki-oauth-client-id-metadata-document-03)
 - [`draft-ietf-oauth-client-id-metadata-document-03`: OAuth Client ID Metadata Document](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-client-id-metadata-document-03)
+- [OpenID Connect Core 1.0](https://openid.net/specs/openid-connect-core-1_0.html)
+- [OpenID Connect Discovery 1.0](https://openid.net/specs/openid-connect-discovery-1_0.html)

@@ -6,7 +6,7 @@ sidebar:
   label: UMA 2.0
 ---
 
-> 本文依據 Kantara Initiative 的 _User-Managed Access (UMA) 2.0 Grant for OAuth 2.0 Authorization_（Recommendation，2018 年 1 月 7 日）、_Federated Authorization for User-Managed Access (UMA) 2.0_（Recommendation，2018 年 1 月 7 日），以及 RFC 6749、RFC 6750、RFC 7009、RFC 7662 與 RFC 8414，內容查證於 2026 年 12 月。
+> 本文依據 Kantara Initiative 的 _User-Managed Access (UMA) 2.0 Grant for OAuth 2.0 Authorization_（Recommendation，2018 年 1 月 7 日）、_Federated Authorization for User-Managed Access (UMA) 2.0_（Recommendation，2018 年 1 月 7 日），以及 RFC 6749、RFC 6750、RFC 7009、RFC 7636、RFC 7662、RFC 8414、`draft-ietf-oauth-discovery-08`、RFC 9396 與 OpenID Connect Core 1.0，內容查證於 2026 年 12 月。
 
 由 Kantara Initiative 制定的 <strong>User-Managed Access 2.0（UMA 2.0）</strong>是 [OAuth 2.0（RFC 6749）](/getting-started/what-is-oauth/)擴充標準，由兩份互補的 Recommendation 組成：核心的 [_UMA 2.0 Grant for OAuth 2.0 Authorization_](https://docs.kantarainitiative.org/uma/wg/rec-oauth-uma-grant-2.0.html) 定義擴充授權類型（Extension Grant）與權杖換發流程，選用的 [_Federated Authorization for UMA 2.0_](https://docs.kantarainitiative.org/uma/wg/rec-oauth-uma-federated-authz-2.0.html) 則規範多個<strong>資源伺服器（Resource Server，RS）</strong>如何與單一<strong>授權伺服器（Authorization Server，AS）</strong>鬆耦合對接。
 
@@ -22,32 +22,32 @@ sidebar:
 
 UMA 2.0 在 OAuth 2.0 原有的四個角色之外加入請求方，並允許資源擁有者與請求方為自然人或具法律身分的組織（[UMA 2.0 Grant §1.2](https://docs.kantarainitiative.org/uma/wg/rec-oauth-uma-grant-2.0.html#roles)）：
 
-| 角色                                   | 職責                                                                 |
-| -------------------------------------- | -------------------------------------------------------------------- |
-| 資源擁有者（Resource Owner，RO）       | 擁有受保護資源的自然人或法人，在授權伺服器設定存取政策               |
-| 請求方（Requesting Party，RqP）        | 透過用戶端尋求存取受保護資源的自然人或法人，可與資源擁有者為不同主體 |
-| 用戶端（Client）                       | 代表請求方向資源伺服器存取資源，並依授權伺服器指示換取存取權杖的應用 |
-| 資源伺服器（Resource Server，RS）      | 託管受保護資源，將資源註冊給授權伺服器並驗證來訪權杖的 API 伺服器    |
-| 授權伺服器（Authorization Server，AS） | 代表資源擁有者保護資源、維護政策條件、蒐集聲明並核發權杖的決策伺服器 |
+| 角色                                   | 職責                                                                                 |
+| -------------------------------------- | ------------------------------------------------------------------------------------ |
+| 資源擁有者（Resource Owner，RO）       | 擁有受保護資源的自然人或法人，在授權伺服器設定存取政策                               |
+| 請求方（Requesting Party，RqP）        | 透過用戶端尋求存取受保護資源的自然人或法人，可與資源擁有者為不同主體                 |
+| 用戶端（Client）                       | 代表請求方向資源伺服器存取資源，並依授權伺服器指示換取存取權杖（Access Token）的應用 |
+| 資源伺服器（Resource Server，RS）      | 託管受保護資源，將資源註冊給授權伺服器並驗證來訪權杖的 API 伺服器                    |
+| 授權伺服器（Authorization Server，AS） | 代表資源擁有者保護資源、維護政策條件、蒐集聲明並核發權杖的決策伺服器                 |
 
 ## 在 OAuth 2.0 之上增加了什麼
 
 ### 1. 授權伺服器探索（Discovery）
 
-UMA 2.0 授權伺服器<strong>必須（MUST）</strong>在 `/.well-known/uma2-configuration` 路徑發佈探索文件，結構沿用[授權伺服器 Metadata（RFC 8414）](/discovery/authorization-server-metadata/)（原規範於 2018 年 1 月引用 RFC 8414 的前身草案），並額外定義以下欄位（[UMA 2.0 Grant §2](https://docs.kantarainitiative.org/uma/wg/rec-oauth-uma-grant-2.0.html#as-config)、[Federated AuthZ §2](https://docs.kantarainitiative.org/uma/wg/rec-oauth-uma-federated-authz-2.0.html#as-config)）：
+UMA 2.0 授權伺服器<strong>必須（MUST）</strong>在 `/.well-known/uma2-configuration` 路徑發佈探索文件，結構沿用[授權伺服器 Metadata（RFC 8414）](/discovery/authorization-server-metadata/)（原規範於 2018 年 1 月引用其前身草案 `draft-ietf-oauth-discovery-08`），並額外定義以下欄位（[UMA 2.0 Grant §2](https://docs.kantarainitiative.org/uma/wg/rec-oauth-uma-grant-2.0.html#as-config)、[Federated AuthZ §2](https://docs.kantarainitiative.org/uma/wg/rec-oauth-uma-federated-authz-2.0.html#as-config)）：
 
 - `claims_interaction_endpoint`（選用）：互動式聲明蒐集端點 URI。
 - `uma_profiles_supported`（選用）：支援的 UMA 配置檔與擴充 URI 陣列。
 - `resource_registration_endpoint`（使用 Federated AuthZ 時必備）：資源註冊端點。
-- `permission_endpoint`（使用 Federated AuthZ 時必備）：權限票券請求端點。
-- `introspection_endpoint`（支援內省時必備）：權杖內省端點。
+- `permission_endpoint`（使用 Federated AuthZ 時必備）：權限票券（Permission Ticket）請求端點。
+- `introspection_endpoint`（支援內省時必備）：權杖內省（Token Introspection）端點。
 
 ### 2. Protection API 與 PAT（Protection API Token）
 
-在 _Federated Authorization for UMA 2.0_ 中，資源伺服器以 OAuth 用戶端身分代表特定資源擁有者取得帶有 `uma_protection` scope 的**存取權杖（Access Token）**，稱為 **PAT（Protection API Token）**，並以 [RFC 6750](/tokens/bearer-tokens/) Bearer 權杖形式保護對授權伺服器三項 API 的呼叫（[Federated AuthZ §1.3](https://docs.kantarainitiative.org/uma/wg/rec-oauth-uma-federated-authz-2.0.html#api-sec)）：
+在 _Federated Authorization for UMA 2.0_ 中，資源伺服器以 OAuth 用戶端身分代表特定資源擁有者取得帶有 `uma_protection` scope 的存取權杖，稱為 **PAT（Protection API Token）**，並以 [RFC 6750](/tokens/bearer-tokens/) Bearer 權杖形式保護對授權伺服器三項 API 的呼叫（[Federated AuthZ §1.2](https://docs.kantarainitiative.org/uma/wg/rec-oauth-uma-federated-authz-2.0.html#abstract-flow)、[§1.3](https://docs.kantarainitiative.org/uma/wg/rec-oauth-uma-federated-authz-2.0.html#api-sec)）：
 
 1. **資源註冊端點（[§3](https://docs.kantarainitiative.org/uma/wg/rec-oauth-uma-federated-authz-2.0.html#resource-registration-endpoint)）**：資源伺服器透過 RESTful API（`POST`／`GET`／`PUT`／`DELETE`）向授權伺服器註冊與管理受保護資源的描述文件（包含必備的 `resource_scopes` 與選用的 `name`、`type`、`icon_uri` 等），成功建立時回應 HTTP `201 Created` 並配發資源識別碼 `_id`。
-2. **權限端點（[§4](https://docs.kantarainitiative.org/uma/wg/rec-oauth-uma-federated-authz-2.0.html#permission-endpoint)）**：當用戶端在未帶權杖、或所帶權杖權限不足的情況下存取資源時，資源伺服器將該次請求對應的 `resource_id` 與 `resource_scopes` 以 `POST` 送至權限端點，授權伺服器建立並以 HTTP `201 Created` 回傳一個一次性的**權限票券（Permission Ticket，`ticket`）**。
+2. **權限端點（[§4](https://docs.kantarainitiative.org/uma/wg/rec-oauth-uma-federated-authz-2.0.html#permission-endpoint)）**：當用戶端在未帶權杖、或所帶權杖權限不足的情況下存取資源時，資源伺服器將該次請求對應的 `resource_id` 與 `resource_scopes` 以 `POST` 送至權限端點，授權伺服器建立並以 HTTP `201 Created` 回傳一個一次性的權限票券（`ticket`）。
 3. **權杖內省端點（[§5](https://docs.kantarainitiative.org/uma/wg/rec-oauth-uma-federated-authz-2.0.html#introspection-endpoint)）**：擴充[權杖內省（RFC 7662）](/tokens/token-introspection/)，供資源伺服器驗證來訪的 RPT。當回應中 `active` 為 `true` 時，物件<strong>絕對不能（MUST NOT）</strong>包含扁平的 `scope` 欄位，而<strong>必須（MUST）</strong>包含 `permissions` 陣列，逐項載明 `resource_id` 與 `resource_scopes`（以及選用的 `exp`、`iat`、`nbf`，[§5.1.1](https://docs.kantarainitiative.org/uma/wg/rec-oauth-uma-federated-authz-2.0.html#uma-bearer-token-profile)）。
 
 ### 3. UMA 授權類型與 RPT（Requesting Party Token）
@@ -56,19 +56,19 @@ UMA 2.0 定義了專用的擴充**授權類型（Grant Type）**：`urn:ietf:par
 
 RPT 本質上是與特定資源權限綁定的 OAuth 2.0 存取權杖，核發時同樣透過標準 `access_token` 與 `token_type` 欄位回傳（[§3.3.5](https://docs.kantarainitiative.org/uma/wg/rec-oauth-uma-grant-2.0.html#give-rpt)）。用戶端在請求中除了必備的 `grant_type` 與 `ticket`，還可附帶以下選用參數：
 
-- `claim_token` 與 `claim_token_format`：直接推送請求方的聲明權杖（兩者<strong>必須（MUST）</strong>成對出現，例如 OIDC ID Token）。
+- `claim_token` 與 `claim_token_format`：直接推送請求方的聲明權杖（兩者<strong>必須（MUST）</strong>成對出現，例如 [OpenID Connect Core 1.0](https://openid.net/specs/openid-connect-core-1_0.html#IDToken) ID Token）。
 - `pct`（Persisted Claims Token）：若授權伺服器先前曾隨 RPT 回傳持久化聲明權杖 `pct`，用戶端代表同一位請求方再次申請權杖時可附帶此值以減少重複驗證。
 - `rpt`：附上既有的 RPT，讓授權伺服器選擇將其升級（`upgraded: true`）以疊加新權限，而非核發全新權杖（[§3.3.5.1](https://docs.kantarainitiative.org/uma/wg/rec-oauth-uma-grant-2.0.html#rpt-upgrading)）。
 - `scope`：補充請求的預先註冊 scope 清單。
 
-RPT 亦支援透過<strong>更新權杖（Refresh Token）</strong>刷新（[§3.6](https://docs.kantarainitiative.org/uma/wg/rec-oauth-uma-grant-2.0.html#refresh)），以及依[權杖撤銷（RFC 7009）](/tokens/token-revocation/)撤銷 RPT、更新權杖或 PCT（新增 `token_type_hint=pct`，[§3.7](https://docs.kantarainitiative.org/uma/wg/rec-oauth-uma-grant-2.0.html#token-revocation)）。
+RPT 亦支援透過<strong>更新權杖（Refresh Token）</strong>刷新（[§3.6](https://docs.kantarainitiative.org/uma/wg/rec-oauth-uma-grant-2.0.html#refresh)），以及依[權杖撤銷（Token Revocation，RFC 7009）](/tokens/token-revocation/)撤銷 RPT、更新權杖或 PCT（新增 `token_type_hint=pct`，[§3.7](https://docs.kantarainitiative.org/uma/wg/rec-oauth-uma-grant-2.0.html#token-revocation)）。
 
 ### 4. 聲明蒐集（Claims Gathering）與授權失敗處理
 
 授權伺服器評估政策條件後，若資訊不足或尚未核准，權杖端點會回傳 HTTP `403 Forbidden` 與以下 UMA 專屬錯誤碼（[§3.3.6](https://docs.kantarainitiative.org/uma/wg/rec-oauth-uma-grant-2.0.html#authorization-failure)）：
 
-- **`need_info`**：需要補充請求方聲明。回應<strong>必須（MUST）</strong>包含新的 `ticket`（不可與原值重複），並至少提供 `required_claims`（提示用戶端可直接推送的聲明格式與簽發者）或 `redirect_user`（互動式聲明蒐集端點 URL）其中之一。若採用互動式流程，用戶端將請求方瀏覽器導向 `redirect_user`，附帶 `client_id`、`ticket`、<strong>重新導向 URI（Redirect URI）</strong>參數 `claims_redirect_uri` 與防 CSRF 的 `state`；授權伺服器完成驗證或問卷後導回並附上新的 `ticket`（[§3.3.2](https://docs.kantarainitiative.org/uma/wg/rec-oauth-uma-grant-2.0.html#claim-redirect)、[§3.3.3](https://docs.kantarainitiative.org/uma/wg/rec-oauth-uma-grant-2.0.html#redirect-back)）。
-- **`request_submitted`**：政策要求資源擁有者介入核准。回應<strong>必須（MUST）</strong>包含新的 `ticket`（可選 `interval` 建議輪詢間隔秒數），用戶端可稍後持新票券重試。
+- **`need_info`**：需要補充請求方聲明。回應<strong>必須（MUST）</strong>包含新的 `ticket`（不可與原值重複），並至少提供 `required_claims`（提示用戶端可直接推送的聲明格式與簽發者）或 `redirect_user`（互動式聲明蒐集端點 URL）其中之一。若採用互動式流程，用戶端將請求方瀏覽器導向 `redirect_user`，附帶 `client_id`、`ticket`、聲明重新導向 URI 參數 `claims_redirect_uri`（規範明確指出它不同於 [RFC 6749](/getting-started/what-is-oauth/) 的重新導向 URI（Redirect URI，`redirect_uri`），專供請求方互動流程使用）與防 CSRF 的 `state`；授權伺服器完成驗證或問卷後導回並附上新的 `ticket`（[§3.3.2](https://docs.kantarainitiative.org/uma/wg/rec-oauth-uma-grant-2.0.html#claim-redirect)、[§3.3.3](https://docs.kantarainitiative.org/uma/wg/rec-oauth-uma-grant-2.0.html#redirect-back)）。
+- **`request_submitted`**：政策要求資源擁有者介入核准。回應<strong>必須（MUST）</strong>包含新的 `ticket`（可選 `interval`，表示用戶端每次輪詢間<strong>應該（SHOULD）</strong>等待的最短秒數），用戶端可稍後持新票券重試。
 - **`request_denied`**：授權伺服器依政策拒絕存取。
 
 若是票券不存在或已過期，則依 [RFC 6749 §5.2](https://www.rfc-editor.org/rfc/rfc6749#section-5.2) 回傳 HTTP `400 Bad Request` 與 `invalid_grant`。
@@ -131,13 +131,13 @@ grant_type=urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Auma-ticket
 ```json
 {
   "active": true,
-  "exp": 1893456000,
-  "iat": 1893452400,
+  "exp": 1800000000,
+  "iat": 1798646400,
   "permissions": [
     {
       "resource_id": "112210f47de98100",
       "resource_scopes": ["view", "print"],
-      "exp": 1893456000
+      "exp": 1800000000
     }
   ]
 }
@@ -155,9 +155,9 @@ grant_type=urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Auma-ticket
 
 在實務生態中，UMA 2.0 主要應用於對細粒度資料分享與同意治理有高度要求的領域：
 
-- **醫療與健康資料分享**：OpenID Foundation 的 **HEART（Health Relationship Trust）** 工作小組以 UMA 為基礎，設計病人主導電子病歷與健康紀錄分享的互通配置檔。
-- **開源身分與授權平台**：**Keycloak** 的 Authorization Services 完整實作了 UMA 2.0 的資源註冊、權限票券、RPT 換發與政策引擎，讓後端服務能集中管理物件層級的分享規則。
-- **何時不需導入 UMA**：UMA 2.0 增加了資源註冊同步、PAT 生命週期與票券狀態管理等系統複雜度。若系統只涉及使用者授權應用程式存取自身資源，採用標準 [Authorization Code + PKCE](/grant-types/authorization-code/) 搭配必要時的 [Rich Authorization Requests（RAR）](/extensions/rich-authorization-requests/) 通常更精簡好維護。
+- **醫療與健康資料分享**：OpenID Foundation 的 <strong>HEART（Health Relationship Trust）</strong>工作小組以 UMA 為基礎，設計病人主導電子病歷與健康紀錄分享的互通配置檔。
+- **開源身分與授權平台**：**Keycloak** 的 Authorization Services 支援 UMA 2.0 的資源註冊、權限票券、RPT 換發與政策引擎等核心機制，讓後端服務能集中管理物件層級的分享規則。
+- **何時不需導入 UMA**：UMA 2.0 增加了資源註冊同步、PAT 生命週期與票券狀態管理等系統複雜度。若系統只涉及使用者授權應用程式存取自身資源，採用標準 [Authorization Code](/grant-types/authorization-code/) 搭配 [PKCE（RFC 7636）](/grant-types/pkce/)，必要時輔以 [Rich Authorization Requests（RAR，RFC 9396）](/extensions/rich-authorization-requests/)通常更精簡好維護。
 
 ## 參考資料
 
@@ -166,5 +166,9 @@ grant_type=urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Auma-ticket
 - [RFC 6749: The OAuth 2.0 Authorization Framework](https://www.rfc-editor.org/rfc/rfc6749)
 - [RFC 6750: The OAuth 2.0 Authorization Framework: Bearer Token Usage](https://www.rfc-editor.org/rfc/rfc6750)
 - [RFC 7009: OAuth 2.0 Token Revocation](https://www.rfc-editor.org/rfc/rfc7009)
+- [RFC 7636: Proof Key for Code Exchange by OAuth Public Clients](https://www.rfc-editor.org/rfc/rfc7636)
 - [RFC 7662: OAuth 2.0 Token Introspection](https://www.rfc-editor.org/rfc/rfc7662)
 - [RFC 8414: OAuth 2.0 Authorization Server Metadata](https://www.rfc-editor.org/rfc/rfc8414)
+- [`draft-ietf-oauth-discovery-08`: OAuth 2.0 Authorization Server Metadata](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-discovery-08)
+- [RFC 9396: OAuth 2.0 Rich Authorization Requests](https://www.rfc-editor.org/rfc/rfc9396)
+- [OpenID Connect Core 1.0](https://openid.net/specs/openid-connect-core-1_0.html)
