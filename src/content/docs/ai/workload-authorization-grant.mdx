@@ -24,7 +24,7 @@ WAG 不定義新的 `grant_type` 或權杖格式，而是以「平台一次註�
 現代 AI 代理平台通常會替同一個企業客戶動態建立並銷毀大量代理——例如每個聊天頻道、每個程式碼儲存庫、或每條資料管線各自運行一個專屬代理（[`draft-carleton-workload-authz-grant-02` §1](https://datatracker.ietf.org/doc/html/draft-carleton-workload-authz-grant-02#section-1)）。面對這類高頻率、短生命週期的工作負載，既有 OAuth 授權流程在實務上各有瓶頸：
 
 - **以人類互動為主的流程不適用**：[授權碼流程（Authorization Code）](/grant-types/authorization-code/)依賴使用者在瀏覽器中登入與點選同意畫面；但背景自主執行的工作負載或 AI 代理在存取系統資源時，並沒有人類即時在場操作。
-- **傳統 [Client Credentials](/grant-types/client-credentials/) 難以逐一配置**：[RFC 6749 §4.4](https://www.rfc-editor.org/rfc/rfc6749#section-4.4) 要求每個機密用戶端都在授權伺服器註冊獨立的 `client_id` 與憑證。替成百上千個動態生滅的代理逐一建立與清理 OAuth 用戶端幾乎不可行，結果往往迫使整個平台安裝實例共用同一組靜態憑證——不僅擴大外洩的爆炸半徑，也讓資源伺服器完全失去區分個別代理行為的稽核能力。
+- **傳統 [Client Credentials](/grant-types/client-credentials/) 難以逐一配置**：[RFC 6749 §4.4](https://www.rfc-editor.org/rfc/rfc6749#section-4.4) 限定此授權類型僅供機密用戶端使用，且依 [RFC 6749 §2](https://www.rfc-editor.org/rfc/rfc6749#section-2) 與 [§2.3](https://www.rfc-editor.org/rfc/rfc6749#section-2.3)，每個機密用戶端都須向授權伺服器註冊獨立的 `client_id` 並設定認證憑證。替成百上千個動態生滅的代理逐一建立與清理 OAuth 用戶端幾乎不可行，結果往往迫使整個平台安裝實例共用同一組靜態憑證——不僅擴大外洩的爆炸半徑，也讓資源伺服器完全失去區分個別代理行為的稽核能力。
 - **[動態用戶端註冊（DCR）](/discovery/dynamic-client-registration/)與 [Client ID Metadata Document（CIMD）](/ai/client-id-metadata-document/)解決的是不同問題**：這兩者旨在讓「應用程式」無需人工預先註冊即可建立用戶端身分，而非讓授權伺服器直接根據「受信任平台簽發的身分斷言」對成千上萬個無事前紀錄的工作負載核發權杖並套用統一政策。
 
 WAG 明確聚焦於<strong>工作負載以自身名義行動（acting on their own behalf）</strong>的情境。代表終端使用者或其他主體存取資源（委派授權）超出本草案的定義範疇，不過作者在摘要中指出，WAG 預期可與以工作負載作為行動者（actor）的委派機制組合運用。
@@ -67,7 +67,7 @@ WAG 明確聚焦於<strong>工作負載以自身名義行動（acting on their o
        |               |   assertion +   |             |
        |               |   resource，    |             |
        |               |   免用戶端認證) |             |
-       |               |          [比對註冊、驗章與評估政策]
+       |               |    [比對註冊、驗章與評估政策] |
        |               |<-(3c) 核發 -----|             |
        |               |  access_token   |             |
        |               |  (無 refresh)   |             |
@@ -77,21 +77,25 @@ WAG 明確聚焦於<strong>工作負載以自身名義行動（acting on their o
        |               |                 |             |
 ```
 
-> 步驟（3a）中，草案並未限定 Agent 取得 WAG 的具體內部介面；但若需要為 WAG 指定權杖類型識別碼（例如工作負載身分提供者透過 [Token Exchange（RFC 8693）](/tokens/token-exchange/) 簽發 WAG，作為 `requested_token_type` 與 `issued_token_type`），規範指定使用 `urn:ietf:params:oauth:token-type:wag`（[§5](https://datatracker.ietf.org/doc/html/draft-carleton-workload-authz-grant-02#section-5)、[§11.2](https://datatracker.ietf.org/doc/html/draft-carleton-workload-authz-grant-02#section-11.2)）。
+> 步驟（3a）中，草案並未限定 Agent 取得 WAG 的具體內部介面；但若需要為 WAG 指定權杖類型識別碼（例如工作負載身分提供者透過 [Token Exchange（RFC 8693）](/tokens/token-exchange/)簽發 WAG，作為 `requested_token_type` 與 `issued_token_type`），規範指定使用 `urn:ietf:params:oauth:token-type:wag`（[§5](https://datatracker.ietf.org/doc/html/draft-carleton-workload-authz-grant-02#section-5)、[§11.2](https://datatracker.ietf.org/doc/html/draft-carleton-workload-authz-grant-02#section-11.2)）。
 
 ### WAG JWT 範例
 
 以下假設企業客戶 `acme` 使用平台 `https://acme.agents.platform.example` 託管資料庫維護代理 `agent/7f3d9as3`，向授權伺服器 `https://as.tickets.example` 申請存取工單系統資源伺服器 `https://api.tickets.example` 的權杖（對照 [§5.1](https://datatracker.ietf.org/doc/html/draft-carleton-workload-authz-grant-02#section-5.1) 與 [§6.2.1](https://datatracker.ietf.org/doc/html/draft-carleton-workload-authz-grant-02#section-6.2.1)）：
 
+JOSE Header：
+
 ```json
-// JOSE Header
 {
   "typ": "oauth-wag+jwt",
   "alg": "ES256",
   "kid": "key-2026-12"
 }
+```
 
-// JWT Claims Set
+JWT Claims Set：
+
+```json
 {
   "iss": "https://acme.agents.platform.example",
   "sub": "agent/7f3d9as3",
@@ -186,8 +190,8 @@ Cache-Control: no-store
 
 ### 權限政策與多租戶處理
 
-- **本地權限決策（[§6.2](https://datatracker.ietf.org/doc/html/draft-carleton-workload-authz-grant-02#section-6.2)）**：授權伺服器依自身本地政策決定核發哪些權限，並<strong>可以（MAY）</strong>參考工作負載身分提供者在斷言中附帶的其他聲明（`nickname` 除外）。例如平台替資料庫團隊建立的代理加上 `"roles": ["databases-team"]`，工單系統的授權伺服器可將其對應為「僅限讀取該團隊工單與新增留言」，而日誌系統則可授予與團隊相同的完整讀取權限（[§6.2.1](https://datatracker.ietf.org/doc/html/draft-carleton-workload-authz-grant-02#section-6.2.1)）。每項聲明僅在所屬工作負載身分提供者的脈絡內有效，授權伺服器<strong>絕對不能（MUST NOT）</strong>假設不同工作負載身分提供者發出的同名聲明具有相同意義。
-- **多租戶隔離（[§6.3](https://datatracker.ietf.org/doc/html/draft-carleton-workload-authz-grant-02#section-6.3)）**：規範<strong>建議（RECOMMENDED）</strong>為每個客戶分區配置專屬的 `issuer` 識別碼，讓 `iss` 本身即可唯一識別分區。若受限於既有架構而必須共用 `issuer`，註冊紀錄需同時指定區分租戶的聲明名稱與預期值（缺少該聲明或值不符即不匹配），此時<strong>建議（RECOMMENDED）</strong>採用與 [XAA（`draft-ietf-oauth-identity-assertion-authz-grant-06` §3.1）](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-identity-assertion-authz-grant-06#section-3.1) 一致的 `tenant` 聲明以提升互通性。若工作負載身分提供者知道該組織在授權伺服器端的識別碼，亦可選填如 `aud_tenant` 的聲明，但本規格不強制要求。
+- **本地權限決策（[§6.2](https://datatracker.ietf.org/doc/html/draft-carleton-workload-authz-grant-02#section-6.2)）**：授權伺服器依自身本地政策決定核發哪些權限，並<strong>可以（MAY）</strong>參考工作負載身分提供者在斷言中附帶的其他聲明（`nickname` 除外）。例如平台替資料庫團隊建立的代理加上 `"roles": ["databases-team"]`，工單系統的授權伺服器可將其對應為「僅限讀取該團隊工單與新增留言」，而日誌系統則可授予與該團隊完全相同的存取權限（[§6.2.1](https://datatracker.ietf.org/doc/html/draft-carleton-workload-authz-grant-02#section-6.2.1)）。每項聲明僅在所屬工作負載身分提供者的脈絡內有效，授權伺服器<strong>絕對不能（MUST NOT）</strong>假設不同工作負載身分提供者發出的同名聲明具有相同意義。
+- **多租戶隔離（[§6.3](https://datatracker.ietf.org/doc/html/draft-carleton-workload-authz-grant-02#section-6.3)）**：規範<strong>建議（RECOMMENDED）</strong>為每個客戶分區配置專屬的 `issuer` 識別碼，讓 `iss` 本身即可唯一識別分區。若受限於既有架構而必須共用 `issuer`，註冊紀錄需同時指定區分租戶的聲明名稱與預期值（缺少該聲明或值不符即不匹配），此時<strong>建議（RECOMMENDED）</strong>採用與 [XAA（`draft-ietf-oauth-identity-assertion-authz-grant-06` §3.1）](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-identity-assertion-authz-grant-06#section-3.1)一致的 `tenant` 聲明以提升互通性。若工作負載身分提供者知道該組織在授權伺服器端的識別碼，亦可選填如 `aud_tenant` 的聲明，但本規格不強制要求。
 
 ## 錯誤回應與授權伺服器 Metadata
 
@@ -203,7 +207,7 @@ Cache-Control: no-store
 
 ### 授權伺服器 Metadata 宣告
 
-發佈[授權伺服器 Metadata（RFC 8414）](/discovery/authorization-server-metadata/)的授權伺服器若支援 WAG，<strong>應該（SHOULD）</strong>在 `authorization_grant_profiles_supported` 參數（定義於 [`draft-ietf-oauth-identity-assertion-authz-grant-06` §7.2](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-identity-assertion-authz-grant-06#section-7.2)）中加入 `urn:ietf:params:oauth:grant-profile:wag`（[§11.2](https://datatracker.ietf.org/doc/html/draft-carleton-workload-authz-grant-02#section-11.2)）；一旦加入該值，授權伺服器<strong>必須（MUST）</strong>同時在 `grant_types_supported` 中列入 `urn:ietf:params:oauth:grant-type:jwt-bearer`（[`draft-carleton-workload-authz-grant-02` §8](https://datatracker.ietf.org/doc/html/draft-carleton-workload-authz-grant-02#section-8)）：
+發佈[授權伺服器 Metadata（RFC 8414）](/discovery/authorization-server-metadata/)的授權伺服器若支援 WAG，<strong>應該（SHOULD）</strong>在 `authorization_grant_profiles_supported` 參數（定義於 [`draft-ietf-oauth-identity-assertion-authz-grant-06` §7.2](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-identity-assertion-authz-grant-06#section-7.2)）中加入 `urn:ietf:params:oauth:grant-profile:wag`（[§11.2](https://datatracker.ietf.org/doc/html/draft-carleton-workload-authz-grant-02#section-11.2)）；一旦加入該值，授權伺服器<strong>必須（MUST）</strong>同時在 `grant_types_supported` 中列入 `urn:ietf:params:oauth:grant-type:jwt-bearer`（[`draft-carleton-workload-authz-grant-02` §8](https://datatracker.ietf.org/doc/html/draft-carleton-workload-authz-grant-02#section-8)）。以下僅節錄本草案新增的欄位（省略如 `response_types_supported` 等 RFC 8414 必填欄位）：
 
 ```json
 {
@@ -230,7 +234,7 @@ Cache-Control: no-store
 
 同時，[§9](https://datatracker.ietf.org/doc/html/draft-carleton-workload-authz-grant-02#section-9) 亦明白列出三項尚未定案的關鍵議題，反映出本規格仍處於快速演進期：
 
-1. **Agent 歸屬權（Agent ownership）**：代理的責任歸屬與模型細節（草案連結至 GitHub issue #13）。
+1. **Agent 歸屬權（Agent ownership）**：草案 §9 僅以「see issue #13」標示此項待決議題，具體細節仍在 GitHub issue 討論中。
 2. **持有證明（Proof of possession）**：是否要進一步要求強化機制（例如綁定發送者的存取權杖、認證提交斷言的執行個體，或由平台以 OAuth 用戶端身分認證），以及該將哪種設為強制，尚無定論。
 3. **重放防護（Replay）**：是否應強制授權伺服器在斷言有效期間內拒絕重複提交的 `jti`，抑或維持 [RFC 7523 §3](https://www.rfc-editor.org/rfc/rfc7523#section-3) 的選用（MAY），仍有待討論。
 
@@ -238,16 +242,16 @@ Cache-Control: no-store
 
 實務上容易將 WAG 與 [Client Credentials](/grant-types/client-credentials/) 及 **Cross-App Access（XAA）**（即 [`draft-ietf-oauth-identity-assertion-authz-grant-06`](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-identity-assertion-authz-grant-06) 定義的 Identity Assertion JWT Authorization Grant，簡稱 ID-JAG，建構於 [RFC 10092](https://www.rfc-editor.org/rfc/rfc10092) 跨網域鏈結模式之上）混淆。三者解決的問題本質截然不同：
 
-| 比較面向         | [Client Credentials](/grant-types/client-credentials/)（RFC 6749 §4.4） | Workload Authorization Grant（WAG）                                                                            | Cross-App Access（XAA／ID-JAG）                                                                                                                                                                      |
-| ---------------- | ----------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **核心目的**     | 固定後端服務以應用程式自身名義存取 API                                  | 平台上動態生滅的大量工作負載／AI 代理，免逐一註冊即以**代理自身名義**取得權杖並保有個別身分                    | 企業應用**代表特定終端使用者**跨信任域存取其他企業資源應用，免除重複互動同意                                                                                                                         |
-| **行動主體**     | 單一機密用戶端（無獨立代理或使用者主體）                                | 個別 Agent／Workload（`sub` 為代理識別碼）                                                                     | 企業內的終端使用者（`sub` 為使用者主體識別碼）                                                                                                                                                       |
-| **`grant_type`** | `client_credentials`                                                    | `urn:ietf:params:oauth:grant-type:jwt-bearer`（`typ: oauth-wag+jwt`）                                          | `urn:ietf:params:oauth:grant-type:jwt-bearer`（`typ: oauth-id-jag+jwt`）                                                                                                                             |
-| **事前註冊**     | 每個用戶端皆須在 AS 註冊 `client_id` 與憑證                             | AS **僅需一次性註冊 Workload IdP**；新 Agent 隨建即用，AS 不可要求逐一註冊用戶端                               | 資源 AS 信任企業 IdP，且發起請求的應用程式本身**須有 `client_id`**（列於 ID-JAG 的 `client_id` 聲明中）                                                                                              |
-| **用戶端認證**   | **必填**（僅限機密用戶端）                                              | **選用**（規範不賦予 `client_id` 意義）                                                                        | IdP 端必定認證用戶端；資源 AS 端通常認證用戶端，或改驗綁定發送者的 ID-JAG（[`draft-06` §9.1](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-identity-assertion-authz-grant-06#section-9.1)） |
-| **授權來源**     | 用戶端自身持有的靜態密鑰、私鑰或憑證                                    | 由平台的工作負載身分提供者直接簽發 WAG（可選搭 [Token Exchange](/tokens/token-exchange/)）                     | 用戶端先以使用者的 ID Token／SAML 斷言向企業 IdP 執行 [Token Exchange（RFC 8693）](/tokens/token-exchange/) 換取 ID-JAG                                                                              |
-| **更新權杖**     | 不建議核發（SHOULD NOT）                                                | **禁止核發（MUST NOT）**                                                                                       | 資源 AS 不建議核發（SHOULD NOT，[`draft-06` §4.4.4](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-identity-assertion-authz-grant-06#section-4.4.4)）                                        |
-| **規格狀態**     | 正式標準（RFC 6749／OAuth 2.1）                                         | 早期草案（`draft-carleton-workload-authz-grant-02`，2026 年 12 月甫由 WIMSE 採納、尚待改名，非 OAuth WG 項目） | IETF OAuth 工作小組草案（`draft-ietf-oauth-identity-assertion-authz-grant-06`）                                                                                                                      |
+| 比較面向         | [Client Credentials](/grant-types/client-credentials/)（RFC 6749 §4.4）                           | Workload Authorization Grant（WAG）                                                                            | Cross-App Access（XAA／ID-JAG）                                                                                                                                                                      |
+| ---------------- | ------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **核心目的**     | 固定後端服務以應用程式自身名義存取 API                                                            | 平台上動態生滅的大量工作負載／AI 代理，免逐一註冊即以**代理自身名義**取得權杖並保有個別身分                    | 企業應用**代表特定終端使用者**跨信任域存取其他企業資源應用，免除重複互動同意                                                                                                                         |
+| **行動主體**     | 單一機密用戶端（無獨立代理或使用者主體）                                                          | 個別 Agent／Workload（`sub` 為代理識別碼）                                                                     | 企業內的終端使用者（`sub` 為使用者主體識別碼）                                                                                                                                                       |
+| **`grant_type`** | `client_credentials`                                                                              | `urn:ietf:params:oauth:grant-type:jwt-bearer`（`typ: oauth-wag+jwt`）                                          | `urn:ietf:params:oauth:grant-type:jwt-bearer`（`typ: oauth-id-jag+jwt`）                                                                                                                             |
+| **事前註冊**     | 每個用戶端皆須在 AS 註冊 `client_id` 與憑證                                                       | AS **僅需一次性註冊 Workload IdP**；新 Agent 隨建即用，AS 不可要求逐一註冊用戶端                               | 資源 AS 信任企業 IdP，且發起請求的應用程式本身**須有 `client_id`**（列於 ID-JAG 的 `client_id` 聲明中）                                                                                              |
+| **用戶端認證**   | **必填**（僅限機密用戶端）                                                                        | **選用**（規範不賦予 `client_id` 意義）                                                                        | IdP 端必定認證用戶端；資源 AS 端通常認證用戶端，或改驗綁定發送者的 ID-JAG（[`draft-06` §9.1](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-identity-assertion-authz-grant-06#section-9.1)） |
+| **授權來源**     | 用戶端自身持有的靜態密鑰、私鑰或憑證                                                              | 由平台的工作負載身分提供者直接簽發 WAG（可選搭 [Token Exchange](/tokens/token-exchange/)）                     | 用戶端先以使用者的 ID Token／SAML 斷言向企業 IdP 執行 [Token Exchange（RFC 8693）](/tokens/token-exchange/)換取 ID-JAG                                                                               |
+| **更新權杖**     | 不建議核發（SHOULD NOT，[RFC 6749 §4.4.3](https://www.rfc-editor.org/rfc/rfc6749#section-4.4.3)） | **禁止核發（MUST NOT）**                                                                                       | 資源 AS 不建議核發（SHOULD NOT，[`draft-06` §4.4.4](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-identity-assertion-authz-grant-06#section-4.4.4)）                                        |
+| **規格狀態**     | 正式標準（RFC 6749）                                                                              | 早期草案（`draft-carleton-workload-authz-grant-02`，2026 年 12 月甫由 WIMSE 採納、尚待改名，非 OAuth WG 項目） | IETF OAuth 工作小組草案（`draft-ietf-oauth-identity-assertion-authz-grant-06`）                                                                                                                      |
 
 ### 情境選型指南
 
