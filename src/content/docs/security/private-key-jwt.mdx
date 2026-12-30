@@ -1,0 +1,376 @@
+---
+title: Private Key JWT（RFC 7523／RFC 10070）
+description: 使用非對稱私鑰簽署短效 JWT 進行 OAuth 2.0 用戶端認證的完整實作指南、RFC 10070 受眾與類型更新、金鑰輪替與安全防護
+sidebar:
+  label: Private Key JWT
+  order: 6
+---
+
+> 本文依據 RFC 7521、RFC 7522、RFC 7523、RFC 10070、RFC 6749 §2.3、§3.2、§4.1.3、§4.4、§5.2、RFC 3986 §6.2.1、RFC 7515、RFC 7517、RFC 7518、RFC 7519 §4.1、§7.2、RFC 7591 §2、RFC 8414 §2、§3.3、RFC 8705、RFC 8725、RFC 9126 §2、RFC 9700 §2.5、OpenID Connect Core 1.0 §9、§10.1.1 與 `draft-ietf-oauth-v2-1-18` §2.4，內容查證於 2026 年 12 月。
+
+在 OAuth 2.0 與 OpenID Connect 中，**Private Key JWT**（認證方式識別碼 `private_key_jwt`）是一種基於非對稱金鑰的[用戶端認證（Client Authentication）](/getting-started/client-authentication/)機制。機密用戶端（Confidential Client）在本機以自己保管的私鑰簽署一張短效 [JWT](/tokens/jwt/)，作為<strong>用戶端斷言（Client Assertion）</strong>送交授權伺服器（Authorization Server）；授權伺服器只需以預先註冊的公鑰驗章，就能確認用戶端身分，全程無須傳輸或共用對稱的 `client_secret`。
+
+這項機制由四份規範共同構成：[RFC 7521](https://www.rfc-editor.org/rfc/rfc7521) 定義抽象的<strong>斷言（Assertion）</strong>框架與 `client_assertion`／`client_assertion_type` 請求參數；[RFC 7523](https://www.rfc-editor.org/rfc/rfc7523) 將該框架具體化為 JWT 格式與處理規則；[OpenID Connect Core 1.0 §9](https://openid.net/specs/openid-connect-core-1_0.html#ClientAuthentication) 命名並於 IANA 註冊 `private_key_jwt` 識別碼；而 2026 年 11 月發布的 **[RFC 10070](https://www.rfc-editor.org/rfc/rfc10070)** 更新了 RFC 7521、RFC 7522、RFC 7523 與 RFC 9126，正式修補受眾注入攻擊（Audience Injection）並導入明確的 JWT 類型標示。
+
+若想先比較 OAuth 各種認證機制的定位，可先閱讀[用戶端認證概覽](/getting-started/client-authentication/)；本文則聚焦 `private_key_jwt` 的請求格式、JWT 聲明、RFC 10070 最新規則、驗證流程與金鑰維運實務。
+
+<Aside type="note" title="區分「JWT 用戶端認證」與「JWT 授權許可」">
+
+[RFC 7521 §1](https://www.rfc-editor.org/rfc/rfc7521#section-1) 與 [RFC 7523 §1](https://www.rfc-editor.org/rfc/rfc7523#section-1) 同時定義了 JWT 的兩種獨立用途，兩者彼此正交，可以單獨或搭配使用：
+
+- **JWT 用戶端認證（[RFC 7523 §2.2](https://www.rfc-editor.org/rfc/rfc7523#section-2.2)，本文主題）**：透過 `client_assertion` 與 `client_assertion_type=urn:ietf:params:oauth:client-assertion-type:jwt-bearer` 證明用戶端身分，仍須搭配 `authorization_code`、`client_credentials` 或 `refresh_token` 等 `grant_type` 才構成完整的權杖請求。
+- **JWT 授權許可（[RFC 7523 §2.1](https://www.rfc-editor.org/rfc/rfc7523#section-2.1)）**：以 `grant_type=urn:ietf:params:oauth:grant-type:jwt-bearer` 搭配 `assertion` 參數，將第三方或信任系統核發的 JWT 直接當成授權許可來換取存取權杖（Access Token），細節留待之後的 Assertions 專文說明。
+
+</Aside>
+
+## 為什麼用非對稱金鑰取代 `client_secret`
+
+[RFC 9700 §2.5](https://www.rfc-editor.org/rfc/rfc9700#section-2.5) 與 [OAuth 2.1（`draft-ietf-oauth-v2-1-18` §2.4）](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-18#section-2.4)皆<strong>建議（RECOMMENDED）</strong>優先採用非對稱密碼學進行用戶端認證。相較於傳統的對稱式 `client_secret`，`private_key_jwt` 解決了三項實務痛點：
+
+- **私鑰永不離開用戶端，授權伺服器只存公鑰**：使用 `client_secret_basic` 或 `client_secret_post` 時，同一組靜態共享密鑰必須保存在用戶端與授權伺服器兩端，且每次請求都在網路上傳送。改用 `private_key_jwt` 後，授權伺服器只保存公鑰（或向用戶端 `jwks_uri` 抓取），即使授權伺服器資料庫外洩，攻擊者也無法偽造用戶端簽章（[RFC 9700 §2.5](https://www.rfc-editor.org/rfc/rfc9700#section-2.5)）。
+- **單次短效斷言降低憑證暴露面**：網路上傳輸的是由私鑰簽署、效期極短的 JWT，而非可長期重複使用的靜態密鑰；即使請求日誌不慎留存，過期後亦無法再通過驗證（[RFC 7521 §8.2](https://www.rfc-editor.org/rfc/rfc7521#section-8.2)）。
+- **支援零停機金鑰輪替與無預先註冊模式**：透過 `jwks_uri` 搭配 `kid` 標頭，用戶端可以自主發布新公鑰並平滑汰換舊金鑰，不必在管理後台手動協調兩端停機切換；此外，在 [Client ID Metadata Document](/ai/client-id-metadata-document/) 這類公開中繼資料模式中無法存放對稱密鑰，機密用戶端同樣必須仰賴非對稱認證。
+
+自簽式 `private_key_jwt`（對應 [RFC 7521 §3](https://www.rfc-editor.org/rfc/rfc7521#section-3) 的 Self-Issued Assertion 模式）的整體互動如下：
+
+```text
+用戶端                    授權伺服器             jwks_uri
+  |                           |                     |
+  |--(1) 以私鑰簽署短效 JWT   |                     |
+  |      (aud=AS issuer)      |                     |
+  |--(2) POST /token -------->|                     |
+  |  client_assertion_type    |                     |
+  |  client_assertion=<JWT>   |                     |
+  |                           |--(3) GET JWKS ----->|
+  |                           |<-(4) 回傳公鑰清單 --|
+  |                           |--(5) 驗簽、aud、    |
+  |                           |      exp 與 jti     |
+  |<-(6) 200 Access Token ----|                     |
+```
+
+實際運作時，授權伺服器會快取 `jwks_uri` 的公鑰清單，只有快取過期或遇到未知的 `kid` 時才需要重新執行步驟（3）與（4）。
+
+## 請求格式：`client_assertion` 與 `client_assertion_type`
+
+依據 [RFC 7521 §4](https://www.rfc-editor.org/rfc/rfc7521#section-4)、[§4.2](https://www.rfc-editor.org/rfc/rfc7521#section-4.2) 與 [RFC 7523 §2.2](https://www.rfc-editor.org/rfc/rfc7523#section-2.2)，使用 `private_key_jwt` 的所有請求都<strong>必須（MUST）</strong>經由 TLS（HTTPS）傳送（[RFC 6749 §3.2](https://www.rfc-editor.org/rfc/rfc6749#section-3.2)），並以 `application/x-www-form-urlencoded` 編碼在 HTTP `POST` 請求本體攜帶下列參數：
+
+| 參數                    | 必填性   | 規範要求                                                                                                                                                                                                                    |
+| ----------------------- | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `client_assertion_type` | REQUIRED | 固定值 `urn:ietf:params:oauth:client-assertion-type:jwt-bearer`（表單編碼時須做 URL 編碼，[RFC 7523 §2.2](https://www.rfc-editor.org/rfc/rfc7523#section-2.2)、[§8.2](https://www.rfc-editor.org/rfc/rfc7523#section-8.2)） |
+| `client_assertion`      | REQUIRED | 簽署完成的單一 JWT；<strong>絕對不能（MUST NOT）</strong>包含超過一張 JWT（[RFC 7523 §2.2](https://www.rfc-editor.org/rfc/rfc7523#section-2.2)）                                                                            |
+| `client_id`             | OPTIONAL | 非必要，因斷言的 `sub` 已識別用戶端；若請求中有附帶，其值<strong>必須（MUST）</strong>與斷言識別的用戶端一致（[RFC 7521 §4.2](https://www.rfc-editor.org/rfc/rfc7521#section-4.2)）                                         |
+
+此外，依據 [RFC 6749 §2.3](https://www.rfc-editor.org/rfc/rfc6749#section-2.3) 與 [RFC 7521 §4.2.1](https://www.rfc-editor.org/rfc/rfc7521#section-4.2.1)，用戶端在單一請求中<strong>絕對不能（MUST NOT）</strong>混用多種認證方式（例如在附帶 `client_assertion` 的同時又送出 `Authorization: Basic` 標頭或 `client_secret` 參數），否則授權伺服器<strong>必須（MUST）</strong>回傳 `invalid_client`。
+
+### 範例一：授權碼流程兌換存取權杖
+
+機密用戶端完成[授權碼流程（Authorization Code Grant）](/grant-types/authorization-code/)後，向權杖端點（[RFC 6749 §4.1.3](https://www.rfc-editor.org/rfc/rfc6749#section-4.1.3)）送出以下請求（為利閱讀在參數與 JWT 處換行，實際傳輸時為單行表單資料）：
+
+```http
+POST /token HTTP/1.1
+Host: as.example.com
+Content-Type: application/x-www-form-urlencoded
+
+grant_type=authorization_code
+&code=SplxlOBeZQQYbYS6WxSbIA
+&redirect_uri=https%3A%2F%2Fclient.example.com%2Fcb
+&code_verifier=dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk
+&client_assertion_type=urn%3Aietf%3Aparams%3Aoauth%3Aclient-assertion-type%3Ajwt-bearer
+&client_assertion=eyJ0eXAiOiJjbGllbnQtYXV0aGVudGljYXRpb24rand0IiwiYWxnIjoiRVMyNTYiLCJraWQiOiJjbGllbnQta2V5LTIwMjYtMTIifQ.eyJpc3MiOiJodHRwczovL2NsaWVudC5leGFtcGxlLmNvbSIsInN1YiI6Imh0dHBzOi8vY2xpZW50LmV4YW1wbGUuY29tIiwiYXVkIjoiaHR0cHM6Ly9hcy5leGFtcGxlLmNvbSIsImp0aSI6IjliMmY0YzFlLThkM2EtNGU3Yi1hMWM1LTZmOGQyZTlhNGIxMCIsImlhdCI6MTc5ODYxMDQwMCwiZXhwIjoxNzk4NjEwNDYwfQ.6KrSQUxdl9ehs...[簽章省略]...bwc0ZOJw
+```
+
+### 範例二：機器對機器（Client Credentials）請求
+
+當用戶端代表自身存取受保護資源時，[RFC 7521 §6.2](https://www.rfc-editor.org/rfc/rfc7521#section-6.2) 建議比照 [Client Credentials 授權類型](/grant-types/client-credentials/)（[RFC 6749 §4.4](https://www.rfc-editor.org/rfc/rfc6749#section-4.4)），設定 `grant_type=client_credentials` 並使用同樣的 `client_assertion` 參數完成認證：
+
+```http
+POST /token HTTP/1.1
+Host: as.example.com
+Content-Type: application/x-www-form-urlencoded
+
+grant_type=client_credentials
+&scope=orders.read
+&client_assertion_type=urn%3Aietf%3Aparams%3Aoauth%3Aclient-assertion-type%3Ajwt-bearer
+&client_assertion=eyJ0eXAiOiJjbGllbnQtYXV0aGVudGljYXRpb24rand0IiwiYWxnIjoiRVMyNTYiLCJraWQiOiJjbGllbnQta2V5LTIwMjYtMTIifQ.eyJpc3MiOiJodHRwczovL2NsaWVudC5leGFtcGxlLmNvbSIsInN1YiI6Imh0dHBzOi8vY2xpZW50LmV4YW1wbGUuY29tIiwiYXVkIjoiaHR0cHM6Ly9hcy5leGFtcGxlLmNvbSIsImp0aSI6IjliMmY0YzFlLThkM2EtNGU3Yi1hMWM1LTZmOGQyZTlhNGIxMCIsImlhdCI6MTc5ODYxMDQwMCwiZXhwIjoxNzk4NjEwNDYwfQ.6KrSQUxdl9ehs...[簽章省略]...bwc0ZOJw
+```
+
+相同的 `client_assertion_type` 與 `client_assertion` 參數也適用於授權伺服器的其他後端認證端點，例如[權杖撤銷端點](/tokens/token-revocation/)、[權杖內省端點](/tokens/token-introspection/)與 [Pushed Authorization Requests（PAR）](/security/pushed-authorization-requests/)端點（[RFC 9126 §2](https://www.rfc-editor.org/rfc/rfc9126#section-2)，由 [RFC 10070 §5](https://www.rfc-editor.org/rfc/rfc10070#section-5) 更新）。
+
+## JWT 結構：標頭與聲明
+
+上述 `client_assertion` 解碼後包含 JOSE 標頭與 JWT 聲明集兩部分（比照 [RFC 10070 §4.1](https://www.rfc-editor.org/rfc/rfc10070#section-4.1) 的用戶端認證 JWT 範例，並加入 `jti` 以符合防重放與 OpenID Connect 要求）。
+
+### JOSE 標頭（JOSE Header）
+
+```json
+{
+  "typ": "client-authentication+jwt",
+  "alg": "ES256",
+  "kid": "client-key-2026-12"
+}
+```
+
+標頭欄位說明如下：
+
+- `typ`（SHOULD，[RFC 10070 §4](https://www.rfc-editor.org/rfc/rfc10070#section-4)、[§8.1](https://www.rfc-editor.org/rfc/rfc10070#section-8.1)）：明確標示此 JWT 為用戶端認證斷言（已向 IANA 註冊媒體類型 `application/client-authentication+jwt`，依 [RFC 7515 §4.1.9](https://www.rfc-editor.org/rfc/rfc7515#section-4.1.9) 與 [RFC 8725 §3.11](https://www.rfc-editor.org/rfc/rfc8725#section-3.11) 省略 `application/` 前綴），或採用特定子規範定義的更具體明確類型。
+- `alg`（REQUIRED，[RFC 7515](https://www.rfc-editor.org/rfc/rfc7515)）：指定非對稱 JWS 簽章演算法。[RFC 7523 §5](https://www.rfc-editor.org/rfc/rfc7523#section-5) 規定 `RS256`（[RFC 7518](https://www.rfc-editor.org/rfc/rfc7518)）為強制實作演算法；實務上應從授權伺服器中繼資料的 `token_endpoint_auth_signing_alg_values_supported`（[RFC 8414 §2](https://www.rfc-editor.org/rfc/rfc8414#section-2)）選用伺服器支援的演算法（如 `ES256`、`PS256` 或 `RS256`），且<strong>絕對不能（MUST NOT）</strong>使用 `none`。
+- `kid`（OPTIONAL，[RFC 7515 §4.1.4](https://www.rfc-editor.org/rfc/rfc7515#section-4.1.4)、[RFC 7517 §4.5](https://www.rfc-editor.org/rfc/rfc7517#section-4.5)）：指出簽章所用的金鑰識別碼，供授權伺服器從用戶端的 JWK Set 精確挑選公鑰；在進行金鑰輪替時幾乎是必備欄位。
+
+### JWT 聲明集（JWT Claims Set）
+
+```json
+{
+  "iss": "https://client.example.com",
+  "sub": "https://client.example.com",
+  "aud": "https://as.example.com",
+  "jti": "9b2f4c1e-8d3a-4e7b-a1c5-6f8d2e9a4b10",
+  "iat": 1798610400,
+  "exp": 1798610460
+}
+```
+
+下表對照 [RFC 7523 §3](https://www.rfc-editor.org/rfc/rfc7523#section-3)（含 [RFC 10070 §4](https://www.rfc-editor.org/rfc/rfc10070#section-4) 更新）與 [OpenID Connect Core 1.0 §9](https://openid.net/specs/openid-connect-core-1_0.html#ClientAuthentication) 對各聲明（[RFC 7519 §4.1](https://www.rfc-editor.org/rfc/rfc7519#section-4.1)）的要求：
+
+| 聲明  | RFC 7523＋RFC 10070 | OIDC Core §9 | 內容與規範重點                                                                                                                                                                                                     |
+| ----- | ------------------- | ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `iss` | MUST                | REQUIRED     | 簽發者唯一識別碼；自簽斷言時<strong>必須（MUST）</strong>等於用戶端的 `client_id`（[RFC 7521 §5.2](https://www.rfc-editor.org/rfc/rfc7521#section-5.2)）                                                           |
+| `sub` | MUST                | REQUIRED     | 主體識別碼；用戶端認證時<strong>必須（MUST）</strong>等於用戶端的 `client_id`（[RFC 7523 §3](https://www.rfc-editor.org/rfc/rfc7523#section-3) 第 2B 項）                                                          |
+| `aud` | MUST                | REQUIRED     | 依 [RFC 10070 §4](https://www.rfc-editor.org/rfc/rfc10070#section-4)，<strong>必須（MUST）</strong>以授權伺服器的簽發者識別碼（Issuer Identifier，[RFC 8414](https://www.rfc-editor.org/rfc/rfc8414)）為**唯一值** |
+| `exp` | MUST                | REQUIRED     | 到期時間（UTC Unix 秒數）；建議設定極短效期（例如 60 秒內），過期<strong>必須（MUST）</strong>拒絕                                                                                                                 |
+| `jti` | MAY                 | REQUIRED     | JWT 唯一識別碼；OIDC Core §9 規定為必填且斷言<strong>必須（MUST）</strong>僅使用一次（除非另有協商）；實務強烈建議每次請求皆產生新的隨機值                                                                         |
+| `iat` | MAY                 | OPTIONAL     | 簽發時間（UTC Unix 秒數）；授權伺服器可拒絕過於久遠的 `iat`（[RFC 7523 §3](https://www.rfc-editor.org/rfc/rfc7523#section-3) 第 6 項）                                                                             |
+| `nbf` | MAY                 | 未額外要求   | 生效時間（UTC Unix 秒數）；若存在，在該時間點前<strong>絕對不能（MUST NOT）</strong>接受（[RFC 7523 §3](https://www.rfc-editor.org/rfc/rfc7523#section-3) 第 5 項）                                                |
+
+## RFC 10070 更新：為何 `aud` 只能是簽發者識別碼
+
+2015 年版的 RFC 7523 §3 允許將「權杖端點 URL」作為 `aud`，OpenID Connect Core 1.0 §9 甚至建議使用權杖端點 URL；而 2021 年的 RFC 9126 §2 為了相容歷史實作，更要求授權伺服器同時接受簽發者識別碼、權杖端點 URL 或 PAR 端點 URL。
+
+2025 年 1 月，斯圖加特大學研究團隊揭露了這項模糊規則造成的**受眾注入攻擊（Audience Injection Attack）**（[RFC 10070 §1](https://www.rfc-editor.org/rfc/rfc10070#section-1)，另見 [OAuth 安全最佳實務](/security/oauth-best-practice/)）：
+
+- 依 [RFC 8414 §3.3](https://www.rfc-editor.org/rfc/rfc8414#section-3.3)，用戶端取得[授權伺服器 Metadata](/discovery/authorization-server-metadata/) 後，<strong>必須（MUST）</strong>驗證回應中的 `issuer` 與自己查詢的簽發者識別碼完全一致，但用戶端無法直接驗證中繼資料裡其他端點 URL 的歸屬。
+- 如果用戶端以同一把私鑰對接多個授權伺服器（包含動態探索到的惡意授權伺服器 `A-AS`），`A-AS` 可以在自己的中繼資料中，把誠實授權伺服器 `H-AS` 的權杖端點 URL 填入 `token_endpoint`，同時將另一個需要用戶端認證的端點（例如 PAR 或撤銷端點）指向 `A-AS` 自己。
+- 當舊版用戶端依照「以 `token_endpoint` 作為 `aud`」的習慣，把 `aud` 填成 `H-AS` 權杖端點並送往 `A-AS` 時，`A-AS` 就捕獲了一張能直接拿去 `H-AS` 冒充該用戶端的有效 JWT 斷言。
+
+為了根除這類受眾模糊漏洞，[RFC 10070](https://www.rfc-editor.org/rfc/rfc10070) 做出以下核心更新：
+
+- **強制單一 `aud` 為簽發者識別碼（[§4](https://www.rfc-editor.org/rfc/rfc10070#section-4)、[§5](https://www.rfc-editor.org/rfc/rfc10070#section-5)）**：在 JWT 用戶端認證中，`aud` <strong>必須（MUST）</strong>以授權伺服器的簽發者識別碼（[RFC 8414](https://www.rfc-editor.org/rfc/rfc8414)）作為**唯一值**，權杖端點 URL <strong>絕對不能（MUST NOT）</strong>再被當成 `aud`。授權伺服器<strong>必須（MUST）</strong>具備簽發者識別碼，且<strong>必須（MUST）</strong>拒絕任何未將自身簽發者識別碼作為唯一 `aud` 值的 JWT（包含拒絕多值陣列中夾帶其他目標）。這項強制要求更新了 RFC 7523 §3 與 RFC 9126 §2，亦適用於 `client_secret_jwt`（[§8.2](https://www.rfc-editor.org/rfc/rfc10070#section-8.2)）；另在抽象框架層，[RFC 10070 §2](https://www.rfc-editor.org/rfc/rfc10070#section-2) 也同步將 RFC 7521 §5.1 的受眾說明改為可使用（can be used）簽發者識別碼。
+- **建議明確標示 `typ`（[§4](https://www.rfc-editor.org/rfc/rfc10070#section-4)、[§5](https://www.rfc-editor.org/rfc/rfc10070#section-5)）**：用戶端認證 JWT <strong>應該（SHOULD）</strong>在標頭加入 `"typ": "client-authentication+jwt"`（或特定子規範定義的更具體明確類型），一方面標示用戶端已升級至新版規範，一方面協助防範跨 JWT 混淆（[RFC 8725 §2.8](https://www.rfc-editor.org/rfc/rfc8725#section-2.8)、[§3.11](https://www.rfc-editor.org/rfc/rfc8725#section-3.11)）。不過 RFC 10070 特別指出，核心安全防護來自收緊 `aud`，因此<strong>不建議（NOT RECOMMENDED）</strong>授權伺服器拒絕缺少明確 `typ`、但已符合新版 `aud` 要求的 JWT，以免造成不必要的互通性中斷。
+
+實務上也建議同步補強同一個授權伺服器內的跨端點重放防護。由於 RFC 10070 讓權杖端點、PAR、撤銷與內省等後端端點共用相同的 `aud`（即該伺服器的簽發者識別碼），若未做單次使用檢查，同一張未過期斷言理論上可能在同伺服器的不同端點間被重放。[RFC 7523 §3](https://www.rfc-editor.org/rfc/rfc7523#section-3) 第 7 項對 `jti` 僅為 **MAY**，[§6](https://www.rfc-editor.org/rfc/rfc7523#section-6) 亦明言重放防護屬選用機制；若部署遵循 [OpenID Connect Core 1.0 §9](https://openid.net/specs/openid-connect-core-1_0.html#ClientAuthentication)，該規範則要求斷言<strong>必須（MUST）</strong>包含 `jti` 且僅使用一次（除非雙方另有協商）。因此建議將 `exp` 保持極短效期，並在授權伺服器的**所有端點之間共用 `jti` 去重快取**（[RFC 7521 §8.2](https://www.rfc-editor.org/rfc/rfc7521#section-8.2)）。
+
+<Aside type="caution" title="升級順序：先升級用戶端，再收緊授權伺服器">
+
+[RFC 10070 §6](https://www.rfc-editor.org/rfc/rfc10070#section-6) 提醒，這項更新的相容性並不對稱：已更新的用戶端（送出 `aud` 為簽發者識別碼）通常能與新版及已接受簽發者識別碼的舊版授權伺服器互通；反過來，只送出權杖端點 URL 的舊版用戶端，在授權伺服器啟用嚴格拒絕規則後就會立即驗證失敗。規劃上線時，應先確認或協調用戶端改用簽發者識別碼，再由授權伺服器全面強制執行新版驗證。
+
+</Aside>
+
+## 授權伺服器驗證步驟
+
+授權伺服器在處理 `private_key_jwt` 請求時，應依 [RFC 7523 §3](https://www.rfc-editor.org/rfc/rfc7523#section-3)、[RFC 10070 §4](https://www.rfc-editor.org/rfc/rfc10070#section-4)、[RFC 7519 §7.2](https://www.rfc-editor.org/rfc/rfc7519#section-7.2) 與 [RFC 8725 §3](https://www.rfc-editor.org/rfc/rfc8725#section-3) 執行下列檢查，任一強制條件失敗即拒絕請求：
+
+<Steps>
+  <Step title="確認請求參數與單一認證原則">
+    檢查 `client_assertion_type` 精確等於
+    `urn:ietf:params:oauth:client-assertion-type:jwt-bearer`、`client_assertion`
+    只包含單一 JWT，且請求沒有混用 HTTP Basic、`client_secret` 或同時以 mTLS
+    作為用戶端認證等其他認證機制（注意：[RFC
+    8705](https://www.rfc-editor.org/rfc/rfc8705) 的憑證綁定存取權杖與 mTLS
+    用戶端認證各自獨立，可與 `private_key_jwt` 搭配使用；單一認證原則見 [RFC
+    6749 §2.3](https://www.rfc-editor.org/rfc/rfc6749#section-2.3)、[RFC 7521
+    §4.2.1](https://www.rfc-editor.org/rfc/rfc7521#section-4.2.1)、[RFC 7523
+    §2.2](https://www.rfc-editor.org/rfc/rfc7523#section-2.2)）。
+  </Step>
+  <Step title="解析 JWT 並驗證標頭演算法與類型">
+    依 [RFC 7519 §7.2](https://www.rfc-editor.org/rfc/rfc7519#section-7.2)
+    驗證精簡 JWS 結構與 UTF-8 JSON 格式。確認標頭中的 `alg` 屬於伺服器為
+    `private_key_jwt` 開放的非對稱演算法允許清單（絕不接受 `none` 或 `HS256`
+    等對稱演算法，[RFC 8725
+    §3.1](https://www.rfc-editor.org/rfc/rfc8725#section-3.1)、[§3.2](https://www.rfc-editor.org/rfc/rfc8725#section-3.2)）。對於
+    `typ` 標頭，依 [RFC 10070
+    §4](https://www.rfc-editor.org/rfc/rfc10070#section-4) 不建議因缺少 `typ`
+    或僅為泛用的 `JWT` 而拒絕請求；僅當 `typ` 明確標示為其他用途的類型（例如
+    `at+jwt`）而非
+    `client-authentication+jwt`（或特定子規範定義的用戶端認證類型）時才予以拒絕。
+  </Step>
+  <Step title="驗證 iss、sub 與用戶端註冊身分">
+    確認 `iss` 與 `sub` 皆存在，且 `sub` 等於用戶端的 `client_id`（自簽斷言時
+    `iss` 亦須等於 `client_id`，以 [RFC 3986
+    §6.2.1](https://www.rfc-editor.org/rfc/rfc3986#section-6.2.1)
+    精確字串比對）。若表單另含 `client_id` 參數，<strong>必須（MUST）</strong>
+    與斷言識別的用戶端相符（[RFC 7521
+    §4.2](https://www.rfc-editor.org/rfc/rfc7521#section-4.2)）。同時確認該用戶端確實已註冊使用
+    `private_key_jwt` 認證方式。
+  </Step>
+  <Step title="取得用戶端專屬公鑰並驗證簽章">
+    只從該 `client_id` 預先註冊的 `jwks_uri` 或 `jwks` 載入公鑰，
+    <strong>絕對不能</strong>盲目跟隨 JWT 標頭中由用戶端帶入的 `jku` 或 `x5u`
+    網址（防止 SSRF），且在以 `kid` 查詢金鑰前須妥善檢查輸入（[RFC 8725
+    §3.8](https://www.rfc-editor.org/rfc/rfc8725#section-3.8)、[§3.10](https://www.rfc-editor.org/rfc/rfc8725#section-3.10)）。確認所選公鑰只綁定單一允許演算法並完成
+    JWS 簽章驗證；簽章不符<strong>必須（MUST）</strong>拒絕（[RFC 7523
+    §3](https://www.rfc-editor.org/rfc/rfc7523#section-3) 第 9 項、[RFC 8725
+    §3.1](https://www.rfc-editor.org/rfc/rfc8725#section-3.1)、[§3.3](https://www.rfc-editor.org/rfc/rfc8725#section-3.3)）。
+  </Step>
+  <Step title="以精確字串比對嚴格驗證 aud">
+    確認 `aud` 僅包含授權伺服器自身的簽發者識別碼作為唯一值，以 [RFC 3986
+    §6.2.1](https://www.rfc-editor.org/rfc/rfc3986#section-6.2.1)
+    精確字串比對（區分大小寫、不做路徑正規化）；不符合
+    <strong>必須（MUST）</strong>拒絕（[RFC 10070
+    §4](https://www.rfc-editor.org/rfc/rfc10070#section-4)）。
+  </Step>
+  <Step title="驗證時間窗口（exp、nbf、iat）">
+    確認 `exp`
+    存在且尚未過期（可容許少量時鐘偏移，通常數十秒至數分鐘內），並依政策拒絕
+    `exp` 設在過遠未來的斷言。若存在 `nbf`，目前時間早於 `nbf` 時
+    <strong>絕對不能（MUST NOT）</strong>接受；若存在
+    `iat`，可拒絕過於久遠的簽發時間（[RFC 7523
+    §3](https://www.rfc-editor.org/rfc/rfc7523#section-3) 第 4 至 6 項）。
+  </Step>
+  <Step title="檢查 jti 防重放">
+    對要求單次使用的部署（如遵循 [OpenID Connect Core 1.0
+    §9](https://openid.net/specs/openid-connect-core-1_0.html#ClientAuthentication)
+    或高安全性設定檔），確認 `jti`
+    存在且尚未在該授權伺服器的全端點去重快取中出現；驗證通過後將 `(client_id,
+    jti)` 寫入快取直到
+    `exp`（加計時鐘偏移寬限）過期，以防止同端點與跨端點重放（[RFC 7521
+    §8.2](https://www.rfc-editor.org/rfc/rfc7521#section-8.2)、[RFC 7523
+    §6](https://www.rfc-editor.org/rfc/rfc7523#section-6)）。
+  </Step>
+</Steps>
+
+### 驗證失敗的錯誤回應
+
+依據 [RFC 7521 §4.2.1](https://www.rfc-editor.org/rfc/rfc7521#section-4.2.1) 與 [RFC 7523 §3.2](https://www.rfc-editor.org/rfc/rfc7523#section-3.2)，只要用戶端認證 JWT 因任何理由無效（包含過期、簽章錯誤、`aud` 不符、`jti` 重複或混用多種認證方式），授權伺服器都<strong>必須（MUST）</strong>依 [RFC 6749 §5.2](https://www.rfc-editor.org/rfc/rfc6749#section-5.2) 回傳 `invalid_client` 錯誤碼，而非 `invalid_grant`（`invalid_grant` 用於 JWT 作為授權許可失敗時，見 [RFC 7523 §3.1](https://www.rfc-editor.org/rfc/rfc7523#section-3.1)）：
+
+```http
+HTTP/1.1 400 Bad Request
+Content-Type: application/json
+Cache-Control: no-store
+
+{
+  "error": "invalid_client",
+  "error_description": "Client assertion validation failed"
+}
+```
+
+## 金鑰管理、`jwks_uri` 註冊與零停機輪替
+
+要讓授權伺服器驗證用戶端的 JWT 簽章，用戶端必須先提供自己的公開金鑰（以 [RFC 7517 §5](https://www.rfc-editor.org/rfc/rfc7517#section-5) 定義的 JWK Set 格式表示）。在[動態用戶端註冊（RFC 7591 §2）](/discovery/dynamic-client-registration/)或管理後台設定中，有兩種註冊方式：
+
+- **`jwks_uri`（優先採用）**：指向用戶端以 HTTPS 託管的公開 JWK Set URL，授權伺服器可依需求重新抓取，最適合自動化定期輪替。
+- **`jwks`（內嵌 JSON 物件）**：直接將 JWK Set 寫入用戶端註冊資料，適用於無法公開託管網址的用戶端，但每次輪替金鑰都必須更新註冊資料。
+
+[RFC 7591 §2](https://www.rfc-editor.org/rfc/rfc7591#section-2) 規定，`jwks_uri` 與 `jwks` <strong>絕對不能（MUST NOT）</strong>同時出現在同一份註冊請求或回應中。
+
+### 用戶端 JWK Set 範例
+
+以下是一份處於金鑰輪替過渡期的用戶端 JWK Set（僅包含公開金鑰，<strong>絕不可</strong>包含私鑰參數 `d`；`use: "sig"` 與 `kid` 定義於 [RFC 7517 §4.2](https://www.rfc-editor.org/rfc/rfc7517#section-4.2)、[§4.5](https://www.rfc-editor.org/rfc/rfc7517#section-4.5)）：
+
+```json
+{
+  "keys": [
+    {
+      "kty": "EC",
+      "crv": "P-256",
+      "use": "sig",
+      "alg": "ES256",
+      "kid": "client-key-2026-12",
+      "x": "f83OJ3D2xF1Bg8vub9tLe1gHMzV76e8Tus9uPHvRVEU",
+      "y": "x_FEzRu9m36HLN_tue659LNpXW6pCyStikYjKIWI5a0"
+    },
+    {
+      "kty": "EC",
+      "crv": "P-256",
+      "use": "sig",
+      "alg": "ES256",
+      "kid": "client-key-2026-06",
+      "x": "MKBCTNIcKUSDii11ySs3526iDZ8AiTo7Tu6KPAqv7D4",
+      "y": "4Etl6SRW2YiLUrN5vfvVHuhp7x8PxltmWWlbbM4IFyM"
+    }
+  ]
+}
+```
+
+### 零停機金鑰輪替步驟
+
+參照 [OpenID Connect Core 1.0 §10.1.1](https://openid.net/specs/openid-connect-core-1_0.html#RotateSigKeys)，使用 `jwks_uri` 可依下列四步完成零停機輪替：
+
+<Steps>
+  <Step title="產生新金鑰對並指派唯一的 kid">
+    在密鑰管理服務（KMS／HSM）產生新的非對稱金鑰對，並配置與現有金鑰不重複的
+    `kid`（[RFC 7517 §4.5](https://www.rfc-editor.org/rfc/rfc7517#section-4.5)
+    建議同份 JWK Set 中不同金鑰使用相異的 `kid`）。
+  </Step>
+  <Step title="先將新公鑰加入 jwks_uri，同時保留舊公鑰">
+    將新公鑰附加到 `jwks_uri` 回傳的 `keys`
+    陣列中，此時用戶端仍以舊私鑰簽署請求。建議等候超過授權伺服器的 JWKS
+    快取時間，讓各節點提前看到新公鑰。
+  </Step>
+  <Step title="切換用戶端改用新私鑰與新 kid 簽署">
+    將用戶端設定切換為新私鑰，並在每張 JWT 的 JOSE 標頭填入新
+    `kid`。當授權伺服器遇到尚未快取的新 `kid` 時，會回頭重新抓取 `jwks_uri`
+    完成驗證。
+  </Step>
+  <Step title="保留緩衝期後移除舊公鑰並銷毀舊私鑰">
+    待所有用戶端執行個體均完成切換且在途斷言全數過期後（[OpenID Connect Core 1.0
+    §10.1.1](https://openid.net/specs/openid-connect-core-1_0.html#RotateSigKeys){" "}
+    <strong>應該（SHOULD）</strong>留存剛汰換的公鑰一段合理期間），再從
+    `jwks_uri` 移除舊公鑰並安全銷毀舊私鑰。
+  </Step>
+</Steps>
+
+### 快取與密碼學實作守則
+
+- **防範未知 `kid` 觸發快取擊穿**：授權伺服器遇到未知 `kid` 時應重新抓取 `jwks_uri`，但必須為每個用戶端的重新抓取加上冷卻時間與速率限制，避免攻擊者送出大量隨機 `kid` 觸發上游 HTTP 請求風暴或 DoS。
+- **嚴格區分演算法，杜絕 `HS256` 與 `none`**：依據 [RFC 8725 §2.1](https://www.rfc-editor.org/rfc/rfc8725#section-2.1)、[§3.1](https://www.rfc-editor.org/rfc/rfc8725#section-3.1) 與 [RFC 8414 §2](https://www.rfc-editor.org/rfc/rfc8414#section-2)，驗證端<strong>必須（MUST）</strong>強制白名單演算法並確保每把金鑰只用於單一演算法，絕不能讓 `private_key_jwt` 的公開金鑰被拿去當成 `HS256` 對稱密鑰驗證，也<strong>絕對不能（MUST NOT）</strong>允許 `none`。同時依 [RFC 8725 §3.12](https://www.rfc-editor.org/rfc/rfc8725#section-3.12)，同一簽發者簽發不同用途 JWT 時，各類型的驗證規則<strong>必須（MUST）</strong>互斥；實務上建議為不同用途配置獨立金鑰，避免將簽署 `private_key_jwt` 的金鑰混用於簽署其他用途的 JWT（例如 ID Token 或 Request Object）。
+- **確保簽章亂數品質與跨伺服器金鑰隔離**：使用 ECDSA（如 `ES256`）時，應採用實作決定性 ECDSA 的成熟程式庫或 HSM／KMS，避免可預測亂數導致私鑰外洩（[RFC 8725 §3.2](https://www.rfc-editor.org/rfc/rfc8725#section-3.2)）。若同一用戶端對接多個授權伺服器，建議為每個授權伺服器配置獨立的金鑰對，進一步縮小單一金鑰外洩的影響範圍。
+- **私鑰保管**：私鑰應存放在 KMS、HSM 或受嚴格存取控制的 Secret Manager 中，不可硬編碼在原始碼、容器映像或前端程式中。
+
+## 與其他用戶端認證方式比較
+
+| 認證方式                                                           | 憑證／金鑰類型 | 授權伺服器儲存內容    | 網路傳輸內容          | 輪替與維運特性                                 | 典型適用場景                                               |
+| ------------------------------------------------------------------ | -------------- | --------------------- | --------------------- | ---------------------------------------------- | ---------------------------------------------------------- |
+| `client_secret_basic`／`client_secret_post`（RFC 6749）            | 對稱密鑰       | 共享 `client_secret`  | 靜態密鑰（明文／B64） | 須協調兩端同步更新                             | 一般低風險機密用戶端、舊系統相容                           |
+| `client_secret_jwt`（RFC 7523／OIDC §9）                           | 對稱密鑰       | 共享 `client_secret`  | 短效 HMAC-JWT         | 不傳送明文密鑰，但伺服器仍須保管密鑰           | 無法管理公私鑰卻不想在線上直接送出密鑰的既有環境           |
+| **`private_key_jwt`**（RFC 7523／RFC 10070）                       | 非對稱金鑰對   | 僅存公鑰或 `jwks_uri` | 短效簽章 JWT          | 純 HTTP 層運作，易於透過 `jwks_uri` 零停機輪替 | 現代後端 Web／M2M、高安全性金融／政府 API、CIMD 動態信任   |
+| `tls_client_auth`／`self_signed_tls_client_auth`（mTLS，RFC 8705） | X.509 憑證     | CA 信任鏈或自簽公鑰   | TLS 交握用戶端憑證    | 須反向代理／負載平衡器配合終止或轉遞憑證       | 同時需要憑證綁定存取權杖（Sender-Constrained Token）的環境 |
+
+在實務選型上，有兩組容易混淆的機制值得特別釐清：
+
+- **`private_key_jwt` vs `client_secret_jwt`**：兩者都使用相同的 `client_assertion` 請求參數，且都受 [RFC 10070](https://www.rfc-editor.org/rfc/rfc10070) 的 `aud` 與 `typ` 規則約束（[§8.2](https://www.rfc-editor.org/rfc/rfc10070#section-8.2)）。差別在於 `client_secret_jwt` 是用共享 `client_secret` 的 UTF-8 位元組計算 HMAC（[OpenID Connect Core 1.0 §9](https://openid.net/specs/openid-connect-core-1_0.html#ClientAuthentication)），授權伺服器端仍須保存對稱密鑰，因此不具備非對稱金鑰隔離伺服器外洩風險的優勢。
+- **`private_key_jwt` vs 雙向 TLS（mTLS，[RFC 8705](https://www.rfc-editor.org/rfc/rfc8705)）**：`private_key_jwt` 完全在 HTTP 應用層運作，可以無痛穿過終止 TLS 的反向代理、CDN 與雲端負載平衡器；mTLS 則需要基礎設施層支援用戶端憑證驗證或轉遞，但能一併為核發的存取權杖提供憑證綁定保護（Sender-Constrained Token）。
+
+## 常見錯誤排查
+
+實作 `private_key_jwt` 時，授權伺服器幾乎所有驗證失敗都會回傳 `invalid_client`（[RFC 7523 §3.2](https://www.rfc-editor.org/rfc/rfc7523#section-3.2)）。以下整理最常見的排查方向：
+
+| 常見症狀或原因                                         | 檢查與修正方式                                                                                                                                                                 |
+| ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `aud` 誤填權杖端點 URL 或多／少結尾斜線                | 依 [RFC 10070 §4](https://www.rfc-editor.org/rfc/rfc10070#section-4)，改用授權伺服器 Metadata 的 `issuer` 值並做精確字串比對                                                   |
+| `iss`、`sub` 或表單 `client_id` 不一致                 | 確認 `iss` 與 `sub` 皆等於註冊的 `client_id`；若有附帶表單 `client_id` 參數，必須與 `sub` 完全相同                                                                             |
+| `exp` 已過期、效期過長或主機時鐘偏移                   | 檢查用戶端與伺服器 NTP 校時；每次請求即時簽發短效 JWT（例如 60 秒內），不要跨請求快取舊斷言                                                                                    |
+| 重複使用相同 `jti`                                     | 每次請求重新產生高熵唯一 `jti`（例如 UUIDv4），不要在重試失敗請求時直接重送同一張已簽署的 JWT                                                                                  |
+| `kid` 找不到公鑰或 JWKS 快取未更新                     | 確認 `jwks_uri` 可正常以 HTTPS 讀取且回傳合法 JSON、`kid` 大小寫完全相符，並於切換私鑰前先發布新公鑰                                                                           |
+| 簽章演算法不受支援（或誤用 `HS256`／`none`）           | 檢查授權伺服器 Metadata 的 `token_endpoint_auth_signing_alg_values_supported`（[RFC 8414 §2](https://www.rfc-editor.org/rfc/rfc8414#section-2)），改用伺服器支援的非對稱演算法 |
+| 請求同時夾帶 `Authorization: Basic` 或 `client_secret` | 檢查 HTTP 程式庫或 OAuth SDK 是否預設加上 Basic 認證標頭；單一請求僅保留 `client_assertion` 與 `client_assertion_type`                                                         |
+
+## 參考資料
+
+- [RFC 7521: Assertion Framework for OAuth 2.0 Client Authentication and Authorization Grants](https://www.rfc-editor.org/rfc/rfc7521)
+- [RFC 7522: Security Assertion Markup Language (SAML) 2.0 Profile for OAuth 2.0 Client Authentication and Authorization Grants](https://www.rfc-editor.org/rfc/rfc7522)
+- [RFC 7523: JSON Web Token (JWT) Profile for OAuth 2.0 Client Authentication and Authorization Grants](https://www.rfc-editor.org/rfc/rfc7523)
+- [RFC 10070: Updates to OAuth 2.0 JSON Web Token (JWT) Client Authentication and Assertion-Based Authorization Grants](https://www.rfc-editor.org/rfc/rfc10070)
+- [RFC 6749: The OAuth 2.0 Authorization Framework](https://www.rfc-editor.org/rfc/rfc6749)
+- [RFC 3986: Uniform Resource Identifier (URI): Generic Syntax §6.2.1 - Simple String Comparison](https://www.rfc-editor.org/rfc/rfc3986#section-6.2.1)
+- [RFC 7515: JSON Web Signature (JWS)](https://www.rfc-editor.org/rfc/rfc7515)
+- [RFC 7517: JSON Web Key (JWK)](https://www.rfc-editor.org/rfc/rfc7517)
+- [RFC 7518: JSON Web Algorithms (JWA)](https://www.rfc-editor.org/rfc/rfc7518)
+- [RFC 7519: JSON Web Token (JWT)](https://www.rfc-editor.org/rfc/rfc7519)
+- [RFC 7591: OAuth 2.0 Dynamic Client Registration Protocol §2 - Client Metadata](https://www.rfc-editor.org/rfc/rfc7591#section-2)
+- [RFC 8414: OAuth 2.0 Authorization Server Metadata](https://www.rfc-editor.org/rfc/rfc8414)
+- [RFC 8705: OAuth 2.0 Mutual-TLS Client Authentication and Certificate-Bound Access Tokens](https://www.rfc-editor.org/rfc/rfc8705)
+- [RFC 8725: JSON Web Token Best Current Practices](https://www.rfc-editor.org/rfc/rfc8725)
+- [RFC 9126: OAuth 2.0 Pushed Authorization Requests §2](https://www.rfc-editor.org/rfc/rfc9126#section-2)
+- [RFC 9700: Best Current Practice for OAuth 2.0 Security §2.5 - Client Authentication](https://www.rfc-editor.org/rfc/rfc9700#section-2.5)
+- [OpenID Connect Core 1.0 §9 - Client Authentication & §10.1.1 - Rotation of Asymmetric Signing Keys](https://openid.net/specs/openid-connect-core-1_0.html#ClientAuthentication)
+- [The OAuth 2.1 Authorization Framework (`draft-ietf-oauth-v2-1-18`) §2.4 - Client Authentication](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-18#section-2.4)
+- [OAuth.net: Private Key JWT](https://oauth.net/private-key-jwt/)
