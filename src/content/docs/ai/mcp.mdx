@@ -30,8 +30,8 @@ MCP 授權將協定參與者明確對應至 [OAuth 2.1](/getting-started/oauth-2
 <Aside type="note" title="MCP 2026-07-28 引用草案與最新 IETF 草案的差異">
 MCP `2026-07-28` 版固定引用較早期版本的 IETF 草案，實作時建議同時留意最新草案演進：
 
-- **OAuth 2.1**：MCP 引用 [`draft-ietf-oauth-v2-1-13`](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-13)；本站查證最新為 [`draft-ietf-oauth-v2-1-18`](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-18)（見 [OAuth 2.1](/getting-started/oauth-2-1/)）。新版將存取權杖限制於 HTTP `token68` 語法、整併 RFC 10017（瀏覽器應用）與 RFC 10070（JWT 用戶端認證更新）、明定 `http` 僅允許用於 Loopback 介面重新導向 URI，並於授權端點加入 `invalid_client` 錯誤碼。
-- **Client ID Metadata Document（CIMD）**：MCP 引用 [`draft-ietf-oauth-client-id-metadata-document-00`](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-client-id-metadata-document-00)（其範例仍使用單數 `token_endpoint_auth_method`）；最新草案為 [`draft-ietf-oauth-client-id-metadata-document-03`](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-client-id-metadata-document-03)，已將 `token_endpoint_auth_method` 標為不建議使用而改推陣列型 `token_endpoint_auth_methods_supported`、禁止根路徑 `/` 作為 `client_id`、明定須回傳 HTTP `200 OK` 且不可自動跟隨重新導向，並補齊錯誤分類與 `logo_uri` 預先抓取規範。
+- **OAuth 2.1**：MCP 引用 [`draft-ietf-oauth-v2-1-13`](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-13)；本站查證最新為 [`draft-ietf-oauth-v2-1-18`](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-18)（見 [OAuth 2.1](/getting-started/oauth-2-1/)）。其中最關鍵的實作差異在於 PKCE：`draft-13` 仍有條件允許 `plain` 方法（要求技術可行時使用 `S256`），而 `draft-18` §7.5.2 已明文移除並禁止 `plain`，僅允許 `S256`。此外，`draft-18` 亦將存取權杖限制於 HTTP `token68` 語法、改為引用已正式發布的 RFC 10017（瀏覽器應用）與 RFC 10070（JWT 用戶端認證更新），並於授權端點加入 `invalid_client` 錯誤碼。
+- **[Client ID Metadata Document](/ai/client-id-metadata-document/)（CIMD）**：MCP 引用 [`draft-ietf-oauth-client-id-metadata-document-00`](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-client-id-metadata-document-00)（其範例仍使用單數 `token_endpoint_auth_method`）；最新草案為 [`draft-ietf-oauth-client-id-metadata-document-03`](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-client-id-metadata-document-03)，已將 `token_endpoint_auth_method` 標為不建議使用而改推陣列型 `token_endpoint_auth_methods_supported`、禁止根路徑 `/` 作為 `client_id`、明定須回傳 HTTP `200 OK` 且不可自動跟隨重新導向、補齊暫時性／終結性錯誤分類，並將顯示圖示時的 `logo_uri` 預先抓取由 `-00` 的建議（SHOULD）提升為必要要求（MUST）。
 
 </Aside>
 
@@ -40,34 +40,37 @@ MCP `2026-07-28` 版固定引用較早期版本的 IETF 草案，實作時建議
 以下序列圖整合探索（RFC 9728 與 RFC 8414／OIDC Discovery）、用戶端註冊、授權與呼叫 MCP 工具的完整步驟（對照 [Authorization Flow Steps](https://modelcontextprotocol.io/specification/2026-07-28/basic/authorization#authorization-flow-steps)）：
 
 ```text
-+--------+       +--------+       +--------+       +--------+
-| 用戶端 |       | 瀏覽器 |       |MCP 伺服|       |授權伺服|
-|(Client)|       |  (UA)  |       |  (RS)  |       |  (AS)  |
-+--------+       +--------+       +--------+       +--------+
-    |                |                |                |
-    |--(1) 無權杖呼叫 MCP 端點 ------>|                |
-    |<-(2) 401 + WWW-Authenticate ----|                |
-    |      (resource_metadata, scope) |                |
-    |--(3) GET 受保護資源 Metadata -->|                |
-    |<-(4) authorization_servers -----|                |
-    |                |                |                |
-    |--(5) GET 授權伺服器 Metadata (RFC 8414 / OIDC)-->|
-    |<-(6) AS Metadata (驗證 issuer 與 PKCE 支援) -----|
-    |                |                |                |
-    |--(7) 用戶端註冊 (預先註冊 / CIMD / DCR) -------->|
-    |                |                |                |
-    |--(8) 開啟瀏覽->|--(9) GET /authorize ----------->|
-    |  (PKCE + resource + scope；記錄 issuer)          |
-    |                |<-(10) 302 回呼 (code + iss) ----|
-    |<-(11) 收 code -|  (驗證 iss，RFC 9207)           |
-    |                |                |                |
-    |--(12) POST /token (code + verifier + resource)-->|
-    |<-(13) access_token (+ 選用 refresh_token) -------|
-    |                |                |                |
-    |--(14) POST /mcp (Bearer token)->|                |
-    |<-(15) 驗證受眾與權限後回傳結果 -|                |
-    |                |                |                |
++--------+    +--------+    +------------+    +------------+
+| 用戶端 |    | 瀏覽器 |    | MCP 伺服器 |    | 授權伺服器 |
+|(Client)|    |  (UA)  |    |    (RS)    |    |    (AS)    |
++--------+    +--------+    +------------+    +------------+
+    |             |               |                 |
+    |--(1) 無權杖呼叫 MCP 端點 -->|                 |
+    |<-(2) 401 + WWW-Authenticate |                 |
+    |      (resource_metadata)    |                 |
+    |--(3) GET 資源 Metadata ---->|                 |
+    |<-(4) authorization_servers -|                 |
+    |             |               |                 |
+    |--(5) GET 授權伺服器 Metadata (RFC 8414/OIDC)->|
+    |<-(6) AS Metadata (驗證 issuer 與 PKCE 支援) --|
+    |             |               |                 |
+    |--(7) 用戶端註冊 (預先註冊 / CIMD / DCR) ----->|
+    |             |               |                 |
+    |--(8) 導向 ->|--(9) GET /authorize ----------->|
+    |  (開啟瀏覽器；PKCE + resource + scope；記 iss)|
+    |             |<-(10) 302 回呼 (code + iss) ----|
+    |<-(11) 回呼 -|                                 |
+    |  [用戶端驗證 iss（RFC 9207）]                 |
+    |             |               |                 |
+    |--(12) POST /token (code+verifier+resource) -->|
+    |<-(13) access_token (+ 選用 refresh_token) ----|
+    |             |               |                 |
+    |--(14) POST /mcp (Bearer) -->|                 |
+    |<-(15) 驗證受眾與權限後回傳 -|                 |
+    |             |               |                 |
 ```
+
+> 步驟（7）依所選機制不同而異：採預先註冊時無額外網路請求；採 [Client ID Metadata Document](/ai/client-id-metadata-document/) 時，是授權伺服器於收到 URL 格式的 `client_id` 後主動抓取用戶端託管的 JSON 文件；採 DCR 時則由用戶端向授權伺服器發起註冊請求。
 
 ## 探索機制：RFC 9728 與授權伺服器 Metadata
 
@@ -84,7 +87,7 @@ MCP 伺服器<strong>必須（MUST）</strong>實作 OAuth 2.0 Protected Resourc
 
 ### 第二步：授權伺服器 Metadata（RFC 8414／OIDC Discovery）
 
-MCP 授權伺服器<strong>必須（MUST）</strong>提供 OAuth 2.0 Authorization Server Metadata（[RFC 8414](https://www.rfc-editor.org/rfc/rfc8414)）或 [OpenID Connect Discovery 1.0](https://openid.net/specs/openid-connect-discovery-1_0.html) 至少一種探索機制；MCP 用戶端<strong>必須（MUST）</strong>同時支援兩種，並依簽發者 URL 是否含路徑按順序嘗試（[Authorization Server Metadata Discovery](https://modelcontextprotocol.io/specification/2026-07-28/basic/authorization/authorization-server-discovery#authorization-server-metadata-discovery)）：
+MCP 授權伺服器<strong>必須（MUST）</strong>提供[授權伺服器 Metadata（RFC 8414）](/discovery/authorization-server-metadata/)或 [OpenID Connect Discovery 1.0](https://openid.net/specs/openid-connect-discovery-1_0.html) 至少一種探索機制；MCP 用戶端<strong>必須（MUST）</strong>同時支援兩種，並依簽發者 URL 是否含路徑按順序嘗試（[Authorization Server Metadata Discovery](https://modelcontextprotocol.io/specification/2026-07-28/basic/authorization/authorization-server-discovery#authorization-server-metadata-discovery)）：
 
 | 簽發者 URL 形式                        | 用戶端必須依序嘗試的探索端點                                                                                                                |
 | -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -101,7 +104,7 @@ MCP 授權伺服器<strong>必須（MUST）</strong>提供 OAuth 2.0 Authorizati
 發起授權流程前，MCP 用戶端<strong>必須（MUST）</strong>取得 `client_id`。MCP 定義了三種註冊機制，若用戶端同時支援多種方式，<strong>應該（SHOULD）</strong>依以下優先順序選擇（[Client Registration](https://modelcontextprotocol.io/specification/2026-07-28/basic/authorization/client-registration)）：
 
 1. **預先註冊（Pre-registration）**：若用戶端已持有該授權伺服器的靜態憑證（寫死於設定或由使用者手動輸入），優先採用。MCP 用戶端<strong>應該（SHOULD）</strong>支援靜態憑證選項。
-2. **Client ID Metadata Document（CIMD）**：若授權伺服器在 metadata 宣告 `client_id_metadata_document_supported: true`，即優先使用 CIMD。MCP 用戶端與授權伺服器<strong>應該（SHOULD）</strong>支援此機制——以用戶端自管的 HTTPS URL 作為 `client_id` 指向含 `client_id`、`client_name`、`redirect_uris` 等欄位的 JSON 文件，解決無事前關係的常見場景。
+2. **[Client ID Metadata Document](/ai/client-id-metadata-document/)（CIMD）**：若授權伺服器在 metadata 宣告 `client_id_metadata_document_supported: true`，即優先使用 CIMD。MCP 用戶端與授權伺服器<strong>應該（SHOULD）</strong>支援此機制——以用戶端自管的 HTTPS URL 作為 `client_id` 指向含 `client_id`、`client_name`、`redirect_uris` 等欄位的 JSON 文件，解決無事前關係的常見場景。
 3. **動態用戶端註冊（DCR，[RFC 7591](https://www.rfc-editor.org/rfc/rfc7591)，已不建議使用）**：僅當授權伺服器不支援 CIMD 但提供 `registration_endpoint` 時作為備案。
 4. **提示使用者輸入**：若以上皆不適用，由使用者手動提供用戶端資訊。
 
@@ -109,15 +112,13 @@ MCP 授權伺服器<strong>必須（MUST）</strong>提供 OAuth 2.0 Authorizati
   type="caution"
   title="DCR 在 MCP 2026-07-28 已標記為不建議使用（Deprecated）"
 >
-  動態用戶端註冊（RFC 7591）在 MCP `2026-07-28` 版已正式標為棄用，依 MCP
-  功能生命週期政策僅保留至少 12 個月以維持對舊授權伺服器的向下相容；新實作應採用
-  Client ID Metadata Document（[Dynamic Client
-  Registration](https://modelcontextprotocol.io/specification/2026-07-28/basic/authorization/client-registration#dynamic-client-registration)）。若仍需使用
-  DCR，MCP 用戶端<strong>必須（MUST）</strong>提供適當的
-  `application_type`（原生／桌面／CLI／本機 Web 應用
-  <strong>應該（SHOULD）</strong>用 `"native"`，遠端 Web 應用
-  <strong>應該（SHOULD）</strong>用 `"web"`），避免支援 OIDC 的伺服器預設為
-  `"web"` 而拒絕本機重新導向 URI。
+動態用戶端註冊（RFC 7591）在 MCP `2026-07-28` 版已正式標為棄用，依 MCP 功能生命週期政策於該版發布後至少保留 12 個月，之後才可能移除；新實作應採用 [Client ID Metadata Document](/ai/client-id-metadata-document/)（[Dynamic Client Registration](https://modelcontextprotocol.io/specification/2026-07-28/basic/authorization/client-registration#dynamic-client-registration)）。
+
+若仍需使用 DCR，MCP 用戶端<strong>必須（MUST）</strong>提供適當的 `application_type`（避免支援 OIDC 的伺服器預設為 `"web"` 而拒絕本機重新導向 URI）：
+
+- 原生、桌面、CLI 與本機 Web 應用：<strong>應該（SHOULD）</strong>使用 `"native"`。
+- 遠端 Web 應用：<strong>應該（SHOULD）</strong>使用 `"web"`。
+
 </Aside>
 
 ### 授權伺服器綁定
@@ -126,10 +127,10 @@ MCP 授權伺服器<strong>必須（MUST）</strong>提供 OAuth 2.0 Authorizati
 
 ## 權杖受眾綁定、安全要求與禁止 Token Passthrough
 
-### 通訊安全、PKCE 與防範混淆攻擊（RFC 9207）
+### 通訊安全、PKCE 與防範混淆攻擊（Mix-Up Attack，RFC 9207）
 
-- **HTTPS 與 PKCE**：所有授權伺服器端點<strong>必須（MUST）</strong>透過 HTTPS 提供；所有重新導向 URI <strong>必須（MUST）</strong>為 `localhost` 或使用 HTTPS（[Communication Security](https://modelcontextprotocol.io/specification/2026-07-28/basic/authorization/security-considerations#communication-security)；實務上桌面／本機應用亦建議留意[行動與原生應用程式](/app-types/native-apps/)對 Loopback IP 的建議）。MCP 用戶端<strong>必須（MUST）</strong>實作 [PKCE](/grant-types/pkce/)，技術可行時<strong>必須（MUST）</strong>使用 `S256`（OAuth 2.1 最新草案已移除 `plain`）。
-- **驗證授權回應中的 `iss`（[RFC 9207](https://www.rfc-editor.org/rfc/rfc9207)）**：導向瀏覽器前，用戶端<strong>必須（MUST）</strong>把已驗證授權伺服器 metadata 中的 `issuer` 與當次 PKCE `code_verifier`（及 `state`）存放在同一筆請求紀錄中。授權伺服器<strong>應該（SHOULD）</strong>在授權回應（含錯誤回應）帶上 `iss`，有回傳時<strong>必須（MUST）</strong>在 metadata 宣告 `authorization_response_iss_parameter_supported: true`（[Authorization Response Validation](https://modelcontextprotocol.io/specification/2026-07-28/basic/authorization#authorization-response-validation)）。收到回應後、送出授權碼前，用戶端<strong>必須（MUST）</strong>依 [RFC 9207 §2.4](https://www.rfc-editor.org/rfc/rfc9207#section-2.4) 驗證：metadata 宣告 `true` 但缺 `iss` 時拒絕；只要回應有 `iss`（無論 metadata 是否宣告）即以 [RFC 3986 §6.2.1](https://www.rfc-editor.org/rfc/rfc3986#section-6.2.1) 簡單字串比對且<strong>絕對不能（MUST NOT）</strong>預先正規化。若比對失敗，連錯誤回應的 `error`、`error_description` 或 `error_uri` 都<strong>絕對不能（MUST NOT）</strong>採用或顯示。
+- **HTTPS 與 PKCE**：所有授權伺服器端點<strong>必須（MUST）</strong>透過 HTTPS 提供；所有重新導向 URI <strong>必須（MUST）</strong>為 `localhost` 或使用 HTTPS（[Communication Security](https://modelcontextprotocol.io/specification/2026-07-28/basic/authorization/security-considerations#communication-security)；實務上桌面／本機應用亦建議留意[行動與原生應用程式](/app-types/native-apps/)對 Loopback IP 的建議）。MCP 用戶端<strong>必須（MUST）</strong>實作 [PKCE](/grant-types/pkce/)，依 MCP 引用的 `draft-13` 在技術可行時<strong>必須（MUST）</strong>使用 `S256`（最新 OAuth 2.1 `draft-18` §7.5.2 已明文禁止 `plain`）。
+- **驗證授權回應中的 `iss`（[RFC 9207](https://www.rfc-editor.org/rfc/rfc9207)）**：為防禦<strong>混淆攻擊（Mix-Up Attack）</strong>（另見 [OAuth 2.0 安全最佳實務](/security/oauth-best-practice/)），導向瀏覽器前用戶端<strong>必須（MUST）</strong>把已驗證授權伺服器 metadata 中的 `issuer` 與當次 PKCE `code_verifier`（及 `state`）存放在同一筆請求紀錄中。授權伺服器<strong>應該（SHOULD）</strong>在授權回應（含錯誤回應）帶上 `iss`，有回傳時<strong>必須（MUST）</strong>在 metadata 宣告 `authorization_response_iss_parameter_supported: true`（[Authorization Response Validation](https://modelcontextprotocol.io/specification/2026-07-28/basic/authorization#authorization-response-validation)）。收到回應後、送出授權碼前，用戶端<strong>必須（MUST）</strong>依 [RFC 9207 §2.4](https://www.rfc-editor.org/rfc/rfc9207#section-2.4) 處理四種情境：metadata 宣告 `true` 但缺 `iss` 時拒絕；只要回應有 `iss`（無論 metadata 是否宣告）即以 [RFC 3986 §6.2.1](https://www.rfc-editor.org/rfc/rfc3986#section-6.2.1) 簡單字串比對且<strong>絕對不能（MUST NOT）</strong>預先正規化；若 metadata 未宣告支援（`false` 或省略）且回應也未含 `iss`，則可繼續後續流程。若比對失敗，連錯誤回應的 `error`、`error_description` 或 `error_uri` 都<strong>絕對不能（MUST NOT）</strong>採用或顯示。
 
 ### 權杖受眾綁定（Resource Indicators，RFC 8707）
 
@@ -143,7 +144,7 @@ MCP 用戶端<strong>必須（MUST）</strong>實作 Resource Indicators（[RFC 
 ### 嚴格禁止 Token Passthrough（權杖透傳）
 
 <strong>權杖透傳（Token Passthrough）</strong>是一種危險的反模式：MCP
-伺服器沒有驗證存取權杖是否以自己為受眾，就直接接受用戶端送來的權杖，甚至原封不動轉傳給上游或下游
+伺服器未驗證存取權杖是否以自己為受眾，便直接接受用戶端送來的權杖並轉傳給上游或下游
 API（[Security Best Practices — Token
 Passthrough](https://modelcontextprotocol.io/docs/2026-07-28/tutorials/security/security_best_practices#token-passthrough)）。
 
@@ -151,9 +152,9 @@ MCP 規格對此設下明確禁令（[Token Handling](https://modelcontextprotoc
 
 - MCP 用戶端<strong>絕對不能（MUST NOT）</strong>將非該 MCP 伺服器之授權伺服器核發的權杖送給 MCP 伺服器。
 - MCP 伺服器<strong>必須（MUST）</strong>僅接受對自身資源有效的權杖，<strong>絕對不能（MUST NOT）</strong>接受或轉傳任何其他權杖。
-- 若 MCP 伺服器需要呼叫上游 API，它本身應扮演該上游 API 的 OAuth 用戶端，向該上游授權伺服器另行取得獨立的存取權杖，<strong>絕對不能（MUST NOT）</strong>把從 MCP 用戶端收到的權杖透傳給上游 API。
+- 若 MCP 伺服器需要呼叫上游 API，它本身可以扮演該上游 API 的 OAuth 用戶端，向該上游授權伺服器另行取得獨立的存取權杖，但<strong>絕對不能（MUST NOT）</strong>把從 MCP 用戶端收到的權杖透傳給上游 API。
 
-禁止權杖透傳的原因包含：避免攻擊者將他處取得或外洩的權杖拿來存取 MCP 伺服器、防止繞過速率限制與稽核日誌（下游 API 會無法區分實際來源身分），以及避免造成混淆代理人（Confused Deputy）漏洞。此外，在代理架構中，使用靜態 `client_id` 的 MCP 代理伺服器在將動態註冊用戶端的請求轉往第三方授權伺服器之前，<strong>必須（MUST）</strong>先就該動態用戶端取得使用者同意（[Confused Deputy Problem](https://modelcontextprotocol.io/specification/2026-07-28/basic/authorization/security-considerations#confused-deputy-problem)）。
+禁止權杖透傳的原因包含：避免攻擊者將他處取得或外洩的權杖拿來存取 MCP 伺服器、防止繞過速率限制與稽核日誌（下游 API 會無法區分實際來源身分），以及避免造成<strong>混淆代理人（Confused Deputy）</strong>漏洞。此外，在代理架構中，使用靜態 `client_id` 的 MCP 代理伺服器在將動態註冊用戶端的請求轉往第三方授權伺服器之前，<strong>必須（MUST）</strong>先就該動態用戶端取得使用者同意（[Confused Deputy Problem](https://modelcontextprotocol.io/specification/2026-07-28/basic/authorization/security-considerations#confused-deputy-problem)）。
 
 ### 更新權杖（Refresh Token）指引
 

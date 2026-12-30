@@ -89,7 +89,7 @@ CLI 向授權伺服器取得 `user_code` 與 `verification_uri`，印在終端�
 | 兩種環境都要支援                                               | 預設 loopback，偵測到無法開瀏覽器或開埠時，改用裝置授權流程                                    | 常見做法；授權伺服器必須兩種流程都支援                           |
 | 沒有人在場的自動化（CI/CD、排程）                              | 兩條路都不適合；改用[用戶端憑證流程](/grant-types/client-credentials/)或平台提供的工作負載身分 | 兩條路都需要使用者互動                                           |
 
-選擇時還要考慮授權伺服器的支援：不是所有授權伺服器都支援 RFC 8628，也不是所有都允許任意埠的 loopback 重新導向 URI。RFC 8252 §7 要求授權伺服器<strong>必須（MUST）</strong>提供三種重新導向方式給原生應用程式，所以 loopback 通常可用；RFC 8628 的支援則是可選的，可從授權伺服器 metadata 的 `device_authorization_endpoint` 偵測（[RFC 8628 §4](https://www.rfc-editor.org/rfc/rfc8628#section-4)）。
+選擇時還要考慮授權伺服器的支援：不是所有授權伺服器都支援 RFC 8628，也不是所有都允許任意埠的 loopback 重新導向 URI。RFC 8252 §7 要求授權伺服器<strong>必須（MUST）</strong>提供三種重新導向方式給原生應用程式，所以 loopback 通常可用；RFC 8628 的支援則是可選的，可從[授權伺服器 metadata](/discovery/authorization-server-metadata/) 的 `device_authorization_endpoint` 偵測（[RFC 8628 §4](https://www.rfc-editor.org/rfc/rfc8628#section-4)）。
 
 ## 權杖的儲存與更新
 
