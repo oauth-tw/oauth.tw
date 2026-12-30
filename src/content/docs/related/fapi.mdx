@@ -1,0 +1,229 @@
+---
+title: FAPI 2.0
+description: OpenID Foundation 高安全性 OAuth 2.0 API 設定檔（FAPI 2.0）：攻擊者模型、核心安全要求（PAR、PKCE、mTLS／DPoP、private_key_jwt、iss）、完整流程圖、與 FAPI 1.0 差異及 Message Signing 延伸
+sidebar:
+  order: 1
+  label: FAPI 2.0
+---
+
+> 本文依據 OpenID Foundation **FAPI 2.0 Security Profile**（Final，2025 年 2 月 22 日）、**FAPI 2.0 Attacker Model**（Final，2025 年 2 月 22 日）與 **FAPI 2.0 Message Signing**（Final，2025 年 9 月 25 日），並參考 OpenID Connect Core 1.0、OpenID Connect Discovery 1.0、JARM（Final，2022 年 11 月 9 日）、FAPI 1.0（Part 1 Baseline／Part 2 Advanced）、FAPI 2.0 Http Signatures（Draft，2026 年 6 月 26 日）、ISO/IEC Directives, Part 2、`draft-ietf-oauth-v2-1-18`、BCP 195、RFC 6749、RFC 6750、RFC 6797、RFC 7523、RFC 7591、RFC 7592、RFC 7636、RFC 7662、RFC 8252、RFC 8414、RFC 8659、RFC 8705、RFC 8725、RFC 9101、RFC 9126、RFC 9207、RFC 9396、RFC 9421、RFC 9449、RFC 9525、RFC 9700、RFC 9701 與 RFC 9864，內容查證於 2026 年 12 月。
+
+**FAPI 2.0**（Financial-grade API 2.0）是由 OpenID Foundation FAPI 工作小組制定的高安全性 OAuth 2.0 API 安全設定檔（Security Profile）。這套設定檔最初為金融與開放銀行（Open Banking）場景設計，現已定位為通用的高價值 API 防護標準，同樣適用於醫療保健（e-Health）、電子化政府（e-Government）與高敏個人資料交換等場景（[FAPI 2.0 Security Profile Introduction](https://openid.net/specs/fapi-security-profile-2_0-final.html#section-note.2)）。
+
+FAPI 2.0 核心規範分為三份皆已進入 **Final** 狀態的文件：
+
+- **[FAPI 2.0 Security Profile](https://openid.net/specs/fapi-security-profile-2_0-final.html)**（2025 年 2 月 22 日 Final）：定義授權伺服器（Authorization Server）、機密用戶端（Confidential Client）與資源伺服器（Resource Server）之間核發與使用[綁定發送者的權杖](/tokens/access-tokens/)（Sender-Constrained Token）的強制規則。
+- **[FAPI 2.0 Attacker Model](https://openid.net/specs/fapi-attacker-model-2_0-final.html)**（2025 年 2 月 22 日 Final）：明確界定安全目標、攻擊者能力與系統邊界，作為 Security Profile 設計與形式化安全證明（Formal Security Analysis）的依據。
+- **[FAPI 2.0 Message Signing](https://openid.net/specs/fapi-message-signing-2_0-final.html)**（2025 年 9 月 25 日 Final）：在 Security Profile 之上補充應用層訊息簽章規則，以提供法規或爭議稽核所需的不可否認性（Non-repudiation）。
+
+<Aside type="note" title="僅適用機密用戶端，且採用 ISO 規範用語">
+
+依 [FAPI 2.0 Security Profile §1](https://openid.net/specs/fapi-security-profile-2_0-final.html#section-1) 與 [§5.1.1](https://openid.net/specs/fapi-security-profile-2_0-final.html#section-5.1.1)，工作小組目前尚未認定有任何機制能讓公開用戶端（Public Client）達到同等防護等級，因此 **FAPI 2.0 僅支援機密用戶端**，公開用戶端不在本設定檔範圍內。另外，FAPI 2.0 文件採用 [ISO/IEC Directives, Part 2](https://www.iso.org/sites/directives/current/part2/index.xhtml) 規範關鍵字（`shall`、`shall not`、`should`、`may`），下文對應標記為「必須（shall）」、「不得（shall not）」與「應該（should）」。
+
+</Aside>
+
+## 適用情境與 FAPI 2.0 攻擊者模型
+
+基礎的 [OAuth 2.0（RFC 6749）](https://www.rfc-editor.org/rfc/rfc6749)為了涵蓋各種應用型態，保留了大量彈性與選用擴充；即便參考 [OAuth 2.1](/getting-started/oauth-2-1/)（`draft-ietf-oauth-v2-1-18`）或 [OAuth 安全最佳實務（RFC 9700）](/security/oauth-best-practice/)，生態系在用戶端認證（Client Authentication）、權杖綁定、演算法清單與中繼資料驗證上仍存有取捨空間。面對轉帳、醫療紀錄與政府身分資料等高風險 API，單靠零散補丁難以保證跨機構互通與邏輯嚴密。
+
+因此，[FAPI 2.0 Attacker Model §5](https://openid.net/specs/fapi-attacker-model-2_0-final.html#section-5) 先確立三項明確的安全目標：
+
+1. **授權（Authorization，[§5.2](https://openid.net/specs/fapi-attacker-model-2_0-final.html#section-5.2)）**：任何攻擊者皆無法取得並使用存取權杖（Access Token）存取他人（非攻擊者自身）的受保護資源。
+2. **身分驗證（Authentication，[§5.3](https://openid.net/specs/fapi-attacker-model-2_0-final.html#section-5.3)）**：搭配 OpenID Connect 時，任何攻擊者皆無法取得並使用他人的 ID Token 在用戶端（Client）冒充他人登入。
+3. **工作階段完整性（Session Integrity，[§5.4](https://openid.net/specs/fapi-attacker-model-2_0-final.html#section-5.4)）**：任何攻擊者皆無法透過 CSRF 或工作階段調換（Session Swapping）等手法，誘使資源擁有者（Resource Owner）在用戶端登入至攻擊者帳號或誤用攻擊者的資源。
+
+為了確保這些目標在未知攻擊變體下依然成立，FAPI 2.0 不只針對單一威脅修補，而是假設下列攻擊者類別可任意組合並協同合作，並以形式化模型驗證安全性質（[FAPI 2.0 Attacker Model §7](https://openid.net/specs/fapi-attacker-model-2_0-final.html#section-7)、[§9](https://openid.net/specs/fapi-attacker-model-2_0-final.html#section-9)）：
+
+| 攻擊者類別 | 定義與假設能力（[FAPI 2.0 Attacker Model §7](https://openid.net/specs/fapi-attacker-model-2_0-final.html#section-7)）                                                      | 主要對應防線                                                                                          |
+| ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| **A1**     | **Web 攻擊者**（[§7.2](https://openid.net/specs/fapi-attacker-model-2_0-final.html#section-7.2)）：控制網際網路端點、竄改自身訊息、誘導點擊連結                            | 強制 PAR、PKCE（`S256`）、單次短效授權碼（Authorization Code）、禁用開放重新導向器（Open Redirector） |
+| **A1a**    | **以授權伺服器身分參與的 Web 攻擊者**（[§7.3](https://openid.net/specs/fapi-attacker-model-2_0-final.html#section-7.3)）：可重放並導流至誠實 AS                            | 權威中繼資料探索、授權回應強制驗證 `iss`（RFC 9207）、`aud` 嚴格比對                                  |
+| **A2**     | **網路攻擊者**（[§7.4](https://openid.net/specs/fapi-attacker-model-2_0-final.html#section-7.4)）：控制網路節點，可攔截、阻斷與竄改封包                                    | 全端點強制 TLS 1.2+（BCP 195）、RFC 9525 憑證驗證、HSTS、建議 DNSSEC／CAA                             |
+| **A3a**    | **授權端點（Authorization Endpoint）被動讀取者**（[§7.5](https://openid.net/specs/fapi-attacker-model-2_0-final.html#section-7.5)）：可讀取前端授權請求（如歷史紀錄／APP） | 透過已認證 PAR 隱藏請求內容，前端 URL 僅留 `client_id` 與短效 `request_uri`                           |
+| **A4**     | **權杖端點（Token Endpoint）讀寫者**（[§7.6](https://openid.net/specs/fapi-attacker-model-2_0-final.html#section-7.6)）：誘使用戶端連線至非誠實權杖端點                    | 僅自 FAPI 1.0 參考保留；FAPI 2.0 強制透過受保護的權威中繼資料探索故不適用                             |
+| **A5**     | **資源伺服器被動讀取者**（[§7.7](https://openid.net/specs/fapi-attacker-model-2_0-final.html#section-7.7)）：可讀取已處理資源請求（如代理日誌）                            | 強制 mTLS 或 DPoP 綁定發送者的權杖，使外洩的權杖字串無法獨立重放                                      |
+
+需特別留意系統邊界（[FAPI 2.0 Attacker Model §6](https://openid.net/specs/fapi-attacker-model-2_0-final.html#section-6)、[§8](https://openid.net/specs/fapi-attacker-model-2_0-final.html#section-8)）：此模型假設底層 TLS 未遭破解、JWKS 金鑰分發正常、終端使用者瀏覽器與作業系統未遭入侵，且密碼學金鑰未因人為疏失外洩。若前端授權回應（Authorization Response）本身外洩，任何基於瀏覽器重新導向的協定都可能遭受瀏覽器調換攻擊（Browser-Swapping Attacks，見 [Security Profile §6.5](https://openid.net/specs/fapi-security-profile-2_0-final.html#section-6.5)）。此外，為避免實作落差破壞形式化安全保證，[Security Profile §6.6](https://openid.net/specs/fapi-security-profile-2_0-final.html#section-6.6) 明確建議部署採用通過 OpenID Foundation 認證（Certification）的實作。
+
+## FAPI 2.0 Security Profile 核心要求
+
+[FAPI 2.0 Security Profile §5](https://openid.net/specs/fapi-security-profile-2_0-final.html#section-5) 將 OAuth 2.0 的選用安全機制收斂為一組強制基線，且衍生子設定檔<strong>不得（shall not）</strong>移除或覆寫其中任何強制行為（[§5.1.2](https://openid.net/specs/fapi-security-profile-2_0-final.html#section-5.1.2)）：
+
+| 安全面向                     | FAPI 2.0 強制基線                                                                                           | 依據規範與站內詳解                                                                                                                                        |
+| ---------------------------- | ----------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 授權類型（Grant Type）與流程 | 授權端點流程限 `response_type=code`＋[PKCE](/grant-types/pkce/) `S256`；拒絕 `password`；亦支援其他授權類型 | [RFC 6749](https://www.rfc-editor.org/rfc/rfc6749)、[RFC 7636](https://www.rfc-editor.org/rfc/rfc7636)                                                    |
+| 授權請求保護                 | 強制已認證的 [PAR](/security/pushed-authorization-requests/)；前端僅傳 `client_id` 與 `request_uri`         | [RFC 9126](https://www.rfc-editor.org/rfc/rfc9126)                                                                                                        |
+| 用戶端認證                   | 僅限 [`private_key_jwt`](/security/private-key-jwt/) 或 [mTLS](/security/mtls/)；禁止 `client_secret`       | [RFC 7523](https://www.rfc-editor.org/rfc/rfc7523)／OIDC Core §9、[RFC 8705 §2](https://www.rfc-editor.org/rfc/rfc8705#section-2)                         |
+| 綁定發送者的權杖             | 強制 [mTLS](/security/mtls/) 或 [DPoP](/security/dpop/)；禁止一般 Bearer 權杖                               | [RFC 8705](https://www.rfc-editor.org/rfc/rfc8705)、[RFC 9449](https://www.rfc-editor.org/rfc/rfc9449)                                                    |
+| Mix-Up 防護                  | 強制中繼資料探索與授權回應 `iss` 參數比對                                                                   | [RFC 8414](/discovery/authorization-server-metadata/)、[RFC 9207](/extensions/issuer-identification/)                                                     |
+| 傳輸層與密碼學               | TLS 1.2+（BCP 195）、RFC 9525；JWT 僅許 `PS256`、`ES256`、`EdDSA`（Ed25519）或 `Ed25519`（RFC 9864）        | [BCP 195](https://www.rfc-editor.org/info/bcp195)、[RFC 8725](https://www.rfc-editor.org/rfc/rfc8725)、[RFC 9864](https://www.rfc-editor.org/rfc/rfc9864) |
+
+### 1. 授權碼流程與 PKCE（`S256`）
+
+對所有透過授權端點進行的流程（[§5.3.2.2](https://openid.net/specs/fapi-security-profile-2_0-final.html#section-5.3.2.2)、[§5.3.3.2](https://openid.net/specs/fapi-security-profile-2_0-final.html#section-5.3.3.2)）：
+
+- **授權端點僅限授權碼流程**：凡透過授權端點進行的流程，授權伺服器<strong>必須（shall）</strong>要求 `response_type` 為 `code`，不允許 Implicit 或在前端回傳 ID Token 的 Hybrid 流程（例如 `code id_token`）；同時授權伺服器<strong>必須（shall）</strong>拒絕資源擁有者密碼憑證授權（`password`，[§5.3.2.1](https://openid.net/specs/fapi-security-profile-2_0-final.html#section-5.3.2.1)）。至於不經授權端點的其他授權類型（例如 `client_credentials` 或 Client-Initiated Backchannel Authentication（CIBA）），只要遵循 §5.3.2.1 的一般要求仍可搭配使用（[§5.3.2.1 Note 2](https://openid.net/specs/fapi-security-profile-2_0-final.html#section-5.3.2.1)，規格並註記當時僅授權碼與 CIBA 流程已完成詳細安全分析）。若需於後端權杖回應提供已驗證使用者識別碼，授權伺服器<strong>必須（shall）</strong>支援 [OpenID Connect Core 1.0](/oidc/core/)（[§5.3.2.3](https://openid.net/specs/fapi-security-profile-2_0-final.html#section-5.3.2.3)）。
+- **強制 PKCE `S256`**：雙方<strong>必須（shall）</strong>使用 [PKCE（RFC 7636）](/grant-types/pkce/)並指定 `code_challenge_method=S256`。用戶端須為每次授權請求產生專屬 challenge 並安全綁定至發起流程的使用者代理，因此 FAPI 2.0 直接由 PKCE 承擔 CSRF 防護，`state` 參數不再負責 CSRF 防護，僅留給應用程式狀態使用（[§5.3.2.2 Note 4](https://openid.net/specs/fapi-security-profile-2_0-final.html#section-5.3.2.2)）。
+- **短效單次授權碼**：授權碼存活期上限為 **60 秒**（[§5.3.2.1](https://openid.net/specs/fapi-security-profile-2_0-final.html#section-5.3.2.1)），且授權伺服器<strong>必須（shall）</strong>拒絕重複使用的授權碼（[§5.3.2.2](https://openid.net/specs/fapi-security-profile-2_0-final.html#section-5.3.2.2)）。
+- **重新導向安全**：授權伺服器與用戶端皆<strong>不得（shall not）</strong>暴露開放重新導向器（[§5.3.2.1](https://openid.net/specs/fapi-security-profile-2_0-final.html#section-5.3.2.1)、[§5.3.3.1](https://openid.net/specs/fapi-security-profile-2_0-final.html#section-5.3.3.1)）；重新導向 URI（Redirect URI）禁止使用未加密的 `http` scheme，僅例外允許原生應用程式依 [RFC 8252 §7.3](https://www.rfc-editor.org/rfc/rfc8252#section-7.3) 使用本機 loopback 介面。對含使用者憑證的請求做重新導向時<strong>不得（shall not）</strong>使用 HTTP `307`（應改用 `303`，[§5.3.2.2](https://openid.net/specs/fapi-security-profile-2_0-final.html#section-5.3.2.2)）。
+- **同意（Consent）畫面**：授權伺服器<strong>應該（should）</strong>清楚呈現用戶端身分與授權範圍，讓終端使用者能充分知情並決定是否同意。
+
+### 2. 強制 Pushed Authorization Requests（PAR，RFC 9126）
+
+為了防止授權請求在瀏覽器端遭讀取（A3a）或竄改（A1），FAPI 2.0 將 [PAR（RFC 9126）](/security/pushed-authorization-requests/)列為強制要求（[§5.3.2.2](https://openid.net/specs/fapi-security-profile-2_0-final.html#section-5.3.2.2)、[§5.3.3.2](https://openid.net/specs/fapi-security-profile-2_0-final.html#section-5.3.3.2)）：
+
+- 授權伺服器<strong>必須（shall）</strong>拒絕未經 PAR 送出的授權請求，也<strong>必須（shall）</strong>拒絕未通過用戶端認證的 PAR 請求。
+- PAR 請求<strong>必須（shall）</strong>包含 `redirect_uri`；核發的 `request_uri` 其 `expires_in` <strong>必須（shall）</strong>小於 **600 秒**。
+- 導向授權端點時，用戶端<strong>必須（shall）</strong>只傳送 `client_id` 與 `request_uri` 兩個參數，其餘所有授權參數皆留在 PAR 請求中。
+- 當扁平的 `scope` 不足以表達用戶端想取得的細粒度授權時，[§5.3.2.2 Note 5](https://openid.net/specs/fapi-security-profile-2_0-final.html#section-5.3.2.2) 建議搭配 [Rich Authorization Requests（RAR，RFC 9396）](/extensions/rich-authorization-requests/)；在金融場景中常用於描述轉帳金額或收款帳戶等結構化交易條件。
+
+### 3. 強用戶端認證：`private_key_jwt` 或 Mutual TLS
+
+FAPI 2.0 完全排除共享對稱密鑰（`client_secret_basic`／`client_secret_post`），授權伺服器與用戶端<strong>必須（shall）</strong>採用以下兩種非對稱認證方式之一（[§5.3.2.1](https://openid.net/specs/fapi-security-profile-2_0-final.html#section-5.3.2.1)、[§5.3.3.1](https://openid.net/specs/fapi-security-profile-2_0-final.html#section-5.3.3.1)）：
+
+- **[Mutual TLS（RFC 8705 §2）](/security/mtls/)**：於 TLS 交握階段驗證用戶端 X.509 憑證（`tls_client_auth` 或 `self_signed_tls_client_auth`）。
+- **[`private_key_jwt`](/security/private-key-jwt/)（OpenID Connect Core 1.0 §9／[RFC 7523](https://www.rfc-editor.org/rfc/rfc7523)）**：用戶端以私密金鑰簽署短效認證斷言 JWT。
+
+使用 `private_key_jwt`（以及授權伺服器驗證各類 JWT）時，FAPI 2.0 訂有兩項容易踩雷的嚴格規則（[§5.3.2.1](https://openid.net/specs/fapi-security-profile-2_0-final.html#section-5.3.2.1)、[§5.3.3.1](https://openid.net/specs/fapi-security-profile-2_0-final.html#section-5.3.3.1)）：
+
+1. **`aud` 聲明（Claim）必為單一簽發者識別碼（Issuer Identifier）字串**：用戶端<strong>必須（shall）</strong>將 `aud` 設為授權伺服器的 `issuer` URL 字串（依 [RFC 8414](https://www.rfc-editor.org/rfc/rfc8414) 定義），**不可**填為陣列，也不可填權杖端點 URL；授權伺服器亦<strong>必須（shall）</strong>只接受此單一字串值。
+2. **明確的時鐘偏移容許範圍（適用所有 JWT）**：針對授權伺服器處理的各類 JWT（涵蓋用戶端認證斷言與 DPoP 證明等，見 [§5.3.2.1 Note 3](https://openid.net/specs/fapi-security-profile-2_0-final.html#section-5.3.2.1)），授權伺服器<strong>必須（shall）</strong>接受 `iat` 或 `nbf` 落在未來 `0` 至 `10` 秒內的 JWT（以兼顧實務時鐘誤差），且<strong>必須（shall）</strong>拒絕超過未來 `60` 秒的 JWT。
+
+以下是符合 FAPI 2.0 的 `private_key_jwt` 用戶端認證斷言 JWT Payload 範例：
+
+```json
+{
+  "iss": "https://client.example.com",
+  "sub": "https://client.example.com",
+  "aud": "https://as.example.com",
+  "jti": "9c3f1d7a-4b8e-4f10-8a52-6e1c9d2b0f44",
+  "iat": 1893452418,
+  "exp": 1893452478
+}
+```
+
+### 4. 強制綁定發送者的權杖：mTLS 或 DPoP
+
+為了抵禦資源伺服器側外洩（A5）與日誌外流，授權伺服器<strong>必須（shall）</strong>僅核發綁定發送者的存取權杖，資源伺服器亦<strong>必須（shall）</strong>驗證其持有證明（Proof of Possession）（[§5.3.2.1](https://openid.net/specs/fapi-security-profile-2_0-final.html#section-5.3.2.1)、[§5.3.3.1](https://openid.net/specs/fapi-security-profile-2_0-final.html#section-5.3.3.1)、[§5.3.4](https://openid.net/specs/fapi-security-profile-2_0-final.html#section-5.3.4)）：
+
+- **允許機制**：僅限 **[Mutual TLS 憑證綁定（RFC 8705）](/security/mtls/)** 或 **[DPoP（RFC 9449）](/security/dpop/)**，禁止核發無綁定的普通 [Bearer 權杖](/tokens/bearer-tokens/)。
+- **僅限 HTTP 標頭傳送**：存取權杖須透過 HTTP `Authorization` 標頭傳送（依 [RFC 6750 §2.1](https://www.rfc-editor.org/rfc/rfc6750#section-2.1) 或 [RFC 9449 §7.1](https://www.rfc-editor.org/rfc/rfc9449#section-7.1)），資源伺服器<strong>不得（shall not）</strong>接受查詢參數中的權杖（[RFC 6750 §2.3](https://www.rfc-editor.org/rfc/rfc6750#section-2.3)）。
+- **DPoP 專屬互通規則**：若採用 DPoP，授權伺服器<strong>必須（shall）</strong>支援授權碼與 DPoP 金鑰綁定（[RFC 9449 §10.1](https://www.rfc-editor.org/rfc/rfc9449#section-10.1)，但用戶端不強制使用），並可選擇啟用 `DPoP-Nonce`（[§8](https://www.rfc-editor.org/rfc/rfc9449#section-8)）；用戶端則<strong>必須（shall）</strong>支援伺服器核發的 `DPoP-Nonce` 挑戰。
+- **更新權杖（Refresh Token）輪替規範**：FAPI 2.0 刻意規定授權伺服器除基礎設施遷移等特殊狀況外<strong>不得（shall not）</strong>啟用更新權杖輪替（[§5.3.2.1 Note 1](https://openid.net/specs/fapi-security-profile-2_0-final.html#section-5.3.2.1)），因為在機密用戶端與綁定發送者的權杖前提下，輪替沒有額外安全效益，反而容易在網路中斷遺失新權杖時損壞使用者體驗；若於例外情境啟用輪替，授權伺服器須提供用戶端於有限時間內以舊更新權杖重試的機制。同時用戶端仍<strong>必須（shall）</strong>支援更新權杖與輪替，以便因應這類例外遷移情境（[§5.3.3.1](https://openid.net/specs/fapi-security-profile-2_0-final.html#section-5.3.3.1)）。
+
+### 5. 權威中繼資料探索與簽發者識別（RFC 8414／RFC 9207）
+
+為防範 Mix-Up 攻擊與惡意授權伺服器（A1a），FAPI 2.0 要求完整的端點探索與簽發者驗證（[§5.3.2.1](https://openid.net/specs/fapi-security-profile-2_0-final.html#section-5.3.2.1)、[§5.3.2.2](https://openid.net/specs/fapi-security-profile-2_0-final.html#section-5.3.2.2)、[§5.3.3.1](https://openid.net/specs/fapi-security-profile-2_0-final.html#section-5.3.3.1)、[§5.3.3.2](https://openid.net/specs/fapi-security-profile-2_0-final.html#section-5.3.3.2)）：
+
+- 授權伺服器<strong>必須（shall）</strong>透過 [Authorization Server Metadata（RFC 8414）](/discovery/authorization-server-metadata/)與 [OpenID Connect Discovery 1.0](/oidc/discovery/) 發布端點設定，並在每個授權回應中依 [RFC 9207](/extensions/issuer-identification/) 回傳 `iss` 參數。
+- 用戶端<strong>必須（shall）</strong>只使用從該中繼資料文件取得的端點（例如授權端點、PAR 端點與權杖端點），且用來抓取中繼資料的 `issuer` URL 須自權威來源透過安全管道取得並與中繼資料內的 `issuer` 欄位完全相符；收到授權回應時亦<strong>必須（shall）</strong>核對 `iss`。
+
+### 6. 網路層保護與密碼學基線
+
+[FAPI 2.0 Security Profile §5.2](https://openid.net/specs/fapi-security-profile-2_0-final.html#section-5.2) 與 [§5.4](https://openid.net/specs/fapi-security-profile-2_0-final.html#section-5.4) 訂定了嚴格的傳輸層與密碼學門檻：
+
+- **TLS 與連線保護（[§5.2.1–§5.2.3](https://openid.net/specs/fapi-security-profile-2_0-final.html#section-5.2)）**：所有端點皆<strong>必須（shall）</strong>使用 **TLS 1.2 或更新版本**並遵循 [BCP 195](https://www.rfc-editor.org/info/bcp195)，同時依 [RFC 9525](https://www.rfc-editor.org/rfc/rfc9525) 驗證伺服器憑證，建議啟用 DNSSEC（並可搭配 CAA 紀錄 [RFC 8659](https://www.rfc-editor.org/rfc/rfc8659)）。使用 TLS 1.2 時，伺服器對伺服器端點僅能允許 BCP 195 <strong>建議（recommended）</strong>的密碼套件，瀏覽器面對的端點則可使用 BCP 195 <strong>允許（allowed）</strong>的密碼套件，並須防範 TLS 降級攻擊（如預載 HSTS，[RFC 6797](https://www.rfc-editor.org/rfc/rfc6797)）且於授權端點**禁用 CORS**。
+- **mTLS 生態系端點別名（[§5.2.2.1](https://openid.net/specs/fapi-security-profile-2_0-final.html#section-5.2.2.1)）**：部分生態系會對所有後端伺服器連線額外啟用傳輸層 mTLS（即使 OAuth 用戶端認證使用 `private_key_jwt`）。為此本規範運用 [RFC 8705 §5](https://www.rfc-editor.org/rfc/rfc8705#section-5) 的 `mtls_endpoint_aliases`，並註冊選用用戶端中繼資料 `use_mtls_endpoint_aliases`（[RFC 7591](https://www.rfc-editor.org/rfc/rfc7591)，預設 `false`，見 [§5.2.2.1.1](https://openid.net/specs/fapi-security-profile-2_0-final.html#section-5.2.2.1.1)）；若存在此中繼資料，用戶端實作<strong>必須（shall）</strong>依其設定進行端點通訊。
+- **JWT 簽章演算法與金鑰長度（[§5.4.1](https://openid.net/specs/fapi-security-profile-2_0-final.html#section-5.4.1)）**：處理 JWT 須遵循 [RFC 8725](https://www.rfc-editor.org/rfc/rfc8725)，僅允許 **`PS256`**、**`ES256`** 或 **`EdDSA`（Ed25519 變體）**，嚴禁 `none`；§5.4.1 附註另允許日後註冊之 Ed25519 完整指定演算法，而 [RFC 9864](https://www.rfc-editor.org/rfc/rfc9864)（2025 年 10 月）已正式註冊 `Ed25519` 並將多型（polymorphic）的 `EdDSA` 標記為 Deprecated。RSA 金鑰長度<strong>必須（shall）</strong>至少 **2048 位元**，橢圓曲線金鑰至少 **224 位元**；非使用者手動輸入的憑證（權杖、授權碼等）須具至少 **128 位元**熵值（[RFC 6749 §10.10](https://www.rfc-editor.org/rfc/rfc6749#section-10.10)）。
+- **JWKS 管理（[§5.4.2–§5.4.3](https://openid.net/specs/fapi-security-profile-2_0-final.html#section-5.4.2)）**：提供 `jwks_uri` 端點的任何伺服器皆<strong>必須（shall）</strong>僅透過 TLS 提供該端點。在公開金鑰發布方面，規範強烈建議授權伺服器使用 `jwks_uri`，用戶端則建議使用 `jwks_uri` 或搭配 [RFC 7591](https://www.rfc-editor.org/rfc/rfc7591)／[RFC 7592](https://www.rfc-editor.org/rfc/rfc7592) 的 `jwks` 參數；此外伺服器不應使用 `x5u`／`jku` 標頭，亦不應在同一個 JWK Set 中重複使用相同 `kid`（若遇重複 `kid`，驗證端<strong>必須（shall）</strong>併同考量 `kty`、`use`、`alg` 或 `crv` 等屬性挑選驗證金鑰）。
+
+## 完整協定流程
+
+下圖呈現典型的 FAPI 2.0 Security Profile 端對端授權與資源存取流程（以授權碼＋PAR＋PKCE＋強認證＋綁定發送者為例）：
+
+```mermaid
+sequenceDiagram
+  participant C as 用戶端
+  participant B as 瀏覽器
+  participant AS as 授權伺服器<br/>(AS)
+  participant RS as 資源伺服器<br/>(RS)
+  C->>AS: (1) POST /par<br/>mTLS / private_key_jwt<br/>PKCE S256 + redirect_uri
+  AS-->>C: (2) 201 request_uri<br/>（效期 #lt; 600s）
+  C-->>B: (3) 導向 /authorize<br/>（client_id +<br/>request_uri）
+  B->>AS: (4) 登入並同意
+  AS-->>B: (5) 303 回呼<br/>（code ≤ 60s<br/>+ iss）
+  B->>C: (6) 傳遞 code<br/>與 iss
+  Note over C: 驗證 iss<br/>與工作階段
+  C->>AS: (7) POST /token<br/>強認證 + code_verifier<br/>+ mTLS / DPoP
+  AS-->>C: (8) 200 OK<br/>綁定發送者的權杖
+  C->>RS: (9) GET /api<br/>Authorization 標頭<br/>+ mTLS / DPoP 證明
+  RS-->>C: (10) 200 OK（受保護資源）
+```
+
+各步驟對應的核心檢查如下：
+
+- **步驟 `(1)`–`(2)`**：用戶端先以 `private_key_jwt` 或 mTLS 通過認證，透過後端 `POST /par` 推送完整授權參數（含 PKCE `S256` challenge 與 `redirect_uri`），換取短效 `request_uri`（`expires_in < 600` 秒）。
+- **步驟 `(3)`–`(6)`**：瀏覽器只帶著 `client_id` 與 `request_uri` 前往授權端點，避免授權細節暴露於前端 URL；使用者完成認證與同意後，AS 回傳最長 60 秒效期的單次 `code` 與 `iss`，用戶端驗證 `iss` 防範 Mix-Up 攻擊。
+- **步驟 `(7)`–`(8)`**：用戶端於權杖端點提交強認證、`code`、`code_verifier` 以及綁定發送者的憑證資料（mTLS 連線或 DPoP 證明），取得綁定公開金鑰或憑證的存取權杖。
+- **步驟 `(9)`–`(10)`**：呼叫資源伺服器時僅於 HTTP `Authorization` 標頭出示權杖並提供對應的 mTLS 或 DPoP 持有證明，資源伺服器驗證權杖有效性、權限與金鑰綁定後回傳受保護資源。
+
+## 從 FAPI 1.0 到 FAPI 2.0 的演進
+
+依 [OpenID Foundation FAPI 工作小組規格總覽](https://openid.net/wg/fapi/specifications/)，工作小組明確建議**所有新導入生態系直接採用 FAPI 2.0**，並鼓勵既有 FAPI 1.0（[Part 1: Baseline](https://openid.net/specs/openid-financial-api-part-1-1_0.html)／[Part 2: Advanced](https://openid.net/specs/openid-financial-api-part-2-1_0.html)）生態系規劃移轉。相較於 FAPI 1.0 Advanced，[FAPI 2.0 Security Profile §5.5 Table 1](https://openid.net/specs/fapi-security-profile-2_0-final.html#section-5.5) 整理了主要設計差異與改動理由：
+
+| 比較項目               | FAPI 1.0 – Part 2: Advanced                        | FAPI 2.0 Security Profile                  | 改動理由（依 §5.5 Table 1）                                                                                        |
+| ---------------------- | -------------------------------------------------- | ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------ |
+| 授權請求保護           | JAR（請求物件簽章）                                | 強制 PAR（RFC 9126）                       | 提升授權請求的完整性保護與相容性                                                                                   |
+| 授權回應保護           | JARM                                               | 回應僅含 `code`                            | 授權回應精簡為只含授權碼，免除額外的完整性保護需求                                                                 |
+| 授權回應類型與前端加密 | `code id_token` 或 `code`（前端可能加密 ID Token） | 僅 `response_type=code`（前端無 ID Token） | 前端不傳送 ID Token 以提升隱私且免除加密；用戶端可能略過 `nonce`／簽章驗證，但無法略過 PKCE                        |
+| CSRF 與分離簽章        | `s_hash`／以 ID Token 作為分離簽章                 | 強制 PKCE（`S256`）                        | 原先由 `state` 提供的防護（特別是防 CSRF）改由 PKCE 承擔，`state` 完整性由 PAR 部分保護，ID Token 不需充當分離簽章 |
+| 重新導向 URI           | 須預先註冊                                         | 於 PAR 中傳送 `redirect_uri`               | 結合用戶端認證與 PAR 後無須預先註冊                                                                                |
+| 綁定發送者的權杖       | 僅限 mTLS                                          | mTLS **或** DPoP（RFC 9449）               | 因不需與 TLS 層緊密整合，DPoP 在部分情境下更容易部署                                                               |
+| 設計基礎               | BCM 原則、針對特定威脅的防禦                       | 攻擊者模型、安全目標與 OAuth Security BCP  | 提供更清晰的設計指引，且適合進行形式化安全分析                                                                     |
+
+## FAPI 2.0 Message Signing（不可否認性延伸）
+
+FAPI 2.0 Security Profile 本身已能滿足上述授權、身分驗證與工作階段完整性目標，不需要額外為授權請求或回應加上應用層簽章。然而在金融轉帳或法規稽核場景中，參與雙方可能事後否認曾送出特定訊息——這正是 **[FAPI 2.0 Message Signing](https://openid.net/specs/fapi-message-signing-2_0-final.html)**（2025 年 9 月 25 日 Final）要解決的<strong>不可否認性（Non-repudiation）</strong>需求（[§5.2](https://openid.net/specs/fapi-message-signing-2_0-final.html#section-5.2)）。
+
+FAPI 2.0 Message Signing 完全建構於 FAPI 2.0 Security Profile 之上，並採**模組化合規設計**（[§5.1](https://openid.net/specs/fapi-message-signing-2_0-final.html#section-5.1)）：生態系可視需求選擇實作其中 1、2 或全部 3 項延伸能力（另搭配 ID Token 簽章驗證）：
+
+- **簽署授權請求（[§5.3](https://openid.net/specs/fapi-message-signing-2_0-final.html#section-5.3)，NR1／NR2）**：用戶端<strong>必須（shall）</strong>將所有授權參數包成 [JAR（RFC 9101）](https://www.rfc-editor.org/rfc/rfc9101)簽章 Request Object 並推送至 PAR 端點。依 [§5.3](https://openid.net/specs/fapi-message-signing-2_0-final.html#section-5.3)，簽署 PAR 請求可支援 NR1，且因 FAPI 2.0 採用 PAR 而預設達成 NR2；至於前端瀏覽器授權請求本身則不提供不可否認性（見 [§6.4](https://openid.net/specs/fapi-message-signing-2_0-final.html#section-6.4)）。`aud` 須為授權伺服器 `issuer` URL、`nbf` 不得早於過去 60 分鐘、`exp` 效期不得超過 `nbf` 後 60 分鐘，建議加入 `"typ": "oauth-authz-req+jwt"`（AS 必須接受此 `typ`）。本節同時定義了選用用戶端中繼資料 `response_modes`（[§5.3.3](https://openid.net/specs/fapi-message-signing-2_0-final.html#section-5.3.3)）。
+- **簽署授權回應（[§5.4](https://openid.net/specs/fapi-message-signing-2_0-final.html#section-5.4)，NR3）**：採用 [JARM](https://openid.net/specs/oauth-v2-jarm-final.html)（JWT Secured Authorization Response Mode），用戶端於請求設 `response_mode=jwt` 並驗證回傳 JWT 簽章；依 [Message Signing §5.4.1 NOTE](https://openid.net/specs/fapi-message-signing-2_0-final.html#section-5.4.1) 與 [JARM §2.1](https://openid.net/specs/oauth-v2-jarm-final.html#section-2.1)，`iss` 參數應置於 JWT 內部。因授權回應不含機密資料，[§6.1](https://openid.net/specs/fapi-message-signing-2_0-final.html#section-6.1) 明確**不建議**再對授權回應加密，以維持互通性。
+- **簽署內省回應（[§5.5](https://openid.net/specs/fapi-message-signing-2_0-final.html#section-5.5)，NR4）**：搭配[權杖內省（Token Introspection，RFC 7662）](/tokens/token-introspection/)與 [RFC 9701](https://www.rfc-editor.org/rfc/rfc9701)（JWT Response for OAuth Token Introspection），由授權伺服器以 JWT 簽署內省回應。[§6.2](https://openid.net/specs/fapi-message-signing-2_0-final.html#section-6.2) 提醒授權伺服器必須嚴格區分資源伺服器與一般用戶端，防止未授權用戶端藉內省端點竊取權杖資訊。
+- **簽署 ID Token（[§5.6](https://openid.net/specs/fapi-message-signing-2_0-final.html#section-5.6)，NR5）**：授權伺服器依 Security Profile §5.4.1 已簽署 ID Token，用戶端<strong>必須（shall）</strong>確實執行簽章驗證。
+
+<Aside type="caution" title="Message Signing 的實務限制與資源 API 簽章區別">
+
+依 [FAPI 2.0 Message Signing §6.3–§6.6](https://openid.net/specs/fapi-message-signing-2_0-final.html#section-6.3)，此延伸只為「個別 OAuth 訊息」提供不可否認性，不對一連串訊息提供不可否認性保證（[§6.3](https://openid.net/specs/fapi-message-signing-2_0-final.html#section-6.3)），前端授權請求本身亦不提供不可否認性（[§6.4](https://openid.net/specs/fapi-message-signing-2_0-final.html#section-6.4)），且規範不負責將簽章訊息連結至真實世界的自然人身分（[§6.5](https://openid.net/specs/fapi-message-signing-2_0-final.html#section-6.5)）；此外 JARM 僅簽署 `code`、`state` 等 OAuth 流程暫存值，商業爭議舉證價值有限（[§6.6](https://openid.net/specs/fapi-message-signing-2_0-final.html#section-6.6)）。至於對資源伺服器業務 API 請求／回應主體的簽章（例如基於 [HTTP Message Signatures（RFC 9421）](/related/http-signatures/)的保護）**並不包含**在 FAPI 2.0 Message Signing Final 中，而是由 FAPI 工作小組另行以草案 [FAPI 2.0 Http Signatures](https://openid.bitbucket.io/fapi/fapi-2_0-http-signatures.html)（Draft，2026 年 6 月 26 日）發展。
+
+</Aside>
+
+## 參考資料
+
+- [OpenID Foundation: FAPI Working Group Specifications](https://openid.net/wg/fapi/specifications/)
+- [OpenID Foundation: FAPI 2.0 Security Profile (Final, 22 February 2025)](https://openid.net/specs/fapi-security-profile-2_0-final.html)
+- [OpenID Foundation: FAPI 2.0 Attacker Model (Final, 22 February 2025)](https://openid.net/specs/fapi-attacker-model-2_0-final.html)
+- [OpenID Foundation: FAPI 2.0 Message Signing (Final, 25 September 2025)](https://openid.net/specs/fapi-message-signing-2_0-final.html)
+- [OpenID Foundation: FAPI 2.0 Http Signatures (Draft, 26 June 2026)](https://openid.bitbucket.io/fapi/fapi-2_0-http-signatures.html)
+- [OpenID Foundation: JWT Secured Authorization Response Mode for OAuth 2.0 (JARM, Final, 9 November 2022)](https://openid.net/specs/oauth-v2-jarm-final.html)
+- [OpenID Foundation: Financial-grade API Security Profile (FAPI) 1.0 – Part 1: Baseline](https://openid.net/specs/openid-financial-api-part-1-1_0.html)
+- [OpenID Foundation: Financial-grade API Security Profile (FAPI) 1.0 – Part 2: Advanced](https://openid.net/specs/openid-financial-api-part-2-1_0.html)
+- [OpenID Connect Core 1.0](https://openid.net/specs/openid-connect-core-1_0.html)
+- [OpenID Connect Discovery 1.0](https://openid.net/specs/openid-connect-discovery-1_0.html)
+- [ISO/IEC Directives, Part 2: Principles and rules for the structure and drafting of ISO and IEC documents](https://www.iso.org/sites/directives/current/part2/index.xhtml)
+- [IETF Draft: The OAuth 2.1 Authorization Framework (`draft-ietf-oauth-v2-1-18`)](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-18)
+- [IETF BCP 195: Recommendations for Secure Use of Transport Layer Security (TLS) and Datagram Transport Layer Security (DTLS)](https://www.rfc-editor.org/info/bcp195)
+- [RFC 6749: The OAuth 2.0 Authorization Framework](https://www.rfc-editor.org/rfc/rfc6749)
+- [RFC 6750: The OAuth 2.0 Authorization Framework: Bearer Token Usage](https://www.rfc-editor.org/rfc/rfc6750)
+- [RFC 6797: HTTP Strict Transport Security (HSTS)](https://www.rfc-editor.org/rfc/rfc6797)
+- [RFC 7523: JSON Web Token (JWT) Profile for OAuth 2.0 Client Authentication and Authorization Grants](https://www.rfc-editor.org/rfc/rfc7523)
+- [RFC 7591: OAuth 2.0 Dynamic Client Registration Protocol](https://www.rfc-editor.org/rfc/rfc7591)
+- [RFC 7592: OAuth 2.0 Dynamic Client Registration Management Protocol](https://www.rfc-editor.org/rfc/rfc7592)
+- [RFC 7636: Proof Key for Code Exchange by OAuth Public Clients](https://www.rfc-editor.org/rfc/rfc7636)
+- [RFC 7662: OAuth 2.0 Token Introspection](https://www.rfc-editor.org/rfc/rfc7662)
+- [RFC 8252: OAuth 2.0 for Native Apps](https://www.rfc-editor.org/rfc/rfc8252)
+- [RFC 8414: OAuth 2.0 Authorization Server Metadata](https://www.rfc-editor.org/rfc/rfc8414)
+- [RFC 8659: DNS Certification Authority Authorization (CAA) Resource Record](https://www.rfc-editor.org/rfc/rfc8659)
+- [RFC 8705: OAuth 2.0 Mutual-TLS Client Authentication and Certificate-Bound Access Tokens](https://www.rfc-editor.org/rfc/rfc8705)
+- [RFC 8725: JSON Web Token Best Current Practices](https://www.rfc-editor.org/rfc/rfc8725)
+- [RFC 9101: The OAuth 2.0 Authorization Framework: JWT-Secured Authorization Request (JAR)](https://www.rfc-editor.org/rfc/rfc9101)
+- [RFC 9126: OAuth 2.0 Pushed Authorization Requests](https://www.rfc-editor.org/rfc/rfc9126)
+- [RFC 9207: OAuth 2.0 Authorization Server Issuer Identification](https://www.rfc-editor.org/rfc/rfc9207)
+- [RFC 9396: OAuth 2.0 Rich Authorization Requests](https://www.rfc-editor.org/rfc/rfc9396)
+- [RFC 9421: HTTP Message Signatures](https://www.rfc-editor.org/rfc/rfc9421)
+- [RFC 9449: OAuth 2.0 Demonstrating Proof of Possession (DPoP)](https://www.rfc-editor.org/rfc/rfc9449)
+- [RFC 9525: Service Identity in TLS](https://www.rfc-editor.org/rfc/rfc9525)
+- [RFC 9700: Best Current Practice for OAuth 2.0 Security (BCP 240)](https://www.rfc-editor.org/rfc/rfc9700)
+- [RFC 9701: JSON Web Token (JWT) Response for OAuth Token Introspection](https://www.rfc-editor.org/rfc/rfc9701)
+- [RFC 9864: Fully-Specified Algorithms for JSON Object Signing and Encryption (JOSE) and CBOR Object Signing and Encryption (COSE)](https://www.rfc-editor.org/rfc/rfc9864)
+- [OAuth.net: FAPI 2.0](https://oauth.net/fapi/)
