@@ -69,7 +69,7 @@ Resource）透過標準的 well-known JSON 文件與 `WWW-Authenticate`
 
 1. **觸發挑戰（步驟 1–2）**：用戶端在未帶存取權杖的情況下呼叫受保護資源，資源伺服器回傳 `401 Unauthorized` 並在 `WWW-Authenticate` 標頭附上 `resource_metadata` URL（若用戶端已知資源識別碼，亦可直接依 §3 規則組出 well-known URL 抓取）。
 2. **探索受保護資源（步驟 3–5）**：用戶端以 HTTP `GET` 取得受保護資源 Metadata，依 [§3.3](https://www.rfc-editor.org/rfc/rfc9728#section-3.3) 驗證回傳的 `resource` 與目標完全一致，並從 `authorization_servers` 選出授權伺服器的簽發者識別碼，依 [RFC 8414](https://www.rfc-editor.org/rfc/rfc8414) 組出[授權伺服器 Metadata](/discovery/authorization-server-metadata/) 的 URL。
-3. **探索授權伺服器並取得權杖（步驟 6–9）**：用戶端取得並驗證授權伺服器 Metadata，得知授權端點與權杖端點後，執行 OAuth 流程（例如[授權碼流程](/grant-types/authorization-code/)），並在授權與權杖請求中搭配 [RFC 8707](https://www.rfc-editor.org/rfc/rfc8707) 的 `resource` 參數申請受眾受限的存取權杖。
+3. **探索授權伺服器並取得權杖（步驟 6–9）**：用戶端取得並驗證授權伺服器 Metadata，得知授權端點與權杖端點後，執行 OAuth 流程（例如[授權碼流程](/grant-types/authorization-code/)），並在授權與權杖請求中搭配 [Resource Indicators（RFC 8707）](/extensions/resource-indicators/)的 `resource` 參數申請受眾受限的存取權杖。
 4. **存取受保護資源（步驟 10–11）**：用戶端依照 `bearer_methods_supported` 等要求帶上存取權杖重新發起原本的 API 請求，取得資源回應。
 
 ## Well-Known URI 組法（RFC 9728 §3）
@@ -213,7 +213,7 @@ WWW-Authenticate: Bearer resource_metadata=
 
 如果存取權杖沒有受眾限制，惡意資源伺服器（RS1）可以透過 `WWW-Authenticate` 誘導用戶端申請帶有合法資源伺服器（RS2）所用 scope 的存取權杖；等用戶端把權杖送到 RS1 後，RS1 就能拿這張權杖重放到 RS2 存取資料（[RFC 9728 §7.4](https://www.rfc-editor.org/rfc/rfc9728#section-7.4)）。
 
-當用戶端預期與多個資源伺服器互動時，用戶端<strong>應該（SHOULD）</strong>使用 [RFC 8707](https://www.rfc-editor.org/rfc/rfc8707) 申請受眾受限存取權杖，授權伺服器亦<strong>應該（SHOULD）</strong>支援。RFC 9728 §7.4 明確<strong>建議（RECOMMENDED）</strong>使用本規格功能時一併採用受眾受限存取權杖與 Resource Indicators（RFC 8707）。
+當用戶端預期與多個資源伺服器互動時，用戶端<strong>應該（SHOULD）</strong>使用 [RFC 8707](/extensions/resource-indicators/) 申請受眾受限存取權杖，授權伺服器亦<strong>應該（SHOULD）</strong>支援。RFC 9728 §7.4 明確<strong>建議（RECOMMENDED）</strong>使用本規格功能時一併採用受眾受限存取權杖與 Resource Indicators（RFC 8707）。
 
 ### 4. 多授權伺服器信任策略
 
