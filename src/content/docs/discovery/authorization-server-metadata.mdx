@@ -196,7 +196,7 @@ Cache-Control: public, max-age=3600
 
 - [裝置授權流程（RFC 8628）](/grant-types/device-code/)：`device_authorization_endpoint`
 - [Pushed Authorization Requests（RFC 9126）](/security/pushed-authorization-requests/)：`pushed_authorization_request_endpoint`、`require_pushed_authorization_requests`
-- Authorization Server Issuer Identification（[RFC 9207](https://www.rfc-editor.org/rfc/rfc9207)）：`authorization_response_iss_parameter_supported`
+- [授權伺服器 Issuer 識別](/extensions/issuer-identification/)（[RFC 9207](https://www.rfc-editor.org/rfc/rfc9207)）：`authorization_response_iss_parameter_supported`
 - DPoP（[RFC 9449](https://www.rfc-editor.org/rfc/rfc9449)）：`dpop_signing_alg_values_supported`
 
 ## `issuer` 驗證、安全考量與快取
@@ -218,7 +218,7 @@ metadata 文件直接決定用戶端要把使用者導去哪裡登入、要把�
    正規化（Unicode Normalization）。
 3. 兩者<strong>必須（MUST）</strong>以逐一碼位（code-point-to-code-point）方式進行精確相等比對。
 
-這項檢查能防範<strong>冒用攻擊（Impersonation Attack）</strong>（[RFC 8414 §6.2](https://www.rfc-editor.org/rfc/rfc8414#section-6.2)）：若攻擊者在自己控制的主機發布一份 metadata，將裡面的 `issuer` 填成合法授權伺服器的識別碼，卻把 `token_endpoint` 與 `jwks_uri` 指向攻擊者的伺服器，嚴格比對請求所用的簽發者識別碼與回應中的 `issuer` 就能立即識破並拒用。此外，`issuer` 識別碼也是防範<strong>混淆攻擊（Mix-Up Attack）</strong>的基礎（[§2](https://www.rfc-editor.org/rfc/rfc8414#section-2)），但單靠比對 metadata 中的 `issuer` 並不足以防禦 Mix-Up，仍需搭配授權回應的 `iss` 參數驗證（[RFC 9207](https://www.rfc-editor.org/rfc/rfc9207)、[RFC 9700 §4.4](https://www.rfc-editor.org/rfc/rfc9700#section-4.4)）。
+這項檢查能防範<strong>冒用攻擊（Impersonation Attack）</strong>（[RFC 8414 §6.2](https://www.rfc-editor.org/rfc/rfc8414#section-6.2)）：若攻擊者在自己控制的主機發布一份 metadata，將裡面的 `issuer` 填成合法授權伺服器的識別碼，卻把 `token_endpoint` 與 `jwks_uri` 指向攻擊者的伺服器，嚴格比對請求所用的簽發者識別碼與回應中的 `issuer` 就能立即識破並拒用。此外，`issuer` 識別碼也是防範<strong>混淆攻擊（Mix-Up Attack）</strong>的基礎（[§2](https://www.rfc-editor.org/rfc/rfc8414#section-2)），但單靠比對 metadata 中的 `issuer` 並不足以防禦 Mix-Up，仍需搭配[授權回應的 `iss` 參數驗證](/extensions/issuer-identification/)（[RFC 9207](https://www.rfc-editor.org/rfc/rfc9207)、[RFC 9700 §4.4](https://www.rfc-editor.org/rfc/rfc9700#section-4.4)）。
 
 ### 2. TLS 與伺服器憑證驗證
 

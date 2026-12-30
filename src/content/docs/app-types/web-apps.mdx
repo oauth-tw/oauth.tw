@@ -81,7 +81,7 @@ grant_type=authorization_code
 ### 重新導向 URI 與防範混淆攻擊（Mix-Up）
 
 - **精確比對**：授權伺服器比對 `redirect_uri` 時<strong>必須（MUST）</strong>採用精確字串比對；用戶端與授權伺服器都<strong>絕對不能（MUST NOT）</strong>暴露會將瀏覽器轉發至任意網址參數的開放重新導向器（Open Redirector，[RFC 9700 §2.1](https://www.rfc-editor.org/rfc/rfc9700#section-2.1)）。
-- **多授權伺服器的混淆防護**：若 Web 後端同時支援多個授權伺服器（例如同時整合多家第三方登入），<strong>必須（REQUIRED）</strong>實作混淆攻擊（Mix-Up Attack）防禦（[RFC 9700 §2.1](https://www.rfc-editor.org/rfc/rfc9700#section-2.1)、[§4.4](https://www.rfc-editor.org/rfc/rfc9700#section-4.4)），例如驗證授權回應中的 `iss` 參數（在 [`draft-ietf-oauth-v2-1-18` §4.1.2](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-18#section-4.1.2) 中為 **REQUIRED**）是否與發起請求時記錄的授權伺服器一致，或為每個授權伺服器使用各自獨立的 `redirect_uri`。
+- **多授權伺服器的混淆防護**：若 Web 後端同時支援多個授權伺服器（例如同時整合多家第三方登入），<strong>必須（REQUIRED）</strong>實作混淆攻擊（Mix-Up Attack）防禦（[RFC 9700 §2.1](https://www.rfc-editor.org/rfc/rfc9700#section-2.1)、[§4.4](https://www.rfc-editor.org/rfc/rfc9700#section-4.4)），例如驗證授權回應中的 `iss` 參數（見[授權伺服器 Issuer 識別](/extensions/issuer-identification/)，在 [`draft-ietf-oauth-v2-1-18` §4.1.2](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-18#section-4.1.2) 中為 **REQUIRED**）是否與發起請求時記錄的授權伺服器一致，或為每個授權伺服器使用各自獨立的 `redirect_uri`。
 
 ### 更新權杖與後端 Session 管理
 
