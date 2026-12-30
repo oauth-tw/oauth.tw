@@ -7,7 +7,7 @@ sidebar:
 
 > 本文依據 OpenID Connect Core 1.0 §2、§3.1.3.7、RFC 9068 §2.1、§4–§6、RFC 8725 與 `draft-ietf-oauth-v2-1-18` §1.4，內容查證於 2026 年 12 月。
 
-OpenID Connect 在 OAuth 之上多了一種權杖：ID Token。它和[存取權杖](/tokens/access-tokens/)常常一起出現在同一個權杖回應裡，而且兩者都可能是 [JWT](/tokens/jwt/)，聲明名稱也有重疊（`iss`、`sub`、`aud`、`exp`、`iat`），所以很容易被混用。本文說明兩者各自的用途，並整理常見的誤用。OAuth 與 OIDC 的整體關係見 [OAuth 與 OpenID Connect 的差別](/getting-started/oauth-vs-oidc/)。
+[OpenID Connect](/oidc/core/) 在 OAuth 之上多了一種權杖：ID Token。它和[存取權杖](/tokens/access-tokens/)常常一起出現在同一個權杖回應裡，而且兩者都可能是 [JWT](/tokens/jwt/)，聲明名稱也有重疊（`iss`、`sub`、`aud`、`exp`、`iat`），所以很容易被混用。本文說明兩者各自的用途，並整理常見的誤用。OAuth 與 OIDC 的整體關係見 [OAuth 與 OpenID Connect 的差別](/getting-started/oauth-vs-oidc/)。
 
 一句話：**ID Token 是給用戶端的，證明某位使用者完成了登入；存取權杖是給資源伺服器的，證明用戶端被授權做某些事。**
 
