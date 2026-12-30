@@ -78,7 +78,7 @@ sidebar:
 | Loopback 介面          | `http://127.0.0.1:51004/oauth2redirect/example-provider`  | 桌面作業系統與本機 [CLI](/app-types/cli/)                        | 同一台機器上的其他 App 在某些作業系統上可能攔截     |
 | 私有 URI Scheme        | `com.example.app:/oauth2redirect/example-provider`        | 前兩者都不可用的環境                                             | 多個 App 通常可以註冊同一個 Scheme                  |
 
-不論使用哪一種，授權伺服器都<strong>必須（MUST）</strong>要求用戶端註冊完整的重新導向 URI（包含路徑），並拒絕與註冊值不完全相符的請求；唯一例外是 Loopback 的埠號（[RFC 8252 §8.4](https://www.rfc-editor.org/rfc/rfc8252#section-8.4)、[RFC 9700 §2.1](https://www.rfc-editor.org/rfc/rfc9700#section-2.1)）。
+不論使用哪一種，授權伺服器都<strong>必須（MUST）</strong>要求用戶端註冊完整的重新導向 URI（包含路徑），並拒絕與註冊值不完全相符的請求；唯一例外是 Loopback 的埠號（[RFC 8252 §8.4](https://www.rfc-editor.org/rfc/rfc8252#section-8.4)、[RFC 9700 §2.1](https://www.rfc-editor.org/rfc/rfc9700#section-2.1)，詳見[重新導向 URI 驗證](/security/redirect-uri/)）。
 
 ### 選項一：Claimed `https` Scheme URI
 

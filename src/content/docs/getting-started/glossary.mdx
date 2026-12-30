@@ -62,3 +62,8 @@ sidebar:
 | Protected Resource Metadata   | 受保護資源 Metadata         | 描述受保護資源設定、信任授權伺服器與權杖要求的標準 JSON 文件，RFC 9728                     |
 | Nested JWT                    | 巢狀 JWT                    | 先以 JWS 簽章、再以 JWE 加密的雙層 JWT                                                     |
 | JWK Set (JWKS)                | JWK Set（JWKS）             | 表示一組 JWK 的 JSON 格式，OP 用來發布公開金鑰                                             |
+| Resource Indicator            | 資源識別參數                | 用戶端以 `resource` 參數指定目標受保護資源的規範 URI，RFC 8707                             |
+| Token Passthrough             | 權杖透傳                    | 反模式：資源伺服器未驗證受眾便將收到的存取權杖直接轉傳給上游 API                           |
+| Step-Up Authorization         | 增量授權                    | 執行期權限不足時，透過擴大 scope 重新請求授權的流程                                        |
+| Confused Deputy               | 混淆代理人                  | 伺服器或代理誤用自身權限替未獲同意的請求執行操作                                           |
+| Exact String Matching         | 精確字串比對                | 逐字元、區分大小寫且不做正規化的 URI 比對，RFC 3986 §6.2.1                                 |
