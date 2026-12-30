@@ -73,7 +73,7 @@ OAuth 2.0（RFC 6749）於 2012 年 10 月發布。在隨後的十多年間，We
 
 OAuth 2.1 並非一個不相容的全新協定，而是「套用了所有現行安全最佳實務的 OAuth 2.0」（[`draft-ietf-oauth-v2-1-18` §1.8](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-18#section-1.8)）：
 
-- 一個已經遵循 [RFC 9700](https://www.rfc-editor.org/rfc/rfc9700)（Security BCP）的 OAuth 2.0 實作，在安全要求上幾乎已經符合 OAuth 2.1。
+- 一個已經遵循 [OAuth 安全最佳實務（RFC 9700）](/security/oauth-best-practice/)的 OAuth 2.0 實作，在安全要求上幾乎已經符合 OAuth 2.1。
 - 協定中沒有版本號參數。授權伺服器可以同時支援 OAuth 2.0 與 OAuth 2.1 的用戶端，並依照個別 `client_id` 的註冊設定逐步將既有應用升級至 OAuth 2.1 的嚴格規則（例如是否強制要求 PKCE、是否仍接受權杖請求中的 `redirect_uri`）。
 
 ## 參考資料

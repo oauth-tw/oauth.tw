@@ -100,7 +100,7 @@ Location: https://app.example.com/callback?code=SplxlOBeZQQYbYS6WxSbIA
   - **短效性**：授權碼<strong>必須（MUST）</strong>在核發後短時間內過期以降低外洩風險，規範<strong>建議（RECOMMENDED）</strong>最長有效期限不超過 **10 分鐘**（[RFC 6749 §4.1.2](https://www.rfc-editor.org/rfc/rfc6749#section-4.1.2)、[`draft-ietf-oauth-v2-1-18` §4.1.2](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-18#section-4.1.2)）。
   - **單次使用與綁定**：授權碼會綁定至該 `client_id`、`code_challenge` 與 `redirect_uri`。用戶端<strong>絕對不能（MUST NOT）</strong>重複使用同一個授權碼。
 - **`state`（若授權請求有帶則為 REQUIRED）**：授權伺服器必須原封不動回傳用戶端在授權請求中傳送的 `state` 值。
-- **`iss`（OAuth 2.1 中為 REQUIRED）**：授權伺服器的發行者識別碼（Issuer Identifier，源自 [RFC 9207](https://www.rfc-editor.org/rfc/rfc9207)），用於防範混淆攻擊（Mix-Up Attack）。RFC 6749 原文並無此參數，但在 [`draft-ietf-oauth-v2-1-18` §4.1.2](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-18#section-4.1.2) 中已列為必要回傳欄位。
+- **`iss`（OAuth 2.1 中為 REQUIRED）**：授權伺服器的簽發者識別碼（Issuer Identifier，源自 [RFC 9207](https://www.rfc-editor.org/rfc/rfc9207)），用於防範混淆攻擊（Mix-Up Attack）。RFC 6749 原文並無此參數，但在 [`draft-ietf-oauth-v2-1-18` §4.1.2](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-18#section-4.1.2) 中已列為必要回傳欄位。
 
 ### 授權端點錯誤回應
 
