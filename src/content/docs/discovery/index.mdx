@@ -1,16 +1,17 @@
 ---
 title: 探索與註冊
-description: 用戶端如何探索授權伺服器端點與能力，以及如何以程式註冊與管理用戶端
+description: 用戶端如何探索授權伺服器與受保護資源的端點與能力，以及如何以程式註冊與管理用戶端
 sidebar:
   order: 3
   group:
     label: 探索與註冊
 ---
 
-用戶端要跟授權伺服器互動，得先知道它的端點與支援的功能，並取得 `client_id`。本區整理授權伺服器 metadata 與動態用戶端註冊相關規格。
+用戶端要跟受保護資源與授權伺服器互動，得先知道彼此的端點、信任關係與支援的功能，並取得 `client_id`。本區整理授權伺服器與受保護資源 metadata，以及動態用戶端註冊相關規格。
 
 ## 本區文章
 
+- [授權伺服器 Metadata（RFC 8414）](/discovery/authorization-server-metadata/)：well-known URI 組法、核心欄位、`issuer` 驗證、快取與 OIDC Discovery 差異
 - [受保護資源 Metadata（RFC 9728）](/discovery/protected-resource-metadata/)：`/.well-known/oauth-protected-resource` 欄位、`WWW-Authenticate` 探索流程與安全考量
 
-{/* 規劃中：authorization-server-metadata（RFC 8414）、dynamic-client-registration（RFC 7591）、dynamic-client-management（RFC 7592） */}
+{/* 規劃中：dynamic-client-registration（RFC 7591）、dynamic-client-management（RFC 7592） */}
