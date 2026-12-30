@@ -100,7 +100,7 @@ grant_type=client_credentials
 
 定義於 [RFC 8705](https://www.rfc-editor.org/rfc/rfc8705)。用戶端在與授權伺服器建立 TLS 連線時，於 TLS 交握階段直接出示用戶端 X.509 憑證，證明自己持有對應的私鑰。
 
-RFC 8705 定義了兩種驗證憑證的方式（詳見之後的「mTLS」專文）：
+RFC 8705 定義了兩種驗證憑證的方式（詳見 [Mutual TLS（RFC 8705）](/security/mtls/)）：
 
 - **`tls_client_auth`**：基於 PKI（Public Key Infrastructure），授權伺服器驗證憑證鏈是否由受信任的 CA 簽發，並比對憑證的主體名稱（Subject Distinguished Name 或 Subject Alternative Name）。
 - **`self_signed_tls_client_auth`**：基於自簽憑證，用戶端預先透過 JWKS 將自簽憑證註冊到授權伺服器，連線時直接比對憑證是否相符。
