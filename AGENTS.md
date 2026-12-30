@@ -63,7 +63,7 @@ A section is a directory under `src/content/docs/` with an `index.mdx` that sets
 | `tokens` | 權杖 | 2 | Access / Refresh / Bearer Token、JWT、JWT Access Token、Introspection、Revocation、Token Exchange、ID Token vs Access Token（Token and Token Management） |
 | `discovery` | 探索與註冊 | 3 | Authorization Server Metadata（RFC 8414）、Protected Resource Metadata（RFC 9728）、Dynamic Client Registration（RFC 7591／7592）（Discovery and Registration） |
 | `security` | 安全性 | 4 | Security BCP（RFC 9700）、威脅模型（RFC 6819）、redirect URI、state / CSRF、PAR、DPoP、mTLS、Private Key JWT（Security + High Security OAuth） |
-| `extensions` | 其他擴充 | 5 | Assertions（RFC 7521–7523）、Issuer Identification（RFC 9207）、RAR、Step-up（Additional Extensions） |
+| `extensions` | 其他擴充 | 5 | Resource Indicators（RFC 8707）、Assertions（RFC 7521–7523）、Issuer Identification（RFC 9207）、RAR、Step-up（Additional Extensions） |
 | `ai` | 草案與 AI 代理 | 6 | MCP 授權、Client ID Metadata Document、Cross-App Access、Workload Authorization Grant、Transaction Tokens（Draft Specs） |
 | `oidc` | OpenID Connect | 7 | OIDC Core、Discovery、UserInfo、登入流程實作（Protocols Built on OAuth 2.0） |
 | `related` | 相關協定 | 8 | FAPI、GNAP、WebAuthn / passkeys、HTTP Message Signatures、OpenID4VC、IPSIE、UMA、IndieAuth（Related Work） |
