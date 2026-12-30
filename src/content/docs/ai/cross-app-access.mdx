@@ -314,7 +314,7 @@ ID-JAG 是一張由 IdP 簽署的 [JWT](/tokens/jwt/)，其標頭的 `typ` <stro
 根據 [`draft-06` §9.4](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-identity-assertion-authz-grant-06#section-9.4)：
 
 - IdP <strong>絕對不能（MUST NOT）</strong>憑自己簽發的 ID-JAG 核發存取權杖，除非明確設定允許（且不得授予比直接核發更高的權限，並應在核發 ID-JAG 時即完成所有同意與驗證檢查）。
-- 若架構涉及多跳（multi-hop）呼叫，同一張 ID-JAG <strong>絕對不能（MUST NOT）</strong>重複作為另一個下游資源授權伺服器的授權許可；後續每一跳<strong>可以（MAY）</strong>由該下游資源授權伺服器所信任的 IdP 核發新的 ID-JAG，或<strong>可以（MAY）</strong>改用其他授權機制。
+- 若架構涉及多跳（multi-hop）呼叫，同一張 ID-JAG <strong>絕對不能（MUST NOT）</strong>重複作為另一個下游資源授權伺服器的授權許可；後續每一跳<strong>可以（MAY）</strong>由該下游資源授權伺服器所信任的 IdP 核發新的 ID-JAG，或<strong>可以（MAY）</strong>改用其他授權機制。若是同一個信任網域內部的多跳微服務呼叫鏈，則可搭配 [Transaction Tokens（Txn-Tokens）](/ai/transaction-tokens/)傳遞不可變的交易脈絡。
 
 ### 4. 綁定發送者（DPoP 與 mTLS）
 

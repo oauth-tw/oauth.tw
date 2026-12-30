@@ -1,0 +1,272 @@
+---
+title: Transaction Tokens
+description: 在信任網域內以短效簽章 JWT（Txn-Token）沿微服務與代理呼叫鏈安全傳遞不可變交易脈絡與主體身分（draft-ietf-oauth-transaction-tokens-11）
+sidebar:
+  order: 5
+---
+
+> 本文依據 `draft-ietf-oauth-transaction-tokens-11`（2026 年 7 月發布，截至 2026 年 8 月 21 日已於 IETF OAuth 工作小組進入 `WG Consensus: Waiting for Write-Up` 狀態，尚未正式成為 RFC）、RFC 8693、RFC 6749、RFC 3986、RFC 7515、RFC 7519、RFC 7523、RFC 7662、RFC 8176、RFC 8417、RFC 8446、RFC 8705、RFC 9068、RFC 9110、RFC 10092（`draft-11` 原引用其發布前版本 `draft-ietf-oauth-identity-chaining-17`）、OpenID Connect Core 1.0 與 `draft-ietf-oauth-identity-assertion-authz-grant-06`，內容查證於 2026 年 12 月。
+
+<Aside type="note" title="草案狀態與版本演進提醒">
+
+`draft-ietf-oauth-transaction-tokens-11` 目前已在 IETF OAuth 工作小組達成共識、正等待進入 IESG 審查流程，尚未取得正式 RFC 編號，細節仍可能在最終定稿前微調。
+
+若你曾閱讀早期版本（如 `-03` 至 `-06`）的技術文章，請留意 `-11` 的多項結構調整：原本的 `purp` 聲明已更名為 `scope`、`azd` 更名為 `tctx`、以 `req_wl` 取代早期範例中的請求者識別方式、`iss` 改為全面選填，且「替換型 Txn-Token（Replacement）」也已移出主流程，改於安全性章節明訂嚴格限制。
+
+</Aside>
+
+在微服務與 AI 代理架構中，外部呼叫進入系統後往往會在內網觸發一連串工作負載（Workload）彼此呼叫。<strong>Transaction Tokens（簡稱 Txn-Tokens）</strong>定義於 [`draft-ietf-oauth-transaction-tokens-11`](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-transaction-tokens-11)，透過短效期、經數位簽章的 [JWT](/tokens/jwt/)，在單一<strong>信任網域（Trust Domain）</strong>的整條<strong>呼叫鏈（Call Chain）</strong>中不可變地傳遞使用者或工作負載主體身分、授權範圍與交易脈絡，讓下游每個服務都能獨立驗證該次請求確實屬於一筆經核准的合法交易。
+
+## 為什麼信任網域內部需要 Transaction Tokens？
+
+現代分散式系統常以虛擬或實體隔離的內部網路執行多個獨立服務（例如容器化微服務、單體服務或受管資料庫）。然而內部網路並非絕對安全——一旦遭遇軟體供應鏈攻擊、特權帳號外洩、惡意內部人員或程式漏洞，就可能衍生四種典型風險（[`draft-ietf-oauth-transaction-tokens-11` §1](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-transaction-tokens-11#section-1)）：
+
+- **在沒有合法交易的情況下任意呼叫內部服務**：遭入侵的中介服務直接呼叫下游敏感 API（如帳務或資料異動服務）。
+- **任意冒用使用者或工作負載身分**：內部服務僅靠明文標頭（如 `X-User-Id`）轉傳身分，攻擊者可輕易偽造他人身分。
+- **竄改或增補原始請求參數**：上游入口接收的是「買進 10 股」，但在呼叫鏈途中遭篡改成「買進 1000 股」，下游無法察覺。
+- **轉傳外部存取權杖導致竊取與橫向移動**：許多系統直接把外部送來的 [OAuth 存取權杖（Access Token）](/tokens/access-tokens/)一路往下游轉傳；一旦某個低權限內部服務外洩該權杖，攻擊者就能拿著這張壽命較長、權限較廣的權杖重放至其他受保護資源。
+
+Txn-Tokens 的設計正是為了切斷「外部憑證」與「內部交易授權」的耦合：在請求進入信任網域邊界時，先由專屬服務把外部權杖換成一張<strong>僅針對單筆交易、極短壽命且經密碼學簽章保護</strong>的 Txn-Token，再沿著整條呼叫鏈原封不動傳遞。它同時適用於由外部 API 觸發的交易（[§8.1](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-transaction-tokens-11#section-8.1)），以及由內部排程或事件主動發起的交易（[§8.2](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-transaction-tokens-11#section-8.2)）。
+
+## 核心角色與基本流程
+
+[`draft-ietf-oauth-transaction-tokens-11` §3](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-transaction-tokens-11#section-3) 與 [§10](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-transaction-tokens-11#section-10) 定義了架構中的核心元件：
+
+- **工作負載（Workload）**：為特定目的執行的軟體實例，例如微服務、單體應用或受管資料庫。
+- **信任網域（Trust Domain）**：共享同一套安全控制與政策的邏輯系統集合（實務上常為隔離網路內的兩個以上工作負載，僅透過公開定義的介面受呼叫）。
+- **外部端點（External Endpoint）**：信任網域對外公開的入口介面（實務上常為 API Gateway），負責接收外部請求並啟動內部工作負載。
+- **呼叫鏈（Call Chain）**：為完成一筆交易而在信任網域內依序觸發的一整組工作負載呼叫。
+- **Transaction Token Service（簡稱 TTS）**：位於信任網域內、專責核發 Txn-Token 的特殊權杖服務。規範要求每個使用 Txn-Token 的信任網域<strong>必須（MUST）</strong>擁有**恰好一個邏輯上的 TTS**（[§3](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-transaction-tokens-11#section-3)、[§10](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-transaction-tokens-11#section-10)；為高可用與擴展性可部署多個實體實例，見 [§13.8](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-transaction-tokens-11#section-13.8)）。
+
+### 外部觸發基本流程
+
+```text
++----------+    +----------+    +----------+    +----------+
+| 外部端點 |    |   TTS    |    |內部服務 A|    |內部服務 B|
+|(Gateway) |    |(權杖服務)|    |(Workload)|    |(Workload)|
++----------+    +----------+    +----------+    +----------+
+     |               |               |               |
+[收到外部請求與權杖] |               |               |
+     |--(1) POST --->|               |               |
+     |  /token       |               |               |
+     |  (RFC 8693    |               |               |
+     |   + context)  |               |               |
+     |<-(2) 回傳 ----|               |               |
+     |  Txn-Token    |               |               |
+     |  (type=N_A)   |               |               |
+     |               |               |               |
+     |--(3) 內部呼叫 (Txn-Token) --->|               |
+     |               |        [驗章、aud、exp]       |
+     |               |               |--(4) 傳遞 --->|
+     |               |               |  (原封不動    |
+     |               |               |   Txn-Token)  |
+     |               |               |        [驗章、aud、exp]
+     |               |               |<-(5) 回應 ----|
+     |<-(6) 彙整回應 ----------------|               |
+     |               |               |               |
+```
+
+1. **邊界換發**：外部端點收到帶有外部憑證（例如 OAuth 2.0 存取權杖）的請求後，將該憑證與交易脈絡送交 TTS（步驟 1）。TTS 驗證後簽發包含不可變脈絡的 Txn-Token（步驟 2）。
+2. **沿鏈原封不動傳遞與獨立驗證**：外部端點將 Txn-Token 放入專屬 HTTP 標頭呼叫內部服務 A（步驟 3）；內部服務 A 驗證簽章、`aud` 與 `exp` 後，呼叫內部服務 B 時將同一張 Txn-Token 原封不動往下傳遞（步驟 4），使鏈上每個工作負載皆能獨立核對原始身分與交易參數（步驟 5–6）。
+
+除了外部觸發外，[§8.2](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-transaction-tokens-11#section-8.2) 亦涵蓋**內部觸發流程**：例如背景排程或事件驅動的工作負載需要以自身名義或代表特定使用者發起內部交易時，同樣先向 TTS 認證並提交交易資訊（可改採自簽 JWT 或未簽章 JSON 物件作為 `subject_token`），取得 Txn-Token 後再展開後續呼叫鏈。
+
+## 透過 Token Exchange 請求與傳遞 Txn-Token
+
+### 向 TTS 請求換發（RFC 8693）
+
+工作負載可透過本機介面或遠端 HTTP 介面取得 Txn-Token；若透過 HTTP 向遠端伺服器請求，<strong>必須（MUST）</strong>採用 [OAuth 2.0 Token Exchange（RFC 8693）](/tokens/token-exchange/)的本規格 profile（[`draft-ietf-oauth-transaction-tokens-11` §5.1](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-transaction-tokens-11#section-5.1)、[§11](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-transaction-tokens-11#section-11)）。請求以 `application/x-www-form-urlencoded` 格式（[RFC 6749 Appendix B](https://www.rfc-editor.org/rfc/rfc6749#appendix-B)）送往 TTS 權杖端點（[§11.1](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-transaction-tokens-11#section-11.1)）：
+
+```http
+POST /token HTTP/1.1
+Host: tts.trust-domain.example.com
+Content-Type: application/x-www-form-urlencoded
+
+grant_type=urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Atoken-exchange
+&requested_token_type=urn%3Aietf%3Aparams%3Aoauth%3Atoken-type%3Atxn_token
+&audience=trust-domain.example.com
+&scope=orders.create
+&subject_token=eyJhbGciOiJFUzI1NiIsImtpZCI6ImV4dC0xIn0...[省略]...
+&subject_token_type=urn%3Aietf%3Aparams%3Aoauth%3Atoken-type%3Aaccess_token
+&request_context=%7B%22req_ip%22%3A%22198.51.100.42%22%2C%22authn%22%3A%22face%22%2C%22transport%22%3A%22https%22%7D
+&request_details=%7B%22action%22%3A%22BUY%22%2C%22item_id%22%3A%22sku-42%22%2C%22quantity%22%3A2%7D
+```
+
+（上例省略了工作負載與 TTS 之間的雙向認證資訊，例如 mTLS 憑證或 `client_assertion`。）
+
+| 參數                   | 必要性          | 規範與說明                                                                                                                                                                                   |
+| ---------------------- | --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `grant_type`           | **REQUIRED**    | <strong>必須（MUST）</strong>設為 `urn:ietf:params:oauth:grant-type:token-exchange`                                                                                                          |
+| `audience`             | **REQUIRED**    | <strong>必須（MUST）</strong>設為目標信任網域名稱（如 `trust-domain.example.com`）                                                                                                           |
+| `scope`                | **REQUIRED**    | 以空白分隔、區分大小寫的字串清單，<strong>必須（MUST）</strong>代表該筆交易的具體意圖或目的                                                                                                  |
+| `requested_token_type` | **REQUIRED**    | <strong>必須（MUST）</strong>設為 `urn:ietf:params:oauth:token-type:txn_token`（於 [§16.1](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-transaction-tokens-11#section-16.1) 註冊） |
+| `subject_token`        | **REQUIRED**    | <strong>必須（MUST）</strong>包含代表交易主體的權杖或資料（外部存取權杖、自簽 JWT、未簽章 JSON 物件或其他 TTS 支援格式）                                                                     |
+| `subject_token_type`   | **REQUIRED**    | <strong>必須（MUST）</strong>為符合 [RFC 3986](https://www.rfc-editor.org/rfc/rfc3986) 的 URI，指明 `subject_token` 類型                                                                     |
+| `request_context`      | **RECOMMENDED** | 描述交易環境脈絡的 JSON 物件（如來源 IP、驗證方法、傳輸協定）；TTS 可評估並據以產生 `rctx` 聲明                                                                                              |
+| `request_details`      | **RECOMMENDED** | 攜帶 API 參數或授權條件的 JSON 物件；TTS 可結合自身資料據以產生不可變的 `tctx` 聲明                                                                                                          |
+
+#### 支援的 `subject_token_type` 與例外禁止
+
+根據 [§11.2](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-transaction-tokens-11#section-11.2)，`subject_token_type` <strong>可以（MAY）</strong>採用：
+
+- **[RFC 8693 §3](https://www.rfc-editor.org/rfc/rfc8693#section-3) 定義的任一類型——但明確排除更新權杖**：`urn:ietf:params:oauth:token-type:refresh_token` <strong>絕對不能（MUST NOT）</strong>用來請求 Txn-Token（[§13.3](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-transaction-tokens-11#section-13.3)）。
+- **自簽 JWT（`urn:ietf:params:oauth:token-type:self_signed`，[§11.2.1](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-transaction-tokens-11#section-11.2.1)）**：適用於外部請求未使用存取權杖、或由內部排程主動觸發的情境；該 JWT <strong>必須（MUST）</strong>包含 `iss`（請求工作負載識別碼）、`sub`（交易主體）、`aud`（TTS 唯一識別碼，TTS <strong>必須（SHALL）</strong>驗證相符）、`iat` 與 `exp`。
+- **未簽章 JSON 物件（`urn:ietf:params:oauth:token-type:unsigned_json`，[§11.2.2](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-transaction-tokens-11#section-11.2.2)）**：同樣用於無既有入站權杖之場景，JSON 物件<strong>必須（MUST）</strong>包含 `sub` 欄位，並可附帶其他欄位供 TTS 參考。
+- **雙方約定的自訂 URN**：TTS <strong>可以（MAY）</strong>額外支援其他格式。
+
+#### 雙向認證與 TTS 回應
+
+工作負載與 TTS 之間<strong>必須（MUST）</strong>執行雙向認證（[§11.5](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-transaction-tokens-11#section-11.5)）：工作負載<strong>必須（MUST）</strong>驗證 TTS 身分（避免把敏感存取權杖送往偽冒的 TTS，[§13.9](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-transaction-tokens-11#section-13.9)），建議使用 `https`（TLS 1.3，[RFC 8446](https://www.rfc-editor.org/rfc/rfc8446)）並依 [RFC 9110 §4.3.4](https://www.rfc-editor.org/rfc/rfc9110#section-4.3.4) 檢查憑證；TTS 亦<strong>必須（MUST）</strong>驗證工作負載身分並確認其具備申請權限（[§11.3](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-transaction-tokens-11#section-11.3)），建議採非對稱公鑰方法（如 mTLS，[RFC 8705](https://www.rfc-editor.org/rfc/rfc8705)）或依 [RFC 7523](https://www.rfc-editor.org/rfc/rfc7523) 簽章的用戶端認證 JWT。
+
+TTS 核發成功後回傳以下結構（[§11.4](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-transaction-tokens-11#section-11.4)）：`token_type` <strong>必須（MUST）</strong>設為 `N_A`（表示回傳的並非 OAuth 存取權杖，遵循 [RFC 8693 §2.2.1](https://www.rfc-editor.org/rfc/rfc8693#section-2.2.1)）、`issued_token_type` <strong>必須（MUST）</strong>設為 `urn:ietf:params:oauth:token-type:txn_token`、`access_token` <strong>必須（MUST）</strong>放入 Txn-Token JWT，且回應<strong>絕對不能（MUST NOT）</strong>包含 `refresh_token`；錯誤時則依 [RFC 6749 §5.2](https://www.rfc-editor.org/rfc/rfc6749#section-5.2) 回應。
+
+```http
+HTTP/1.1 200 OK
+Content-Type: application/json
+Cache-Control: no-store
+
+{
+  "token_type": "N_A",
+  "issued_token_type": "urn:ietf:params:oauth:token-type:txn_token",
+  "access_token": "eyJ0eXAiOiJ0eG50b2tlbitqd3QiLCJhbGciOiJFUzI1NiIsImtpZCI6InR0cy1rZXktMjAyNi0xMiJ9.eyJpYXQiOjE3OTg2MDgwMDAs...[省略]..."
+}
+```
+
+### 以 `Txn-Token` HTTP 標頭傳遞與驗證
+
+當工作負載透過 HTTP（[RFC 9110](https://www.rfc-editor.org/rfc/rfc9110)）呼叫同信任網域內的下游工作負載時，<strong>必須（MUST）</strong>使用專屬的 **`Txn-Token`** HTTP 標頭傳遞，且標頭值<strong>必須（MUST）</strong>恰好為單一張 Txn-Token（[`draft-ietf-oauth-transaction-tokens-11` §12.1](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-transaction-tokens-11#section-12.1)）：
+
+```http
+POST /internal/orders HTTP/1.1
+Host: orders.trust-domain.example.com
+Content-Type: application/json
+Txn-Token: eyJ0eXAiOiJ0eG50b2tlbitqd3QiLCJhbGciOiJFUzI1NiIsImtpZCI6InR0cy1rZXktMjAyNi0xMiJ9.eyJpYXQiOjE3OTg2MDgwMDAs...[省略]...
+
+{"action":"BUY","item_id":"sku-42","quantity":2}
+```
+
+規格明確禁止使用標準 HTTP `Authorization` 標頭傳遞 Txn-Token（<strong>絕對不能（MUST NOT）</strong>使用，[§12](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-transaction-tokens-11#section-12)），因為服務間呼叫本身可能已將 `Authorization` 用於服務層級認證或授權，分開標頭也能清楚區隔 OAuth 存取權杖與交易脈絡權杖（[§13.13](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-transaction-tokens-11#section-13.13)）。
+
+下游工作負載收到 Txn-Token 後，在據以授權任何操作前<strong>必須（MUST）</strong>完成三項驗證（[§12.2](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-transaction-tokens-11#section-12.2)）：
+
+1. 驗證 Txn-Token 的 JWS 簽章（[RFC 7515](https://www.rfc-editor.org/rfc/rfc7515)）。
+2. 確認 `aud` 聲明與本工作負載所屬的信任網域相符。
+3. 確認 Txn-Token 尚未過期（`exp`）。
+
+此外，該工作負載再往下游發起任何呼叫時，<strong>必須（MUST）</strong>將收到的 Txn-Token 原封不動帶入出站請求，確保整條呼叫鏈檢視的是同一份未經改動的交易脈絡（[§12.2](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-transaction-tokens-11#section-12.2)）。
+
+### 替換型 Txn-Token（Replacement）的嚴格限制
+
+在一般呼叫鏈中，整條鏈應共用同一張不可變的 Txn-Token。若某個內部工作負載將一張既有 Txn-Token 作為 `subject_token` 送交 TTS 申請新權杖，所核發的即為「替換型 Txn-Token（Replacement Txn-Token）」。[`draft-ietf-oauth-transaction-tokens-11` §13.15](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-transaction-tokens-11#section-13.15) 特別警告，替換 Txn-Token 可能抵銷其核心不可變性價值，因此 TTS <strong>必須（MUST）</strong>審慎對待，並強制遵守以下規則：
+
+- **可縮權與補充，嚴禁擴權**：<strong>可以（MAY）</strong>允許修改聲明以縮減允許的操作範圍，或新增額外聲明；但<strong>絕對不能（MUST NOT）</strong>修改聲明以擴大原本允許的操作範圍。
+- **核心識別不可變更**：<strong>絕對不能（MUST NOT）</strong>修改原請求 Txn-Token 中的 `txn`、`sub` 與 `aud` 三個欄位值。
+- **禁止替換已過期權杖與控管延長次數**：原 Txn-Token 已過期時<strong>絕對不能（MUST NOT）</strong>核發新權杖；依 TTS 政策<strong>可以（MAY）</strong>核發效期長於原權杖的新 Txn-Token，但若允許延長效期，<strong>應該（SHOULD）</strong>限制單筆交易的替換次數上限以降低重放風險。
+- **維持呼叫鏈紀錄**：TTS <strong>必須（MUST）</strong>在後續核發的 Txn-Token 中保留先前請求過原 Txn-Token 的工作負載呼叫鏈資訊（具體表示方式由部署端決定）。
+
+## Txn-Token 的 JWT 結構與標準聲明
+
+Txn-Token 是以 [JWS（RFC 7515）](https://www.rfc-editor.org/rfc/rfc7515)簽章保護的 [JWT（RFC 7519）](/tokens/jwt/)（[`draft-ietf-oauth-transaction-tokens-11` §9](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-transaction-tokens-11#section-9)）。
+
+### JOSE Header
+
+根據 [§9.1](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-transaction-tokens-11#section-9.1)，JOSE Header <strong>必須（MUST）</strong>包含 `typ` 參數且值<strong>必須（MUST）</strong>設為 `txntoken+jwt`（對應於 [§16.3](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-transaction-tokens-11#section-16.3) 註冊的 `application/txntoken+jwt` 媒體類型），並<strong>應該（SHOULD）</strong>透過 `kid` 參數支援簽章金鑰輪替：
+
+```json
+{
+  "typ": "txntoken+jwt",
+  "alg": "ES256",
+  "kid": "tts-key-2026-12"
+}
+```
+
+### JWT Claims Set 與標準聲明
+
+根據 [§9.2](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-transaction-tokens-11#section-9.2)，Txn-Token <strong>可以（MAY）</strong>包含額外自訂聲明，接收方<strong>必須（MUST）</strong>忽略其不認識的聲明。規範定義的標準聲明如下：
+
+| 聲明     | 必要性          | 規範與說明                                                                                                                                                                                                                                                                  |
+| -------- | --------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `iss`    | OPTIONAL        | 簽發者識別碼（[RFC 7519](https://www.rfc-editor.org/rfc/rfc7519)）；因 Txn-Token 綁定單一信任網域且驗章金鑰常已預先配置而為選填，僅在金鑰未預先約定時用來辨識簽署方（[§13.16](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-transaction-tokens-11#section-13.16)） |
+| `iat`    | **REQUIRED**    | 權杖簽發時間（[RFC 7519](https://www.rfc-editor.org/rfc/rfc7519)）                                                                                                                                                                                                          |
+| `aud`    | **REQUIRED**    | <strong>必須（MUST）</strong>識別此 Txn-Token 有效的信任網域；在該信任網域之外<strong>絕對不能（MUST NOT）</strong>被接受                                                                                                                                                   |
+| `exp`    | **REQUIRED**    | 權杖過期時間（[RFC 7519](https://www.rfc-editor.org/rfc/rfc7519)），應為分鐘等級或更短（[§6](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-transaction-tokens-11#section-6)）                                                                                      |
+| `txn`    | **REQUIRED**    | 單一交易的唯一識別碼（定義於 [RFC 8417 §2.2](https://www.rfc-editor.org/rfc/rfc8417#section-2.2)），在信任網域內<strong>應該（SHOULD）</strong>唯一（[§13.2](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-transaction-tokens-11#section-13.2)）                   |
+| `sub`    | **REQUIRED**    | 交易主體識別碼（[RFC 7519 §4.1.2](https://www.rfc-editor.org/rfc/rfc7519#section-4.1.2)），在 `aud` 信任網域內<strong>必須（MUST）</strong>唯一；**與 [OpenID Connect](/oidc/core/) 不同，`sub` 不與 `iss` 綁定**                                                           |
+| `scope`  | **REQUIRED**    | 交易的授權目的（[RFC 8693 §4.2](https://www.rfc-editor.org/rfc/rfc8693#section-4.2)、[§9.2.1](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-transaction-tokens-11#section-9.2.1)）；由 TTS 依信任網域內部授權模型決定，字面與語意上可較外部權杖更窄                |
+| `req_wl` | **REQUIRED**    | 識別向 TTS 請求核發此 Txn-Token 之工作負載的字串                                                                                                                                                                                                                            |
+| `rctx`   | **RECOMMENDED** | 請求脈絡（Request Context，[§9.2.2](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-transaction-tokens-11#section-9.2.2) 建議 **SHOULD** 包含）：描述外部或內部觸發環境屬性的 JSON 物件（例如來源 IP、驗證方法 [RFC 8176](https://www.rfc-editor.org/rfc/rfc8176)）  |
+| `tctx`   | **RECOMMENDED** | 交易脈絡（Transaction Context，[§9.2.3](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-transaction-tokens-11#section-9.2.3) 建議 **SHOULD** 包含）：載明整條呼叫鏈中不可變授權細節的 JSON 物件，由 TTS 依 `request_details` 與內部資料權威決定                      |
+
+延續上節範例，TTS 核發的 JWT Claims Set 如下（對照 [§9.2.4](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-transaction-tokens-11#section-9.2.4)）：
+
+```json
+{
+  "iat": 1798608000,
+  "aud": "trust-domain.example.com",
+  "exp": 1798608300,
+  "txn": "97053963-771d-49cc-a4e3-20aad399c312",
+  "sub": "user-849201",
+  "req_wl": "apigateway.trust-domain.example.com",
+  "scope": "orders.create",
+  "rctx": {
+    "req_ip": "198.51.100.42",
+    "authn": "face",
+    "transport": "https"
+  },
+  "tctx": {
+    "action": "BUY",
+    "item_id": "sku-42",
+    "quantity": 2,
+    "customer_tier": "VIP"
+  }
+}
+```
+
+留意 `tctx` 中的 `customer_tier` 並未出現在原始外部請求的 `request_details` 中——這正體現了 [§11.3](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-transaction-tokens-11#section-11.3) 的設計：TTS 對 `rctx` 與 `tctx` 具有權威決定權，可原樣保留、轉換衍生，或結合內部資料庫自行計算額外欄位，交由下游服務安全取用而不必各自重複查詢。
+
+## 與外部存取權杖、Token Exchange、Cross-App Access 的差異比較
+
+實務上常將 Transaction Tokens 與外部 [OAuth 存取權杖](/tokens/access-tokens/)（如 [JWT Access Token，RFC 9068](/tokens/jwt-access-tokens/)）、[Token Exchange（RFC 8693）](/tokens/token-exchange/)以及 [Cross-App Access（XAA）](/ai/cross-app-access/)混淆。四者的定位與分工如下：
+
+| 比較面向         | 外部存取權杖（RFC 6749／RFC 9068）    | [Token Exchange（RFC 8693）](/tokens/token-exchange/) | [Cross-App Access（XAA）](/ai/cross-app-access/)（RFC 10092 + ID-JAG） | Transaction Tokens（Txn-Tokens）                                      |
+| ---------------- | ------------------------------------- | ----------------------------------------------------- | ---------------------------------------------------------------------- | --------------------------------------------------------------------- |
+| **適用邊界**     | 外部用戶端呼叫受保護資源邊界          | 通用權杖交換協定（不限定單一網域或用途）              | **跨越不同信任網域**（如企業 IdP 協調應用 A 呼叫應用 B）               | **單一信任網域內部**的多跳微服務／代理呼叫鏈                          |
+| **角色定位**     | 代表對用戶端的授權許可憑證            | 以舊權杖換取新權杖的標準端點機制                      | 由企業 IdP 簽發跨網域 ID-JAG，再向目標授權伺服器兌換存取權杖           | 建構於 RFC 8693 之上的專屬 profile，承載單筆交易的不可變身分與脈絡    |
+| **JWT `typ`**    | 選用 `at+jwt`（RFC 9068）或不透明字串 | 視所換發的目標權杖類型而定                            | `oauth-id-jag+jwt`（ID-JAG）                                           | `txntoken+jwt`（**REQUIRED**）                                        |
+| **HTTP 標頭**    | `Authorization: Bearer <token>`       | 視目標權杖規格而定                                    | 向資源伺服器仍用存取權杖（如 `Bearer`／`DPoP`）                        | 專屬 **`Txn-Token`** 標頭（**禁止**使用 `Authorization`）             |
+| **典型生命週期** | 分鐘至小時，常搭配更新權杖續期        | 依目標權杖政策而定                                    | ID-JAG 短效、資源端不建議核發更新權杖                                  | **極短效期**（分鐘等級或更短，僅涵蓋單筆交易），**禁止**核發更新權杖  |
+| **規格狀態**     | 正式標準（RFC 6749／RFC 9068）        | 正式標準（RFC 8693）                                  | 底層 RFC 10092 已成標準；ID-JAG 草案 `draft-06`                        | IETF OAuth WG 草案 `draft-11`（`WG Consensus: Waiting for Write-Up`） |
+
+兩套機制在大型架構中屬於**互補而非互斥**：當請求進入組織的信任網域邊界時，外部端點把收到的存取權杖透過 RFC 8693 換成 Txn-Token 在內網呼叫鏈傳遞；若內部某個工作負載為了完成這筆交易，必須**跨越信任網域邊界**呼叫外部信任網域的資源且需延續身分與授權脈絡，[`draft-ietf-oauth-transaction-tokens-11` §14](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-transaction-tokens-11#section-14) 明確規定<strong>應該（SHOULD）</strong>改用 [RFC 10092（OAuth Identity and Authorization Chaining Across Domains）](https://www.rfc-editor.org/rfc/rfc10092)（亦即 [Cross-App Access](/ai/cross-app-access/) 的底層跨網域鏈接架構），切勿直接把 Txn-Token 送出原本的信任網域。
+
+## 安全與隱私考量
+
+實作與部署 Transaction Tokens 時，除遵循 [OAuth 2.0 安全最佳實務](/security/oauth-best-practice/)外，須特別落實 [`draft-ietf-oauth-transaction-tokens-11` §6](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-transaction-tokens-11#section-6)、[§13](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-transaction-tokens-11#section-13) 與 [§15](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-transaction-tokens-11#section-15) 的強制要求：
+
+- **嚴控極短效期並防範重放（[§6](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-transaction-tokens-11#section-6)、[§13.1](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-transaction-tokens-11#section-13.1)、[§13.2](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-transaction-tokens-11#section-13.2)）**：Txn-Token 本身不具備防重放能力，因此有效期限<strong>必須（MUST）</strong>保持簡短（分鐘等級或更短）且僅用於預期交易期間。若入站 `subject_token` 已過期，TTS <strong>絕對不能（MUST NOT）</strong>核發 Txn-Token；不過在未過期的前提下，Txn-Token 的 `exp` <strong>可以（MAY）</strong>依 TTS 政策略長於 `subject_token` 的剩餘效期（TTS <strong>應該（SHOULD）</strong>評估風險是否可控）。高敏感工作負載亦可於有效視窗內記錄已見過的 `txn` 值以達成單次使用防護。
+- **嚴禁嵌入外部存取權杖（[§13.4](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-transaction-tokens-11#section-13.4)）**：核發 Txn-Token 時<strong>絕對不能（MUST NOT）</strong>把外部端點收到的存取權杖包進 Txn-Token 內，以免攻擊者抽取該存取權杖並在 Txn-Token 過期後持續重放至其他資源伺服器。若交易風險較高，TTS <strong>可以（MAY）</strong>在換發前透過[權杖內省（RFC 7662）](/tokens/token-introspection/)確認外部存取權杖未被提前撤銷。
+- **不可當作工作負載身分憑證或 OAuth 存取權杖（[§13.12](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-transaction-tokens-11#section-13.12)、[§13.13](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-transaction-tokens-11#section-13.13)）**：工作負載<strong>絕對不能（MUST NOT）</strong>拿 Txn-Token 向其他服務或 TTS 證明自身身分，亦<strong>絕對不能（MUST NOT）</strong>把 Txn-Token 當成 OAuth 2.0 存取權杖使用，更不可外流給信任網域外的外部用戶端。
+- **嚴格限制 scope 不可擴大（[§13.6](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-transaction-tokens-11#section-13.6)、[§13.14](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-transaction-tokens-11#section-13.14)）**：TTS <strong>必須（MUST）</strong>確保核發 Txn-Token 的 scope 等於或小於原 `subject_token` 所對應的授權範圍；若無法從 `subject_token` 或可信來源判斷其原本 scope，TTS <strong>必須（MUST）</strong>拒絕該請求，<strong>絕對不能（MUST NOT）</strong>將未知 scope 視為無限制。
+- **保護 TTS 探索、設定、核發政策與金鑰輪替（[§13.7–§13.11](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-transaction-tokens-11#section-13.7)）**：工作負載<strong>必須（MUST）</strong>從受信任來源取得 TTS 設定（<strong>應該（SHOULD）</strong>透過 TLS 驗證設定來源並檢驗完整性），避免被導向偽冒 TTS 而外洩存取權杖；TTS 應實施最小權限的核發政策（例如僅允許 API Gateway 申請特定敏感脈絡），輪替簽章金鑰時<strong>可以（MAY）</strong>參照 [OpenID Connect Core 1.0 §10.1.1](https://openid.net/specs/openid-connect-core-1_0.html#RotateSigKeys)。
+- **個資保護與禁止逐字記錄權杖（[§15.1](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-transaction-tokens-11#section-15.1)、[§15.2](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-transaction-tokens-11#section-15.2)）**：`rctx.req_ip` 等欄位在許多法域屬於個人資料（PII），應依合規規範保護。系統<strong>絕對不能（MUST NOT）</strong>將完整的 Txn-Token 原封不動寫入日誌，以防從日誌檔竊取重放或外洩個資；稽核關聯可改為記錄 Txn-Token 的雜湊值，或在移除 JWS 簽章並妥善處理 PII 後再記錄載荷。
+
+## 參考資料
+
+- [Transaction Tokens (`draft-ietf-oauth-transaction-tokens-11`)](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-transaction-tokens-11)（[Datatracker 狀態頁](https://datatracker.ietf.org/doc/draft-ietf-oauth-transaction-tokens/)）
+- [OAuth.net: OAuth 2.0 Specifications](https://oauth.net/specs/)
+- [RFC 8693: OAuth 2.0 Token Exchange](https://www.rfc-editor.org/rfc/rfc8693)
+- [RFC 6749: The OAuth 2.0 Authorization Framework](https://www.rfc-editor.org/rfc/rfc6749)
+- [RFC 3986: Uniform Resource Identifier (URI): Generic Syntax](https://www.rfc-editor.org/rfc/rfc3986)
+- [RFC 7515: JSON Web Signature (JWS)](https://www.rfc-editor.org/rfc/rfc7515)
+- [RFC 7519: JSON Web Token (JWT)](https://www.rfc-editor.org/rfc/rfc7519)
+- [RFC 7523: JSON Web Token (JWT) Profile for OAuth 2.0 Client Authentication and Authorization Grants](https://www.rfc-editor.org/rfc/rfc7523)
+- [RFC 7662: OAuth 2.0 Token Introspection](https://www.rfc-editor.org/rfc/rfc7662)
+- [RFC 8176: Authentication Method Reference Values](https://www.rfc-editor.org/rfc/rfc8176)
+- [RFC 8417: Security Event Token (SET)](https://www.rfc-editor.org/rfc/rfc8417)
+- [RFC 8446: The Transport Layer Security (TLS) Protocol Version 1.3](https://www.rfc-editor.org/rfc/rfc8446)
+- [RFC 8705: OAuth 2.0 Mutual-TLS Client Authentication and Certificate-Bound Access Tokens](https://www.rfc-editor.org/rfc/rfc8705)
+- [RFC 9068: JSON Web Token (JWT) Profile for OAuth 2.0 Access Tokens](https://www.rfc-editor.org/rfc/rfc9068)
+- [RFC 9110: HTTP Semantics](https://www.rfc-editor.org/rfc/rfc9110)
+- [RFC 10092: OAuth Identity and Authorization Chaining Across Domains](https://www.rfc-editor.org/rfc/rfc10092)
+- [OpenID Connect Core 1.0](https://openid.net/specs/openid-connect-core-1_0.html)
+- [Identity Assertion JWT Authorization Grant (`draft-ietf-oauth-identity-assertion-authz-grant-06`)](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-identity-assertion-authz-grant-06)
