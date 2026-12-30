@@ -85,7 +85,7 @@ ID Token 透過以下標準化聲明（Claims）直接解決了前述的所有�
 
 ### UserInfo 端點與標準 Scopes
 
-除了 ID Token 之外，OpenID Connect 也定義了一個標準化的受保護資源端點——**UserInfo Endpoint**，以及對應的標準 `scope`（`profile`、`email`、`address`、`phone`）。當用戶端需要取得更多使用者屬性時，可以拿著一併取得的存取權杖去呼叫 UserInfo 端點，並比對回傳的 `sub` 是否與 ID Token 中的 `sub` 一致。
+除了 ID Token 之外，OpenID Connect 也定義了一個標準化的受保護資源端點——**[UserInfo 端點](/oidc/userinfo/)（UserInfo Endpoint）**，以及對應的標準 `scope`（`profile`、`email`、`address`、`phone`）。當用戶端需要取得更多使用者屬性時，可以拿著一併取得的存取權杖去呼叫 UserInfo 端點，並比對回傳的 `sub` 是否與 ID Token 中的 `sub` 一致。
 
 ## ID Token 與 Access Token 的差異對照
 
