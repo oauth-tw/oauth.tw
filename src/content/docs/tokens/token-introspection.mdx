@@ -83,7 +83,7 @@ Content-Type: application/json
 | `exp`、`iat`、`nbf`        | OPTIONAL     | 整數時間戳（秒）                      |
 | `sub`、`aud`、`iss`、`jti` | OPTIONAL     | 意義同 [JWT](/tokens/jwt/) 的註冊聲明 |
 
-「active」的精確定義依授權伺服器而定，通常是：由該伺服器核發、沒有過期、沒有被撤銷、對呼叫的資源可用。此外，[Step-up 驗證挑戰（RFC 9470 §6.2）](/extensions/step-up-authentication/)另在內省回應中註冊了 `acr` 與 `auth_time` 兩個頂層成員，用於傳達使用者驗證強度與驗證時間。
+「active」的精確定義依授權伺服器而定，通常是：由該伺服器核發、沒有過期、沒有被撤銷、對呼叫的資源可用。此外，[Step-up 驗證挑戰（RFC 9470 §6.2）](/extensions/step-up-authentication/)另在內省回應中註冊了 `acr` 與 `auth_time` 兩個頂層成員，用於傳達使用者驗證強度與驗證時間；[Rich Authorization Requests（RFC 9396 §9.2）](/extensions/rich-authorization-requests/)則註冊了 `authorization_details` 頂層成員，以結構化 JSON 陣列傳達細粒度授權。
 
 ### 不活躍的權杖
 
