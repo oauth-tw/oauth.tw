@@ -107,3 +107,6 @@ sidebar:
 | Proof of Possession                                 | 持有證明                            | 用戶端透過私鑰簽章或 TLS 憑證交握向伺服器證明自己持有對應金鑰的機制，RFC 7800／RFC 8705                                     |
 | JSON Object Signing and Encryption (JOSE)           | JOSE                                | 不翻譯；涵蓋 JWS、JWE、JWK 與 JWA 等 JSON 簽章、加密與金鑰表示標準的規格家族（RFC 7515–7518）                               |
 | Rich Authorization Requests (RAR)                   | Rich Authorization Requests（RAR）  | 以 JSON 陣列參數 `authorization_details` 表達細粒度結構化授權需求的 OAuth 擴充，RFC 9396                                    |
+| Security Token Service (STS)                        | 安全權杖服務（STS）                 | 核發、轉換與驗證安全權杖（斷言）的第三方信任元件，RFC 7521 §3／RFC 8693 §2.1                                                |
+| Bearer Assertion                                    | Bearer 斷言                         | 任何持有者不須另行證明持有加密金鑰即可出示使用的斷言，RFC 7521 §3                                                           |
+| Holder-of-Key Assertion                             | 持有金鑰斷言                        | 出示時須額外證明持有綁定加密金鑰才能使用的斷言，RFC 7521 §3                                                                 |
