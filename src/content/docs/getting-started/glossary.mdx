@@ -151,3 +151,7 @@ sidebar:
 | Non-repudiation                                     | 不可否認性                          | 透過密碼學簽章提供證據，使訊息發送方無法事後否認曾送出特定訊息的安全性質，FAPI 2.0 Message Signing                                                       |
 | Internet-Draft                                      | 網際網路草案                        | IETF 尚未正式成為 RFC 的工作文件，每次修訂會遞增版本號且內容可能變動                                                                                     |
 | Best Current Practice (BCP)                         | 最佳現行實務（BCP）                 | IETF 發布之社群共識操作指引或安全準則子系列，如 RFC 9700（BCP 240）                                                                                      |
+| OpenID Federation                                   | OpenID Federation                   | 不翻譯；以簽章信任鏈、Trust Anchor、Metadata Policy 與 Trust Marks 建立跨組織聯邦信任的標準，OpenID Federation 1.0                                       |
+| Trust Anchor                                        | 信任錨點（Trust Anchor）            | 聯邦中被預先信任的根實體，作為驗證整條信任鏈起點與簽章根源，OpenID Federation 1.0 §1.2                                                                   |
+| Entity Statement                                    | 實體聲明（Entity Statement）        | 聯邦中以 `entity-statement+jwt` 簽章的 JWT，分為自簽的 Entity Configuration 與上級簽發的 Subordinate Statement，OpenID Federation 1.0 §3                 |
+| Trust Mark                                          | 信任標記（Trust Mark）              | 由認可簽發者核發之 `trust-mark+jwt` 簽章 JWT，用於獨立於層級結構外證明實體符合特定認證或合規標準，OpenID Federation 1.0 §7                               |
