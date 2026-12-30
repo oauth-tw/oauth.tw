@@ -140,3 +140,7 @@ sidebar:
 | Protection API Token (PAT)                          | PAT                                 | UMA 2.0 中資源伺服器用於呼叫授權伺服器 Protection API（資源註冊、權限與內省）且具 `uma_protection` scope 的存取權杖         |
 | Permission Ticket                                   | 權限票券                            | UMA 2.0 中由授權伺服器核發、資源伺服器於 `401` 回應交給用戶端以換取 RPT 的一次性票券，對應 `ticket`                         |
 | IndieAuth                                           | IndieAuth                           | 建立於 OAuth 2.0 之上的去中心化 Web 身分驗證與授權協定，以可解析 URL 同時識別使用者（`me`）與用戶端（`client_id`）          |
+| HTTP Message Signatures                             | HTTP Message Signatures             | 針對選定 HTTP 標頭與衍生元件計算簽章並透過 `Signature-Input` 與 `Signature` 標頭傳遞的應用層防竄改機制，RFC 9421            |
+| Signature Base                                      | 簽章基底                            | 依 RFC 9421 §2.5 將涵蓋元件與 `@signature-params` 正規化後組成的純 ASCII 字串，作為數位簽章或 MAC 的輸入                    |
+| Covered Components                                  | 涵蓋元件                            | RFC 9421 中由簽章者選定並納入簽章基底保護的有序 HTTP 欄位與衍生元件集合，RFC 9421 §2                                        |
+| Derived Component                                   | 衍生元件                            | 以 `@` 開頭、取自 HTTP 訊息控制資料或上下文而非一般標頭的簽章元件（如 `@method`、`@authority`、`@status`），RFC 9421 §2.2   |

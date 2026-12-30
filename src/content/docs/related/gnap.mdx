@@ -79,7 +79,7 @@ GNAP 並非只是把 OAuth 2.0 的表單參數換成 JSON，而是在傳輸起�
 - 預設核發的存取權杖綁定於用戶端實例的金鑰，呼叫受保護 API 時<strong>必須（MUST）</strong>使用 `Authorization: GNAP <token>` 標頭，並同時附上對應的金鑰證明。
 - 只有在回應的 `flags` 陣列中明確包含 `"bearer"` 時，才改用 `Authorization: Bearer <token>`（[RFC 9635 §3.2.1](https://www.rfc-editor.org/rfc/rfc9635#section-3.2.1)、[§7.2](https://www.rfc-editor.org/rfc/rfc9635#section-7.2)）。即便核發 Bearer 權杖，GNAP 也明確禁止使用 [RFC 6750](https://www.rfc-editor.org/rfc/rfc6750) 的表單主體與查詢參數傳遞方式。
 - 核心規格內建四種金鑰證明方法（[RFC 9635 §7.3](https://www.rfc-editor.org/rfc/rfc9635#section-7.3)）：
-  - **`"httpsig"`**：採用 HTTP Message Signatures（[RFC 9421](https://www.rfc-editor.org/rfc/rfc9421)），對 `@method`、`@target-uri`、`authorization`、`content-digest` 等 HTTP 元件簽章；簽章參數<strong>必須（MUST）</strong>包含 `tag="gnap"` 與 `created`，並<strong>建議（SHOULD）</strong>包含不可預測的 `nonce`（§7.3.1）。
+  - **`"httpsig"`**：採用 [HTTP Message Signatures（RFC 9421）](/related/http-signatures/)，對 `@method`、`@target-uri`、`authorization`、`content-digest` 等 HTTP 元件簽章；簽章參數<strong>必須（MUST）</strong>包含 `tag="gnap"` 與 `created`，並<strong>建議（SHOULD）</strong>包含不可預測的 `nonce`（§7.3.1）。
   - **`"mtls"`**：以[雙向 TLS（Mutual TLS）](/security/mtls/)用戶端憑證驗證金鑰持有（§7.3.2）。
   - **`"jwsd"`**：在標頭攜帶分離式 JWS（Detached JWS）簽章（§7.3.3）。
   - **`"jws"`**：將請求主體封裝為附載式 JWS（Attached JWS）（§7.3.4）。
@@ -126,7 +126,7 @@ OAuth 2.0 把每一種互動方式做成獨立的授權類型（例如瀏覽器�
 
 ## 基本授權請求流程
 
-以下以最常見的組合為例——瀏覽器重新導向開始（`start: ["redirect"]`）、重新導向回呼完成（`finish.method: "redirect"`），並以 HTTP Message Signatures（`proof: "httpsig"`）進行金鑰證明——說明一次完整的 GNAP 授權協商流程：
+以下以最常見的組合為例——瀏覽器重新導向開始（`start: ["redirect"]`）、重新導向回呼完成（`finish.method: "redirect"`），並以 [HTTP Message Signatures](/related/http-signatures/)（`proof: "httpsig"`）進行金鑰證明——說明一次完整的 GNAP 授權協商流程：
 
 ```mermaid
 sequenceDiagram
