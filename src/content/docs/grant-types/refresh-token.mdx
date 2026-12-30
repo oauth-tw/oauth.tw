@@ -105,7 +105,7 @@ Cache-Control: no-store
 
 ### 1. 綁定發送者的權杖（Sender-Constrained Refresh Tokens）
 
-將更新權杖以密碼學方式綁定在該用戶端實例持有的私鑰上，例如使用 **DPoP（Demonstrating Proof of Possession，[RFC 9449](https://www.rfc-editor.org/rfc/rfc9449)）** 或 **[mTLS（RFC 8705）](/security/mtls/)**。即使攻擊者竊取了更新權杖字串，因為沒有對應的私鑰產生簽章或完成 TLS 交握，也無法在權杖端點使用它。
+將更新權杖以密碼學方式綁定在該用戶端實例持有的私鑰上，例如使用 **[DPoP（RFC 9449）](/security/dpop/)**（Demonstrating Proof of Possession）或 **[mTLS（RFC 8705）](/security/mtls/)**。即使攻擊者竊取了更新權杖字串，因為沒有對應的私鑰產生簽章或完成 TLS 交握，也無法在權杖端點使用它。
 
 ### 2. 更新權杖輪替（Refresh Token Rotation）
 

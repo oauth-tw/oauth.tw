@@ -18,6 +18,5 @@ OAuth 的安全性取決於實作細節。本區先整理目前的安全最佳�
 - [Pushed Authorization Requests（PAR）](/security/pushed-authorization-requests/)：RFC 9126 推送授權請求端點與 `request_uri` 流程、Metadata 與強制啟用、與 JAR（RFC 9101）的差異與併用，以及安全考量
 - [Private Key JWT（RFC 7523／RFC 10070）](/security/private-key-jwt/)：使用非對稱私鑰簽署短效 JWT 進行用戶端認證的請求格式、RFC 10070 受眾與類型更新、授權伺服器驗證步驟與零停機金鑰輪替
 - [Mutual TLS（RFC 8705）](/security/mtls/)：雙向 TLS 用戶端認證（`tls_client_auth` 與 `self_signed_tls_client_auth`）、憑證綁定存取權杖（`cnf.x5t#S256`）、`mtls_endpoint_aliases`，以及反向代理憑證轉遞（RFC 9440）與 DPoP 比較
+- [DPoP（RFC 9449）](/security/dpop/)：應用層持有證明 JWT 結構與驗證步驟、`cnf.jkt`、`DPoP-Nonce`、授權碼綁定 `dpop_jkt`、XSS 限制，以及與 Mutual TLS 的比較
 - [跨裝置流程的安全性（RFC 10027）](/security/cross-device-security/)：跨裝置授權與工作階段轉移流程分類、Cross-Device Consent Phishing（CDCP）與 Session Phishing（CDSP）攻擊原理、五大最佳實務、17 項緩解措施與 FIDO2／CTAP hybrid 替代方案
-
-{/* 規劃中：dpop（RFC 9449） */}
