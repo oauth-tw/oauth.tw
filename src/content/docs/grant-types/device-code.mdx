@@ -113,7 +113,7 @@ Cache-Control: no-store
 - 即使呈現了 QR Code（`verification_uri_complete`），用戶端裝置<strong>仍然必須（MUST）</strong>在畫面上顯示 `user_code`，且<strong>建議（RECOMMENDED）</strong>一併顯示文字版的 `verification_uri`。
 - 當使用者透過 `verification_uri_complete` 進入網頁時，授權伺服器<strong>應該（SHOULD）</strong>在畫面上顯示該 `user_code`，並要求使用者核對它與自己眼前裝置上顯示的代碼一致後才按下同意。
 
-這類跨裝置流程的威脅與緩解方式，另有安全最佳實務 [RFC 10027](https://www.rfc-editor.org/rfc/rfc10027) 完整說明。
+這類跨裝置流程的威脅與緩解方式，詳見[跨裝置流程的安全性（RFC 10027）](/security/cross-device-security/)。
 
 ### `user_code` 字元集與熵值建議（RFC 8628 §5.1、§6.1）
 
