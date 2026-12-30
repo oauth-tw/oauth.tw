@@ -164,7 +164,7 @@ Client ID Metadata Document 是一份 JSON（[RFC 8259](https://www.rfc-editor.o
 1. **發起 HTTP 請求**：<strong>應該（SHOULD）</strong>帶上 `Accept: application/json` 標頭，並避免附帶 Cookie 或使用者專屬標頭（[§11.1](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-client-id-metadata-document-03#section-11.1)）。
 2. **嚴格檢查 HTTP 回應**：文件<strong>必須（MUST）</strong>以 HTTP `200 OK` 回傳（Content-Type 為 `application/json` 或授權伺服器定義的 `application/<AS-defined>+json`）；其他任何狀態碼都<strong>必須（MUST）</strong>視為錯誤。授權伺服器<strong>絕對不能（MUST NOT）</strong>自動跟隨 HTTP 重新導向。
 3. **驗證內容與能力交集**：確認 `client_id` 與抓取 URL 字串完全一致，並對 `grant_types` 與 `response_types` 與伺服器自身支援清單取交集；任一交集為空即<strong>必須（MUST）</strong>以 `invalid_client` 拒絕。
-4. **授權回應必帶 `iss`**：授權回應<strong>必須（MUST）</strong>包含 [RFC 9207](https://www.rfc-editor.org/rfc/rfc9207) 定義的 `iss` 參數，協助用戶端防範混淆攻擊（Mix-Up Attack，[§7](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-client-id-metadata-document-03#section-7)）。
+4. **授權回應必帶 `iss`**：授權回應<strong>必須（MUST）</strong>包含[授權伺服器 Issuer 識別](/extensions/issuer-identification/)（[RFC 9207](https://www.rfc-editor.org/rfc/rfc9207)）定義的 `iss` 參數，協助用戶端防範混淆攻擊（Mix-Up Attack，[§7](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-client-id-metadata-document-03#section-7)）。
 
 ### 抓取錯誤分類與處理
 
