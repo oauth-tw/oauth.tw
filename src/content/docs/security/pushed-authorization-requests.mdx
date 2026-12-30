@@ -1,0 +1,254 @@
+---
+title: Pushed Authorization Requests（PAR）
+description: RFC 9126 完整解析：為何將授權請求改走後端通道、PAR 端點請求與 201 Created 回應範例、Metadata 與強制啟用、與 JAR（RFC 9101）的差異與併用，以及安全考量
+sidebar:
+  order: 5
+---
+
+> 本文依據 RFC 9126、RFC 9101、RFC 10070 §5、RFC 6749 §2.3、§3.1、§4.1.2.1、§5.2、§10.10、Appendix B、RFC 7515、RFC 7516、RFC 7519 §11.2、RFC 7523 §2.2、RFC 7591、RFC 7636、RFC 8141、RFC 8252、RFC 8414、RFC 8705、RFC 8725、RFC 9700 §4.1.3 與 OpenID Connect Discovery 1.0，內容查證於 2026 年 12 月。
+
+在 OAuth 2.0 中，<strong>推送授權請求（Pushed Authorization Requests，PAR，[RFC 9126](https://www.rfc-editor.org/rfc/rfc9126)）</strong>於授權伺服器（Authorization Server）新增一個專屬的 PAR 端點，讓用戶端（Client）在重新導向使用者瀏覽器之前，先透過伺服器對伺服器的<strong>後端通道（Back-Channel）</strong>直接 `POST` 授權請求參數，換回一個短效、不透明的 `request_uri` 參考值，再於後續導向授權端點時僅攜帶 `client_id` 與 `request_uri`。
+
+與之互補的<strong>JWT 安全授權請求（JWT-Secured Authorization Request，JAR，[RFC 9101](https://www.rfc-editor.org/rfc/rfc9101)）</strong>則允許用戶端以簽章或加密的 JWT（**Request Object**）包裝授權請求參數。本文完整說明 PAR 的流程與端點規範、Metadata 探索與強制啟用方式，並獨立一節比較 JAR 與 PAR 的差異及併用規則。
+
+## 為什麼需要 PAR：授權請求走前端通道的問題
+
+在傳統 OAuth 2.0（[RFC 6749](https://www.rfc-editor.org/rfc/rfc6749)）中，授權請求參數是編碼在重新導向 URL 的查詢字串裡，經由使用者代理（瀏覽器）傳遞給授權端點。[RFC 9126 §1](https://www.rfc-editor.org/rfc/rfc9126#section-1) 指出這種前端傳遞方式存在三項根本限制：
+
+- 缺乏完整性與來源驗證：URL 查詢參數未受密碼學保護，攻擊者或終端使用者可在瀏覽器端任意篡改 `scope` 或交易參數（例如調換付款上下文）。雖然事後檢查能偵測部分異動，但在授權開始前就杜絕篡改更為可靠。
+- 缺乏機密性與意外外洩風險：即使授權端點強制使用 HTTPS，請求參數仍以明文經過瀏覽器網址列，容易寫入網頁伺服器日誌、瀏覽器歷史紀錄，或透過 `Referer` 標頭外洩給第三方網站；當請求包含個人識別資訊（PII）或開放銀行、電子身分等受監管資料時，風險尤為顯著。
+- URL 長度限制：隨著精細授權資料（如 Rich Authorization Requests 或複雜的 OpenID Connect 請求）普及，查詢字串動輒膨脹到數千字元，容易超出瀏覽器、代理伺服器或行動平台可接受的 URL 上限而導致請求失敗。
+
+此外，PAR 還帶來一項額外效益：傳統流程直到權杖端點才驗證用戶端，而 PAR 讓授權伺服器在任何使用者登入或同意互動開始前，就能先透過後端請求完成機密[用戶端認證](/getting-started/client-authentication/)並驗證請求參數，從而更早拒絕偽冒用戶端、篡改或濫用授權請求的行為（[RFC 9126 §1](https://www.rfc-editor.org/rfc/rfc9126#section-1)）。
+
+<Aside type="note" title="為什麼不直接用瀏覽器 POST 到授權端點？">
+
+[RFC 6749 §3.1](https://www.rfc-editor.org/rfc/rfc6749#section-3.1) 雖允許授權端點選擇性支援 HTTP `POST` 來避開 URL 長度限制，但 [RFC 9126 §1](https://www.rfc-editor.org/rfc/rfc9126#section-1) 指出：HTTP `POST` 僅為選用功能，即使授權伺服器支援，也只適用於傳統 Web 應用，對遵循 [RFC 8252（原生應用程式）](/app-types/native-apps/)的行動 App 極難實作——行動 App 啟動系統瀏覽器時初始請求受限於 `GET`，若要改送 `POST` 必須先導到自控網址傳遞龐大參數，再透過回傳頁面腳本發起跨站表單 `POST`；相比之下，PAR 更簡單且具備上述額外安全效益。此外，經由瀏覽器送出的表單 `POST` 仍會經過使用者代理前端，也無法讓授權伺服器在互動前先驗證機密用戶端憑證。
+
+</Aside>
+
+## PAR 流程與端點規格（RFC 9126 §2、§4）
+
+在[授權碼流程](/grant-types/authorization-code/)導入 PAR 後，用戶端會先以一次後端 `POST` 向授權伺服器登記請求內容，再引導瀏覽器攜帶短小精簡的 `request_uri` 前往授權端點：
+
+```text
+使用者瀏覽器               用戶端                  授權伺服器
+     |                        |                         |
+     |                        |--(1) POST /as/par ----->|
+     |                        | (授權參數 + 用戶端認證) |
+     |                        |<-(2) 201 Created -------|
+     |                        |  { request_uri,         |
+     |                        |    expires_in }         |
+     |<-(3) 302 /authorize ---|                         |
+     |  ?client_id=...        |                         |
+     |  &request_uri=...      |                         |
+     |                        |                         |
+     |--(4) GET /authorize ---------------------------->|
+     |<=(5) 驗證使用者與同意 ==========================>|
+     |<-(6) 302 /cb ------------------------------------|
+     |                        |                         |
+     |--(7) GET /cb?code=...->|                         |
+     |                        |--(8) POST /token ------>|
+     |                        |<-(9) Access Token ------|
+```
+
+以下依 [RFC 9126 §2](https://www.rfc-editor.org/rfc/rfc9126#section-2) 與 [§4](https://www.rfc-editor.org/rfc/rfc9126#section-4) 說明每一步的請求格式、回應規則與錯誤處理。
+
+### 1. PAR 端點請求與用戶端認證（RFC 9126 §2、§2.1）
+
+PAR 端點是授權伺服器上的 HTTP API，URL <strong>必須（MUST）</strong>使用 `https` Scheme，並接受以 `application/x-www-form-urlencoded`（UTF-8 編碼，[RFC 6749 Appendix B](https://www.rfc-editor.org/rfc/rfc6749#appendix-B)）傳送請求主體的 HTTP `POST` 請求（[RFC 9126 §2](https://www.rfc-editor.org/rfc/rfc9126#section-2)）。
+
+請求主體可攜帶所有適用於授權端點的參數（包含 `client_id`、`response_type`、`redirect_uri`、`scope`、[`state`](/security/csrf-and-state/)、[PKCE（RFC 7636）](/grant-types/pkce/)的 `code_challenge` 與 `code_challenge_method`，以及 OIDC、Resource Indicators 等擴充參數），但有兩項關鍵規則（[§2.1](https://www.rfc-editor.org/rfc/rfc9126#section-2.1)）：
+
+- 禁止傳入 `request_uri`：`request_uri` 是唯一例外，推送請求<strong>絕對不能（MUST NOT）</strong>提供 `request_uri` 參數。
+- 比照權杖端點執行用戶端認證：機密用戶端使用與權杖端點相同的[用戶端認證](/getting-started/client-authentication/)規則（[RFC 6749 §2.3](https://www.rfc-editor.org/rfc/rfc6749#section-2.3)），並沿用已註冊的 `token_endpoint_auth_method`（[RFC 7591](https://www.rfc-editor.org/rfc/rfc7591)）與伺服器公布的 `token_endpoint_auth_methods_supported`（[RFC 8414](https://www.rfc-editor.org/rfc/rfc8414)），例如 HTTP Basic、`private_key_jwt`（[RFC 7523 §2.2](https://www.rfc-editor.org/rfc/rfc7523#section-2.2)）或 Mutual TLS（[RFC 8705](https://www.rfc-editor.org/rfc/rfc8705)）。認證專用參數（如 `client_secret` 或 `client_assertion`）僅供認證之用，不構成授權請求本身；公開用戶端雖無密鑰可認證，仍須提供必填的 `client_id`。
+
+以下範例以 HTTP Basic 認證（`example-app:s3cr3t-example` 經 Base64 編碼）向 PAR 端點推送授權請求（表單換行僅為排版便於閱讀）：
+
+```http
+POST /as/par HTTP/1.1
+Host: as.example.com
+Authorization: Basic ZXhhbXBsZS1hcHA6czNjcjN0LWV4YW1wbGU=
+Content-Type: application/x-www-form-urlencoded
+
+response_type=code
+&client_id=example-app
+&redirect_uri=https%3A%2F%2Fapp.example.com%2Fcb
+&scope=openid%20profile
+&state=af0ifjsldkj
+&code_challenge=K2-ltc83acc4h0c9w6ESC_rEMTJ3bww-uCHaoeK1t8U
+&code_challenge_method=S256
+```
+
+收到請求後，授權伺服器<strong>必須（MUST）</strong>依序執行三項處理步驟（[RFC 9126 §2.1](https://www.rfc-editor.org/rfc/rfc9126#section-2.1)）：
+
+1. 依權杖端點相同方式完成用戶端認證（[RFC 6749 §2.3](https://www.rfc-editor.org/rfc/rfc6749#section-2.3)）。
+2. 若請求包含 `request_uri` 參數，拒絕該請求。
+3. 比照授權端點驗證所有推送參數（例如檢查 `redirect_uri` 與請求的 `scope` 是否獲准）。授權伺服器<strong>可以（MAY）</strong>略過推送當下尚無法執行的檢核，但這些檢核後續在授權端點<strong>必須（MUST）</strong>補做。
+
+<Aside type="caution" title="JWT 用戶端認證的 aud 已由 RFC 10070 §5 收緊">
+
+原 [RFC 9126 §2](https://www.rfc-editor.org/rfc/rfc9126#section-2) 針對 `private_key_jwt` 與 `client_secret_jwt` 認證，雖建議將 `aud` 設為授權伺服器簽發者識別碼，但曾要求伺服器同時接受簽發者、權杖端點 URL 與 PAR 端點 URL。為修補多授權伺服器環境下的受眾注入攻擊（Audience Injection），[RFC 10070 §5](https://www.rfc-editor.org/rfc/rfc10070#section-5) 已正式取代該段落：JWT 用戶端認證的 `aud` <strong>必須（MUST）</strong>以授權伺服器的簽發者識別碼（[RFC 8414](https://www.rfc-editor.org/rfc/rfc8414)）為唯一值，伺服器<strong>必須（MUST）</strong>拒絕任何不符的 JWT。同時，認證 JWT <strong>應該（SHOULD）</strong>加上明確類型標頭 `"typ": "client-authentication+jwt"`（或由延伸本規範之 profile 規格定義的更具體類型值；但伺服器<strong>不建議（NOT RECOMMENDED）</strong>僅因缺少明確 `typ` 就拒絕相容舊格式的請求）。
+
+</Aside>
+
+### 2. 成功回應：`201 Created`（RFC 9126 §2.2）
+
+驗證通過後，授權伺服器<strong>必須（MUST）</strong>產生一個 `request_uri` 並以 HTTP `201 Created` 與 `Content-Type: application/json` 回傳頂層欄位（[RFC 9126 §2.2](https://www.rfc-editor.org/rfc/rfc9126#section-2.2)）：
+
+```http
+HTTP/1.1 201 Created
+Content-Type: application/json
+Cache-Control: no-cache, no-store
+
+{
+  "request_uri": "urn:ietf:params:oauth:request_uri:6esc_11ACC5bwc014ltc14eY22c",
+  "expires_in": 60
+}
+```
+
+- **`request_uri`**：指向該筆推送請求資料的單次使用參考 URI。格式由授權伺服器自訂，但<strong>必須（MUST）</strong>包含以密碼學安全虛擬亂數產生的不可預測部分（參照 [RFC 6749 §10.10](https://www.rfc-editor.org/rfc/rfc6749#section-10.10)），且<strong>必須（MUST）</strong>綁定至提交請求的用戶端。授權伺服器<strong>可以（MAY）</strong>使用 IANA 註冊的 URN 命名空間 `urn:ietf:params:oauth:request_uri:<reference-value>`（[§2.2](https://www.rfc-editor.org/rfc/rfc9126#section-2.2)、[§9.3](https://www.rfc-editor.org/rfc/rfc9126#section-9.3)）；該 URI 僅供同一授權伺服器內部解析，無須對外公開讀取。
+- **`expires_in`**：正整數 JSON 數字，表示 `request_uri` 的有效秒數。時長由授權伺服器決定，通常很短（例如 5 至 600 秒）。
+
+### 3. 錯誤回應與 HTTP 狀態碼（RFC 9126 §2.3）
+
+PAR 端點的錯誤回應格式比照權杖端點（[RFC 6749 §5.2](https://www.rfc-editor.org/rfc/rfc6749#section-5.2)），並沿用 [RFC 6749 §5.2](https://www.rfc-editor.org/rfc/rfc6749#section-5.2)、[§4.1.2.1](https://www.rfc-editor.org/rfc/rfc6749#section-4.1.2.1) 及相關擴充規格定義的錯誤碼。對於 §4.1.2.1 禁止自動轉導、因而未定義專屬錯誤碼的狀況（例如缺少或無效的 `redirect_uri`），可以將 `invalid_request` 用作預設錯誤碼；由於推送階段不涉及使用者互動，PAR 端點絕不會回傳 `consent_required` 等使用者互動錯誤（[RFC 9126 §2.3](https://www.rfc-editor.org/rfc/rfc9126#section-2.3)）。
+
+| HTTP 狀態碼              | 觸發情境與規範要求                                                                                                                                                                                                                                          |
+| ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `400 Bad Request`        | 一般參數驗證錯誤（如 `invalid_request`、`invalid_scope`、`unauthorized_client`）。若政策要求用戶端使用簽章 Request Object 但請求不符合 [§3](https://www.rfc-editor.org/rfc/rfc9126#section-3)，<strong>必須（MUST）</strong>回傳 `400` 與 `invalid_request` |
+| `401 Unauthorized`       | 用戶端認證失敗（`invalid_client`）。依 [RFC 6749 §5.2](https://www.rfc-editor.org/rfc/rfc6749#section-5.2)，若用戶端使用 `Authorization` 標頭認證，伺服器<strong>必須（MUST）</strong>回傳 `401` 並附上對應的 `WWW-Authenticate` 標頭                       |
+| `405 Method Not Allowed` | 請求未使用 HTTP `POST` 方法（[RFC 9126 §2.3](https://www.rfc-editor.org/rfc/rfc9126#section-2.3)）                                                                                                                                                          |
+| `413 Payload Too Large`  | 請求大小超出授權伺服器允許上限（[RFC 9126 §2.3](https://www.rfc-editor.org/rfc/rfc9126#section-2.3)）                                                                                                                                                       |
+| `429 Too Many Requests`  | 同一用戶端在特定時間內發送過多請求，觸發速率限制（[RFC 9126 §2.3](https://www.rfc-editor.org/rfc/rfc9126#section-2.3)）                                                                                                                                     |
+
+錯誤回應範例：
+
+```http
+HTTP/1.1 400 Bad Request
+Content-Type: application/json
+Cache-Control: no-cache, no-store
+
+{
+  "error": "invalid_request",
+  "error_description": "The redirect_uri is not valid for the given client"
+}
+```
+
+### 4. 以 `request_uri` 導向授權端點（RFC 9126 §4）
+
+取得 `request_uri` 後，用戶端將瀏覽器重新導向至授權端點，查詢字串只需攜帶 `client_id` 與 URL 編碼後的 `request_uri`（[RFC 9126 §4](https://www.rfc-editor.org/rfc/rfc9126#section-4)，下方請求行換行僅為排版）：
+
+```http
+GET /authorize?client_id=example-app
+  &request_uri=urn%3Aietf%3Aparams%3Aoauth%3Arequest_uri%3A6esc_11ACC5bwc014ltc14eY22c HTTP/1.1
+Host: as.example.com
+```
+
+授權端點處理推送請求時遵循以下規則（[RFC 9126 §4](https://www.rfc-editor.org/rfc/rfc9126#section-4)）：
+
+- 單次使用與過期失效：由於請求內容包含單次交易專屬的 `code_challenge` 等參數，用戶端<strong>必須（MUST）</strong>只使用每個 `request_uri` 一次。授權伺服器<strong>應該（SHOULD）</strong>將 `request_uri` 視為單次使用，但<strong>可以（MAY）</strong>容許使用者重新整理瀏覽器造成的重複請求；凡是已過期的 `request_uri` <strong>必須（MUST）</strong>視為無效並拒絕。
+- 端點驗證延續：授權伺服器<strong>必須（MUST）</strong>像處理一般授權請求般驗證來自 PAR 的請求；若能確認該請求確為已驗證的推送請求，且請求內容與伺服器政策未曾異動，則<strong>可以（MAY）</strong>省略推送階段已完成之檢核。
+- 強制 PAR 政策：若授權伺服器在全域或單一用戶端層級強制要求使用 PAR，則任何送往授權端點、卻未攜帶由 PAR 端點取得之 `request_uri` 的請求，都會以 `invalid_request` 拒絕。
+
+### 5. 已認證用戶端的動態 `redirect_uri` 彈性（RFC 9126 §2.4）
+
+在標準前端授權請求中，[RFC 9700 §4.1.3](https://www.rfc-editor.org/rfc/rfc9700#section-4.1.3) 要求授權伺服器對預先註冊的 `redirect_uri` 執行精確字串比對（詳見[重新導向 URI 驗證](/security/redirect-uri/)）。不過，當採用經用戶端認證的 PAR 時，伺服器在授權開始前就已確認對方是合法用戶端，因此 [RFC 9126 §2.4](https://www.rfc-editor.org/rfc/rfc9126#section-2.4)（以及 [RFC 9700 §4.1.3](https://www.rfc-editor.org/rfc/rfc9700#section-4.1.3)）允許授權伺服器<strong>可以（MAY）</strong>放寬預先註冊限制，讓具認證憑證的用戶端於每次推送請求動態指定未事先註冊的 `redirect_uri`（例如依多授權伺服器動態產生獨立回呼網址），同時伺服器亦<strong>可以（MAY）</strong>自行施加前綴或查詢參數等額外限制。
+
+## Metadata 探索與強制啟用 PAR（RFC 9126 §5–§6）
+
+[RFC 9126 §5](https://www.rfc-editor.org/rfc/rfc9126#section-5) 與 [§6](https://www.rfc-editor.org/rfc/rfc9126#section-6) 分別在[授權伺服器 Metadata（RFC 8414）](/discovery/authorization-server-metadata/)與[動態用戶端註冊（RFC 7591）](/discovery/dynamic-client-registration/)中註冊了 PAR 專屬欄位：
+
+| 層級與規格                                                                                                                           | Metadata 欄位名稱                       | 型別    | 預設值  | 說明與注意事項                                                                                                                                             |
+| ------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------- | ------- | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 授權伺服器 Metadata（[RFC 8414](/discovery/authorization-server-metadata/)、[§5](https://www.rfc-editor.org/rfc/rfc9126#section-5)） | `pushed_authorization_request_endpoint` | String  | 無      | PAR 端點 HTTPS URL。支援 PAR 的授權伺服器<strong>應該（SHOULD）</strong>在 metadata 中提供此欄位（[§2](https://www.rfc-editor.org/rfc/rfc9126#section-2)） |
+| 授權伺服器 Metadata（[RFC 8414](/discovery/authorization-server-metadata/)、[§5](https://www.rfc-editor.org/rfc/rfc9126#section-5)） | `require_pushed_authorization_requests` | Boolean | `false` | 指示授權伺服器是否僅接受透過 PAR 傳送的授權請求資料；若省略，預設為 `false`                                                                                |
+| 用戶端 Metadata（[RFC 7591](/discovery/dynamic-client-registration/)、[§6](https://www.rfc-editor.org/rfc/rfc9126#section-6)）       | `require_pushed_authorization_requests` | Boolean | `false` | 指示該用戶端是否只能透過 PAR 發起授權請求；若省略，預設為 `false`。未啟用動態註冊的伺服器亦可將此欄位納入管理介面模型                                      |
+
+值得注意的是，只要授權伺服器 Metadata 中出現 `pushed_authorization_request_endpoint`，就足以表示用戶端可使用 PAR；從 PAR 端點取得的 `request_uri` 在授權端點一律有效，**不受** [OpenID Connect Discovery](/oidc/discovery/)（[OpenID Connect Discovery 1.0](https://openid.net/specs/openid-connect-discovery-1_0.html)）的 `request_uri_parameter_supported` 或 `require_request_uri_registration` 等欄位影響（[RFC 9126 §5](https://www.rfc-editor.org/rfc/rfc9126#section-5)）。
+
+授權伺服器 Metadata 片段範例（`GET /.well-known/oauth-authorization-server`）：
+
+```json
+{
+  "issuer": "https://as.example.com",
+  "authorization_endpoint": "https://as.example.com/authorize",
+  "token_endpoint": "https://as.example.com/token",
+  "pushed_authorization_request_endpoint": "https://as.example.com/as/par",
+  "require_pushed_authorization_requests": true,
+  "token_endpoint_auth_methods_supported": [
+    "client_secret_basic",
+    "private_key_jwt",
+    "tls_client_auth"
+  ]
+}
+```
+
+## 與 JAR（RFC 9101）的關係、差異與併用
+
+除了 PAR 之外，<strong>JWT 安全授權請求（JWT-Secured Authorization Request，JAR，[RFC 9101](https://www.rfc-editor.org/rfc/rfc9101)）</strong>是另一項用來保護授權請求的標準。它與 PAR 解決相似的威脅，但保護層級與適用情境並不相同，兩者既可各自運作，也能搭配併用。
+
+### JAR 的運作方式：Request Object（RFC 9101 §4–§6）
+
+JAR 定義了 **Request Object**（[RFC 9101 §2.1](https://www.rfc-editor.org/rfc/rfc9101#section-2.1)、[§4](https://www.rfc-editor.org/rfc/rfc9101#section-4)）：將所有授權請求參數（不含 `request` 與 `request_uri`）以 UTF-8 JSON 字串／數字編碼為 [JWT](/tokens/jwt/) 聲明集合（Claims Set，媒體類型 `application/oauth-authz-req+jwt`），再以 **JWS（[RFC 7515](https://www.rfc-editor.org/rfc/rfc7515)）簽章**，或依「先簽章、後加密」順序加上 **JWE（[RFC 7516](https://www.rfc-editor.org/rfc/rfc7516)）加密**成為巢狀 JWT（Nested JWT，[RFC 7519 §11.2](https://www.rfc-editor.org/rfc/rfc7519#section-11.2)）。
+
+JAR 提供兩種傳遞方式（[RFC 9101 §5](https://www.rfc-editor.org/rfc/rfc9101#section-5)），兩者互斥（出現其一時<strong>絕對不能（MUST NOT）</strong>同時提供另一個），且授權請求皆須帶必填的 `client_id` 查詢參數：
+
+- **傳值（By Value，`request` 參數，[§5.1](https://www.rfc-editor.org/rfc/rfc9101#section-5.1)）**：直接把整個 JWT 放進授權端點查詢參數 `request=...`。實作單純，但簽章與加密會大幅拉長 URL。
+- **傳址（By Reference，`request_uri` 參數，[§5.2](https://www.rfc-editor.org/rfc/rfc9101#section-5.2)）**：將 Request Object 託管於用戶端後端的 `https` URL（供授權伺服器反抓），或採用授權伺服器核發的 URN（[RFC 8141](https://www.rfc-editor.org/rfc/rfc8141)）；整個 `request_uri` <strong>不應該（SHOULD NOT）</strong>超過 512 個 ASCII 字元。
+
+授權伺服器驗證 JAR 時，<strong>必須（MUST）</strong>依序完成 JWE 解密（若有，[§6.1](https://www.rfc-editor.org/rfc/rfc9101#section-6.1)）、JWS 簽章與演算法驗證（[§6.2](https://www.rfc-editor.org/rfc/rfc9101#section-6.2)、[RFC 8725](https://www.rfc-editor.org/rfc/rfc8725)），確認查詢參數與 Request Object 內的 `client_id` 一致，且<strong>必須（MUST）</strong>只採用 Request Object 內的參數（即使查詢字串為向後相容而重複帶參數亦須忽略，[§6.3](https://www.rfc-editor.org/rfc/rfc9101#section-6.3)）。此外，簽章 Request Object <strong>應該（SHOULD）</strong>包含 `iss` 與 `aud`（`aud` 應為授權伺服器的 `issuer`）；為防範降級攻擊，可在伺服器或用戶端 metadata 設定 `require_signed_request_object: true`（預設 `false`），啟用後伺服器<strong>必須（MUST）</strong>拒絕非 JAR 請求及 `alg: "none"`（[§10.5](https://www.rfc-editor.org/rfc/rfc9101#section-10.5)）。為防範跨 JWT 混淆，Request Object 不應把 `client_id` 設為 `sub`（避免遭當作 RFC 7523 用戶端認證 JWT 重用），新部署亦建議加入明確 `"typ": "oauth-authz-req+jwt"`（[§10.8](https://www.rfc-editor.org/rfc/rfc9101#section-10.8)）。
+
+### PAR、JAR 與 PAR + JAR 比較
+
+| 比較面向               | 單獨使用 PAR（RFC 9126）               | 單獨使用 JAR（RFC 9101）                               | PAR + JAR 併用（RFC 9126 §3）             |
+| ---------------------- | -------------------------------------- | ------------------------------------------------------ | ----------------------------------------- |
+| 請求保護層級           | 傳輸層（後端 TLS + 用戶端認證）        | 應用層（JWS 簽章，可選 JWE 加密）                      | 傳輸層 + 應用層雙重保護                   |
+| 完整性與來源驗證       | 有（對具認證憑證的用戶端）             | 有（以用戶端金鑰簽章驗證）                             | 有（同時驗證連線憑證與 JWT 簽章）         |
+| 機密性保護             | 預設即有（不經過瀏覽器明文 URL）       | 僅在額外啟用 JWE 加密時具備                            | 預設即有（免額外 JWE 即可防瀏覽器窺視）   |
+| 不可否認性／第三方預簽 | 無（僅為當下 HTTP 請求）               | 有（簽章 JWT 可留存稽核，或由受信任第三方預簽）        | 有                                        |
+| URL 長度控制           | 佳（僅傳短 `request_uri`）             | `request` 傳值很長；`request_uri` 傳址需自建託管與反抓 | 佳（由 PAR 端點統一核發短 `request_uri`） |
+| 互動前即驗證並拒錯     | 有（PAR 端點同步回傳 JSON 錯誤）       | 否（須等瀏覽器到達授權端點才發現錯誤）                 | 有                                        |
+| 實作複雜度             | 低（標準表單 POST，無須額外 JWT 簽驗） | 中高（金鑰管理、JWS／JWE、防跨 JWT 混淆）              | 高（主要用於開放銀行 FAPI 等法規場景）    |
+
+### PAR 與 JAR 的併用規則（RFC 9126 §3）
+
+PAR 端點<strong>可以（MAY）</strong>支援用戶端以 `request` 參數直接推送簽章（或簽章加密）的 JAR Request Object（[RFC 9126 §2](https://www.rfc-editor.org/rfc/rfc9126#section-2)、[§3](https://www.rfc-editor.org/rfc/rfc9126#section-3)）。併用時有兩項嚴格規則：
+
+- 表單欄位隔離：PAR `POST` 請求的 `application/x-www-form-urlencoded` 主體中，除了 `request` 參數以外，**只能**包含該用戶端認證方式所需的參數（例如 Mutual TLS 認證所需的 `client_id`，或 JWT 斷言認證所需的 `client_assertion` 與 `client_assertion_type`）；所有屬於授權請求本身的參數<strong>必須（MUST）</strong>作為聲明放在 Request Object JWT 內。
+- 授權伺服器額外驗證步驟：除了 §2.1 的一般流程外，授權伺服器<strong>必須（MUST）</strong>依序（1）若有加密則解密 Request Object（[RFC 9101 §6.1](https://www.rfc-editor.org/rfc/rfc9101#section-6.1)）、（2）驗證 JWS 簽章（[RFC 9101 §6.2](https://www.rfc-editor.org/rfc/rfc9101#section-6.2)）、（3）若用戶端具認證憑證，確認認證後的 `client_id` 與 Request Object 內的 `client_id` 聲明一致，不符則拒絕（是否同時要求 `iss` 等於 `client_id` 由伺服器自行決定）。
+
+對多數 Web 與行動應用程式而言，**單獨導入 PAR** 已能大幅降低授權請求外洩與篡改風險，且不須負擔 JAR 的金鑰與簽驗複雜度；當場景要求可長期留存驗證的**密碼學不可否認性**（Non-repudiation）或受信任第三方預簽授權請求（例如開放銀行與金融級 API）時，再將 JAR 的 Request Object 透過 PAR 推送。
+
+## 安全考量與實務重點（RFC 9126 §7、§8）
+
+部署與實作 PAR 時，請逐項落實 [RFC 9126 §7](https://www.rfc-editor.org/rfc/rfc9126#section-7) 與 [§8](https://www.rfc-editor.org/rfc/rfc9126#section-8) 的安全防護：
+
+- **嚴禁 PAR 端點接受 `request_uri`（[RFC 9126 §2.1](https://www.rfc-editor.org/rfc/rfc9126#section-2.1)）**：PAR 請求絕對不能提供 `request_uri` 參數，伺服器<strong>必須（MUST）</strong>直接拒絕。在 JAR 傳址模式中，由伺服器抓取外部 `request_uri` 可能引發指向過大／過慢資源或遞迴查詢的阻斷服務（DoS）與非預期位址存取風險（[RFC 9101 §10.4](https://www.rfc-editor.org/rfc/rfc9101#section-10.4)、[§10.4.1](https://www.rfc-editor.org/rfc/rfc9101#section-10.4.1)）；禁止在 PAR 端點傳入 `request_uri` 可避免這類外部反抓與遞迴問題。
+- **確保 `request_uri` 不可猜測並綁定用戶端（[§2.2](https://www.rfc-editor.org/rfc/rfc9126#section-2.2)、[§7.1](https://www.rfc-editor.org/rfc/rfc9126#section-7.1)）**：攻擊者若猜中有效的 `request_uri` 即可冒充用戶端發起授權。授權伺服器<strong>必須（MUST）</strong>符合 [RFC 9101 §10.2 (d)](https://www.rfc-editor.org/rfc/rfc9101#section-10.2) 與 [RFC 6749 §10.10](https://www.rfc-editor.org/rfc/rfc6749#section-10.10) 的高熵亂數要求（猜中機率必須 ≤ 2<sup>-128</sup>、應該 ≤ 2<sup>-160</sup>），且<strong>必須（MUST）</strong>將每個 `request_uri` 嚴格綁定至核發對象的 `client_id`。
+- **僅對已認證用戶端放寬動態 `redirect_uri`（[§7.2](https://www.rfc-editor.org/rfc/rfc9126#section-7.2)）**：為防止開放重新導向與授權碼遭竊，授權伺服器<strong>必須（MUST）</strong>只接受來自**已認證用戶端**的新 `redirect_uri`；公開用戶端仍須維持嚴格的預先註冊精確比對。
+- **短效期與單次作廢防重送（[§2.2](https://www.rfc-editor.org/rfc/rfc9126#section-2.2)、[§4](https://www.rfc-editor.org/rfc/rfc9126#section-4)、[§7.3](https://www.rfc-editor.org/rfc/rfc9126#section-7.3)）**：維持短暫的 `expires_in`（[RFC 9101 §10.2 (d)](https://www.rfc-editor.org/rfc/rfc9101#section-10.2) 的一般指引為少於 1 分鐘），過期<strong>必須（MUST）</strong>拒絕，並<strong>應該（SHOULD）</strong>在首次使用後作廢，防止攻擊者擷取並重送既有 `request_uri`。
+- **授權端點再檢核用戶端政策（[§7.4](https://www.rfc-editor.org/rfc/rfc9126#section-7.4)）**：在推送請求與使用者實際造訪授權端點之間，用戶端權限、停用狀態或允許的 `scope` 可能已異動，建議在授權端點再次核對現行用戶端政策。
+- **防範 Request URI 調換攻擊（Request URI Swapping，[§7.5](https://www.rfc-editor.org/rfc/rfc9126#section-7.5)）**：攻擊者可能擷取同一用戶端另一筆合法請求的 `request_uri`（例如要求較低驗證等級的 OIDC 請求），替換掉受害者原本的 `request_uri`。由於該 `request_uri` 同樣綁定在同一個合法 `client_id` 下，單靠 `client_id` 綁定無法察覺；用戶端<strong>應該（SHOULD）</strong>在推送的請求中搭配 [PKCE（RFC 7636）](/grant-types/pkce/)、唯一 [`state`](/security/csrf-and-state/) 或 OIDC `nonce` 綁定交易與瀏覽器工作階段。
+- **隱私保護與端點防濫用（[§2.3](https://www.rfc-editor.org/rfc/rfc9126#section-2.3)、[§8](https://www.rfc-editor.org/rfc/rfc9126#section-8)）**：PAR 將授權請求資料從明文 URL 移至加密的後端 HTTP 請求主體，能顯著降低非預期資訊外洩；同時因伺服器需暫存推送的請求資料，PAR 端點應設定合理的請求大小上限（回傳 `413`）與速率限制（回傳 `429`），避免遭大量推送耗盡儲存空間。
+
+## 參考資料
+
+- [RFC 9126: OAuth 2.0 Pushed Authorization Requests](https://www.rfc-editor.org/rfc/rfc9126)
+- [RFC 9101: The OAuth 2.0 Authorization Framework: JWT-Secured Authorization Request (JAR)](https://www.rfc-editor.org/rfc/rfc9101)
+- [RFC 10070: Updates to OAuth 2.0 JSON Web Token (JWT) Client Authentication and Assertion-Based Authorization Grants §5](https://www.rfc-editor.org/rfc/rfc10070#section-5)
+- [RFC 6749: The OAuth 2.0 Authorization Framework §2.3, §3.1, §4.1.2.1, §5.2, §10.10 & Appendix B](https://www.rfc-editor.org/rfc/rfc6749)
+- [RFC 7515: JSON Web Signature (JWS)](https://www.rfc-editor.org/rfc/rfc7515)
+- [RFC 7516: JSON Web Encryption (JWE)](https://www.rfc-editor.org/rfc/rfc7516)
+- [RFC 7519: JSON Web Token (JWT) §11.2](https://www.rfc-editor.org/rfc/rfc7519#section-11.2)
+- [RFC 7523: JSON Web Token (JWT) Profile for OAuth 2.0 Client Authentication and Authorization Grants §2.2](https://www.rfc-editor.org/rfc/rfc7523#section-2.2)
+- [RFC 7591: OAuth 2.0 Dynamic Client Registration Protocol](https://www.rfc-editor.org/rfc/rfc7591)
+- [RFC 7636: Proof Key for Code Exchange by OAuth Public Clients](https://www.rfc-editor.org/rfc/rfc7636)
+- [RFC 8141: Uniform Resource Names (URNs)](https://www.rfc-editor.org/rfc/rfc8141)
+- [RFC 8252: OAuth 2.0 for Native Apps](https://www.rfc-editor.org/rfc/rfc8252)
+- [RFC 8414: OAuth 2.0 Authorization Server Metadata](https://www.rfc-editor.org/rfc/rfc8414)
+- [RFC 8705: OAuth 2.0 Mutual-TLS Client Authentication and Certificate-Bound Access Tokens](https://www.rfc-editor.org/rfc/rfc8705)
+- [RFC 8725: JSON Web Token Best Current Practices](https://www.rfc-editor.org/rfc/rfc8725)
+- [RFC 9700: Best Current Practice for OAuth 2.0 Security §4.1.3](https://www.rfc-editor.org/rfc/rfc9700#section-4.1.3)
+- [OpenID Connect Discovery 1.0](https://openid.net/specs/openid-connect-discovery-1_0.html)
+- [OAuth.net: Pushed Authorization Requests (PAR)](https://oauth.net/2/pushed-authorization-requests/)
