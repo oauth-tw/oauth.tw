@@ -7,7 +7,7 @@ sidebar:
 
 > 本文依據 `draft-ietf-oauth-identity-assertion-authz-grant-06`（截至 2026 年 12 月最新草案版本）、RFC 10092、RFC 8693、RFC 7523、RFC 10070、RFC 7519、RFC 7521、RFC 8414、RFC 8707、RFC 8725、RFC 9728 與 OpenID Connect Core 1.0（並參照 RFC 7591、RFC 7800、RFC 8705、RFC 9068、RFC 9396、RFC 9449、RFC 9470、RFC 9493、RFC 9700、`draft-ietf-oauth-client-id-metadata-document-03`（`draft-06` 內文引用 `-02`）與 `draft-parecki-oauth-jwt-dpop-grant-02`），內容查證於 2026 年 12 月。`draft-ietf-oauth-identity-assertion-authz-grant` 目前仍處於 IETF 草案階段，內容可能隨後續版本變動；底層的跨網域身分與授權鏈接規格則已於 2026 年 12 月正式發布為 RFC 10092（部分外部文件如 oauth.net 可能尚未同步更新其狀態）。
 
-在企業與多應用生態系中，許多 SaaS 應用程式早已透過 [OpenID Connect](/oidc/core/) 或 SAML 2.0 接入同一個<strong>身分提供者（Identity Provider，IdP）</strong>完成單一登入（SSO），讓使用者以單一帳號登入各系統，也讓管理員能集中執行多因素驗證（MFA）與存取政策。
+在企業與多應用生態系中，許多 SaaS 應用程式早已透過 [OpenID Connect](/oidc/core/) 或 SAML 2.0 接入同一個<strong>身分提供者（Identity Provider，IdP）</strong>完成單一登入（SSO），讓使用者以單一帳號登入各系統，也讓管理員能集中執行多因素驗證（MFA）與存取政策（關於企業 IdP 與單一 SaaS 應用間的 SSO、帳號生命週期與風險訊號互通標準，另見 [IPSIE](/related/ipsie/)）。
 
 但一旦「應用程式 A」想代表已登入的使用者呼叫「應用程式 B」的 API（例如企業 Wiki 內嵌聊天室訊息，或 AI 代理代表員工操作外部 SaaS 工具），傳統做法仍得啟動互動式 [OAuth 授權碼流程](/grant-types/authorization-code/)，在兩個應用程式之間建立點對點連線。這種做法有三個痛點：
 
