@@ -69,7 +69,7 @@ RFC 9068 §3 的範例標頭寫成 `{"typ":"at+JWT",...}`，與正文的 `at+jwt
 | `scope`                           | 請求帶 `scope` 時<strong>應該（SHOULD）</strong>包含 | 定義於 RFC 8693 §4.2；每個 scope 字串<strong>必須（MUST）</strong>對 `aud` 所指的資源有意義                                                                                                                        |
 | `groups`、`roles`、`entitlements` | 選用                                                 | 要放這類授權屬性時，<strong>應該（SHOULD）</strong>用這些名稱（沿用 RFC 7643）                                                                                                                                     |
 
-用戶端沒有辦法指定要在權杖裡放哪些聲明（§2.2.2：`This profile does not introduce any mechanism for a client to directly request the presence of specific claims in JWT access tokens`）；授權伺服器依 `client_id`、`scope` 與 `resource` 自行決定。
+用戶端沒有辦法指定要在權杖裡放哪些聲明（§2.2.2：`This profile does not introduce any mechanism for a client to directly request the presence of specific claims in JWT access tokens`）；授權伺服器依 `client_id`、`scope` 與 `resource` 自行決定。若部署採用 [Rich Authorization Requests（RFC 9396 §9.1）](/extensions/rich-authorization-requests/)，授權伺服器亦建議將依受眾過濾後的 `authorization_details` 作為頂層聲明加入 JWT 存取權杖。
 
 ## 授權伺服器怎麼決定 aud
 
