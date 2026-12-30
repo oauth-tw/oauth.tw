@@ -54,7 +54,7 @@ sidebar:
 | Client ID Metadata Document                         | Client ID Metadata Document         | 不翻譯，簡稱 CIMD；託管於 HTTPS URL 的用戶端 metadata JSON 文件                                                             |
 | Client Identifier URL                               | 用戶端識別碼 URL                    | 作為 `client_id` 並指向 Client ID Metadata Document 的 HTTPS URL                                                            |
 | OpenID Provider (OP)                                | OpenID Provider                     | OIDC 中驗證終端使用者並核發 ID Token 的授權伺服器                                                                           |
-| Relying Party (RP)                                  | 依賴方                              | OIDC 中要求驗證終端使用者並接收聲明的用戶端                                                                                 |
+| Relying Party (RP)                                  | 依賴方                              | OIDC 中要求驗證終端使用者並接收聲明的用戶端；在 WebAuthn 中則指發起公開金鑰憑證註冊與驗證的伺服器                           |
 | End-User                                            | 終端使用者                          | 參與驗證與授權的自然人（資源擁有者）                                                                                        |
 | UserInfo Endpoint                                   | UserInfo 端點                       | OIDC 中以存取權杖查詢終端使用者聲明的受保護資源                                                                             |
 | Subject Identifier                                  | 主體識別碼                          | 簽發者內唯一且永不重複指派的使用者識別碼，對應 `sub`                                                                        |
@@ -107,9 +107,9 @@ sidebar:
 | Proof of Possession                                 | 持有證明                            | 用戶端透過私鑰簽章或 TLS 憑證交握向伺服器證明自己持有對應金鑰的機制，RFC 7800／RFC 8705                                     |
 | JSON Object Signing and Encryption (JOSE)           | JOSE                                | 不翻譯；涵蓋 JWS、JWE、JWK 與 JWA 等 JSON 簽章、加密與金鑰表示標準的規格家族（RFC 7515–7518）                               |
 | Rich Authorization Requests (RAR)                   | Rich Authorization Requests（RAR）  | 以 JSON 陣列參數 `authorization_details` 表達細粒度結構化授權需求的 OAuth 擴充，RFC 9396                                    |
-| WebAuthn                                            | WebAuthn                            | W3C 制定的 Web 公鑰身分驗證 API 標準（Web Authentication Level 3），屬於 FIDO2 核心組件                                     |
-| Passkey                                             | passkey（通行金鑰）                 | 建立於 WebAuthn／FIDO2 之上的可探索公鑰憑證，分為同步型（多裝置）與裝置綁定型（單一裝置）                                   |
-| FIDO2                                               | FIDO2                               | 由 W3C WebAuthn 與 FIDO Alliance CTAP2 共同組成的無密碼、抗釣魚公鑰身分驗證標準架構                                         |
+| WebAuthn                                            | WebAuthn                            | W3C 制定的 Web 公開金鑰身分驗證 API 標準（Web Authentication Level 3），屬於 FIDO2 核心元件                                 |
+| Passkey                                             | passkey（通行金鑰）                 | 建立於 WebAuthn／FIDO2 之上的可探索公開金鑰憑證，分為同步型（多裝置）與裝置綁定型（單一裝置）                               |
+| FIDO2                                               | FIDO2                               | 由 W3C WebAuthn 與 FIDO Alliance CTAP2 共同組成的無密碼、抗釣魚公開金鑰身分驗證標準架構                                     |
 | Authenticator                                       | 驗證器                              | 負責產生並保管私密金鑰、驗證使用者並在挑戰上簽章的硬體或軟體元件（含平台與漫遊驗證器）                                      |
 | Client to Authenticator Protocol (CTAP)             | CTAP                                | FIDO Alliance 定義之用戶端平台與外部／漫遊驗證器之間的通訊協定（如 USB、NFC、BLE 與 hybrid 傳輸）                           |
-| Discoverable Credential                             | 可探索憑證                          | 由驗證器端保存使用者與依賴方資訊的 WebAuthn 公鑰憑證，登入時無須先輸入帳號即可挑選使用                                      |
+| Discoverable Credential                             | 可探索憑證                          | 由驗證器端保存使用者與依賴方資訊的 WebAuthn 公開金鑰憑證，登入時無須先輸入帳號即可挑選使用                                  |

@@ -6,13 +6,13 @@ sidebar:
   label: passkeys
 ---
 
-> 本文依據 W3C Web Authentication Level 3（W3C Recommendation，2026 年 8 月 25 日）、FIDO Client to Authenticator Protocol（CTAP）2.3（Proposed Standard，2026 年 2 月 26 日）、RFC 6749、RFC 9470、OpenID Connect Core 1.0、`passkeys.dev` 與 `oauth.net/passkeys/`，內容查證於 2026 年 12 月。
+> 本文依據 W3C Web Authentication Level 3（W3C Recommendation，2026 年 8 月 25 日）、FIDO Client to Authenticator Protocol（CTAP）2.3（Proposed Standard，2026 年 2 月 26 日）、RFC 6749、RFC 8176、RFC 9470、OpenID Connect Core 1.0、`passkeys.dev` 與 `oauth.net/passkeys/`，內容查證於 2026 年 12 月。
 
-建立於 [WebAuthn](/related/webauthn/) 與 **FIDO2** 標準之上的 <strong>passkeys（通行金鑰）</strong>是一種無密碼登入憑證。相較於底層的 WebAuthn 技術 API，passkey 著重於讓一般使用者與企業都能順利取代傳統密碼與易受釣魚的一次性驗證碼（如簡訊 OTP 或 TOTP）：憑證綁定於特定網站來源、以<strong>公開金鑰（Public Key）</strong>與<strong>私密金鑰（Private Key）</strong>完成簽章驗證，且能視安全需求選擇跨裝置同步或綁定單一硬體。
+建立於 [WebAuthn](/related/webauthn/) 與 **FIDO2** 標準之上的 <strong>passkeys（通行金鑰）</strong>是一種無密碼登入憑證。相較於底層的 WebAuthn 技術 API，passkey 著重於讓一般使用者與企業都能順利取代傳統密碼與易受釣魚的一次性驗證碼（如簡訊 OTP 或 TOTP）：憑證綁定於特定網站來源（Origin）、以<strong>公開金鑰（Public Key）</strong>與<strong>私密金鑰（Private Key）</strong>完成簽章驗證，且能視安全需求選擇跨裝置同步或綁定單一硬體。
 
 ## 什麼是 passkeys？同步型與裝置綁定型
 
-從技術規格來看，passkey 本質上是 FIDO／WebAuthn 的**可探索憑證（Discoverable Credential，[WebAuthn Level 3](https://www.w3.org/TR/webauthn-3/#client-side-discoverable-credential)）**。傳統非可探索憑證需要<strong>依賴方（Relying Party，RP）</strong>先知道使用者是誰、再送出 `allowCredentials` 清單；而可探索憑證由<strong>驗證器（Authenticator）</strong>或憑證管理員直接保存 `rpId`、使用者識別資訊與私密金鑰，因此使用者登入時無須先輸入帳號，瀏覽器即可透過自動填入介面（Conditional UI）列出對應此網站的 passkey，一鍵完成生物辨識或裝置解鎖登入。
+從技術規格來看，passkey 本質上是 FIDO／WebAuthn 的**可探索憑證（Discoverable Credential，[WebAuthn Level 3](https://www.w3.org/TR/webauthn-3/#client-side-discoverable-credential)）**。傳統非可探索憑證需要<strong>依賴方（Relying Party，RP）</strong>先知道使用者是誰、再送出 `allowCredentials` 清單；而可探索憑證由<strong>驗證器（Authenticator）</strong>或憑證管理員直接保存 `rpId`、使用者識別資訊與私密金鑰，因此使用者登入時無須先輸入帳號，瀏覽器即可透過自動填入介面（俗稱 Conditional UI，規範稱為 `conditional mediation`）列出對應此網站的 passkey，一鍵完成生物辨識或裝置解鎖登入。
 
 依憑證是否允許備份與跨裝置同步，業界（見 [`passkeys.dev` 術語定義](https://passkeys.dev/docs/reference/terms/)）將 passkey 區分為兩種類型：
 
@@ -38,7 +38,7 @@ sidebar:
 過去安全金鑰難以普及的一大障礙，是使用者經常需要在多台裝置間切換。passkeys 透過兩種機制解決跨裝置體驗：
 
 1. **憑證管理員加密同步**：當使用者在支援同步的生態系或跨平台憑證管理員（Credential Manager）建立同步型 passkey 時，私密金鑰會以端對端加密方式同步到使用者名下的其他裝置，後續在任一已同步裝置上皆可直接呼叫本機平台驗證器登入。
-2. **跨裝置驗證（Cross-Device Authentication，CDA／`hybrid` 傳輸）**：當使用者臨時需要在未同步憑證的裝置（例如公用電腦、或不同作業系統的筆電）登入時，瀏覽器可啟動 [WebAuthn Level 3 §5.8.4](https://www.w3.org/TR/webauthn-3/#enum-transport) 定義的 `hybrid` 傳輸（底層由 [CTAP 2.3](https://fidoalliance.org/specs/fido-v2.3-ps-20260226/fido-client-to-authenticator-protocol-v2.3-ps-20260226.html) 規範，早期稱為 caBLE）。桌面瀏覽器會顯示一次性 QR Code，使用者以存有 passkey 的手機掃描後，兩台裝置先透過低功耗藍牙（BLE）確認**實體近距離（Proximity）**，再經加密通道回傳簽章斷言。由於必須實體鄰近且頁面來源（Origin）仍由桌面瀏覽器驗證，遠端釣魚攻擊者無法誘騙受害者掃碼替自己登入。
+2. **跨裝置驗證（Cross-Device Authentication，CDA／`hybrid` 傳輸）**：當使用者臨時需要在未同步憑證的裝置（例如公用電腦、或不同作業系統的筆電）登入時，瀏覽器可啟動 [WebAuthn Level 3 §5.8.4](https://www.w3.org/TR/webauthn-3/#enum-transport) 定義的 `hybrid` 傳輸（底層由 [CTAP 2.3](https://fidoalliance.org/specs/fido-v2.3-ps-20260226/fido-client-to-authenticator-protocol-v2.3-ps-20260226.html) 規範，早期稱為 caBLE）。桌面瀏覽器會顯示一次性 QR Code，使用者以存有 passkey 的手機掃描後，兩台裝置先透過低功耗藍牙（BLE）確認**實體近距離（Proximity）**，再經加密通道回傳簽章斷言（Assertion）。由於必須實體鄰近且頁面來源仍由桌面瀏覽器驗證，遠端釣魚攻擊者無法誘騙受害者掃碼替自己登入。
 
 ## passkeys 與 OAuth 2.0／OpenID Connect 如何搭配
 
@@ -47,7 +47,7 @@ passkeys 的設計目標是**取代密碼**，而不是取代 OAuth 2.0 或 Open
 ```mermaid
 sequenceDiagram
   participant C as 用戶端應用<br/>(Client)
-  participant UA as 瀏覽器<br/>(Client/UA)
+  participant UA as 瀏覽器<br/>(UA)
   participant AS as 授權伺服器／OP<br/>(WebAuthn RP)
   participant RS as 資源伺服器<br/>(RS)
   C->>UA: (1) 導向 /authorize<br/>(含 PKCE 與 state)
@@ -62,20 +62,20 @@ sequenceDiagram
 ```
 
 1. **發起標準 OAuth／OIDC 授權流程（步驟 1–2）**：用戶端依 [Authorization Code 流程](/grant-types/authorization-code/)與 [PKCE](/grant-types/pkce/) 將使用者導向授權伺服器的授權端點（Authorization Endpoint）。
-2. **於授權伺服器來源執行 passkey 驗證（步驟 3）**：授權伺服器作為 WebAuthn 依賴方送出挑戰，使用者以本機或 `hybrid` 跨裝置 passkey 完成抗釣魚公鑰驗證；用戶端完全不接觸私密金鑰或密碼。
-3. **核發授權碼與權杖（步驟 4–7）**：取得使用者<strong>同意（Consent）</strong>後，授權伺服器回傳**授權碼（Authorization Code）**，用戶端再於後端兌換<strong>存取權杖（Access Token）</strong>與（若為 OIDC）[ID Token](/oidc/id-token/)，其中的<strong>聲明（Claims）</strong>可攜帶本次驗證強度（`acr`）與方法（`amr`）。
+2. **於授權伺服器來源執行 passkey 驗證（步驟 3）**：授權伺服器作為 WebAuthn 依賴方送出挑戰（Challenge），使用者以本機或 `hybrid` 跨裝置 passkey 完成抗釣魚公開金鑰驗證；用戶端完全不接觸私密金鑰或密碼。
+3. **核發授權碼與權杖（步驟 4–7）**：取得使用者<strong>同意（Consent）</strong>後，授權伺服器回傳**授權碼（Authorization Code）**，用戶端再於後端兌換<strong>存取權杖（Access Token）</strong>與（若為 OIDC）[ID Token](/oidc/id-token/)，其中的<strong>聲明（Claims）</strong>可攜帶本次驗證強度（`acr`）與方法（`amr`，[RFC 8176 §2](https://www.rfc-editor.org/rfc/rfc8176#section-2)）。
 4. **存取受保護資源（步驟 8–9）**：用戶端攜帶存取權杖呼叫資源伺服器。
 
 在架構上將 passkeys 集中於授權伺服器／OP 還有一個關鍵優勢：組織旗下所有透過 [OIDC 登入流程](/oidc/sign-in/)或 OAuth 2.0 串接的 Web、SPA 與[原生應用程式](/app-types/native-apps/)都能共用同一組 passkey，無須在每個應用程式與網域各自維護獨立的憑證與復原機制。
 
 ### passkeys、OAuth 2.0 與 OpenID Connect 比較
 
-| 比較面向     | passkeys（WebAuthn／FIDO2）               | [OAuth 2.0（RFC 6749）](/getting-started/what-is-oauth/)  | [OpenID Connect（OIDC）](/oidc/core/)                           |
-| ------------ | ----------------------------------------- | --------------------------------------------------------- | --------------------------------------------------------------- |
-| **核心目的** | 無密碼、抗釣魚的使用者**身分驗證**        | 應用程式間的委託 API **授權**                             | 建立於 OAuth 2.0 之上的**聯邦身分驗證**                         |
-| **作用邊界** | 單一網站／來源（綁定 `rpId` 與 `origin`） | 跨應用程式與資源伺服器的權限委託                          | 跨應用程式與跨組織的單一登入（SSO）                             |
-| **核心產物** | 非對稱公鑰憑證與單次挑戰簽章斷言          | 存取權杖（Access Token）與選用的更新權杖（Refresh Token） | 簽章 [ID Token](/oidc/id-token/) 與 [UserInfo](/oidc/userinfo/) |
-| **典型搭配** | 由授權伺服器／OP 擔任依賴方驗證終端使用者 | 依驗證與同意結果核發存取權杖供用戶端呼叫 API              | 將 OP 的驗證結果（含 `acr`／`amr`）標準化回傳給用戶端           |
+| 比較面向     | passkeys（WebAuthn／FIDO2）                           | [OAuth 2.0（RFC 6749）](/getting-started/what-is-oauth/)  | [OpenID Connect（OIDC）](/oidc/core/)                           |
+| ------------ | ----------------------------------------------------- | --------------------------------------------------------- | --------------------------------------------------------------- |
+| **核心目的** | 無密碼、抗釣魚的使用者**身分驗證**                    | 應用程式間的委託 API **授權**                             | 建立於 OAuth 2.0 之上的**聯邦身分驗證**                         |
+| **作用邊界** | 單一網站／來源（綁定 `rpId` 與 `origin`）             | 跨應用程式與資源伺服器的權限委託                          | 跨應用程式與跨組織的單一登入（SSO）                             |
+| **核心產物** | 非對稱公開金鑰憑證與單次挑戰簽章斷言                  | 存取權杖（Access Token）與選用的更新權杖（Refresh Token） | 簽章 [ID Token](/oidc/id-token/) 與 [UserInfo](/oidc/userinfo/) |
+| **典型搭配** | 由授權伺服器／OP 擔任依賴方驗證終端使用者（End-User） | 依驗證與同意結果核發存取權杖供用戶端呼叫 API              | 將 OP 的驗證結果（含 `acr`／`amr`）標準化回傳給用戶端           |
 
 ## 企業導入與安全考量
 
@@ -83,7 +83,7 @@ sequenceDiagram
 
 - **依風險等級區分同步型與裝置綁定型 passkey**：一般消費級服務與日常登入建議接受同步型 passkey 以提升採用率並降低支援成本；針對金融交易、特權管理或受法規監管的企業系統，資源伺服器可搭配 [Step-up 驗證挑戰（RFC 9470）](/extensions/step-up-authentication/)指定高保證等級的 `acr_values`，由授權伺服器強制驗證 `UV=1` 且 `BE=0`（限裝置綁定型憑證）後才核發對應存取權杖。
 - **規劃安全的帳號復原與防鎖死流程**：同步型 passkey 雖大幅降低了單一裝置遺失的衝擊，但使用者仍可能失去整個雲端憑證管理員帳號的存取權。系統應鼓勵註冊多組獨立 passkey（例如額外綁定一支硬體安全金鑰或跨平台密碼管理員），同時避免把低強度的簡訊或電子郵件重設連結留在復原路徑上，以免成為整體安全鏈最脆弱的一環（帳號綁定與接管防護亦見 [OIDC 登入流程實作](/oidc/sign-in/)）。
-- **權杖生命週期與撤銷仍由 OAuth／OIDC 層控管**：passkey 僅保護「驗證當下」的身分確認；已核發工作階段的效期控管、裝置登出與[權杖撤銷](/tokens/token-revocation/)依然必須由授權伺服器與資源伺服器依 OAuth 安全機制落實。
+- **權杖生命週期與撤銷仍由 OAuth／OIDC 層控管**：passkey 僅保護「驗證當下」的身分確認；已核發工作階段的效期控管、裝置登出與[權杖撤銷（Token Revocation）](/tokens/token-revocation/)依然必須由授權伺服器與資源伺服器依 OAuth 安全機制落實。
 
 ## 參考資料
 
@@ -92,5 +92,6 @@ sequenceDiagram
 - [passkeys.dev: Terms](https://passkeys.dev/docs/reference/terms/)
 - [OAuth.net: Passkeys and OAuth](https://oauth.net/passkeys/)
 - [RFC 6749: The OAuth 2.0 Authorization Framework](https://www.rfc-editor.org/rfc/rfc6749)
+- [RFC 8176: Authentication Method Reference Values](https://www.rfc-editor.org/rfc/rfc8176)
 - [RFC 9470: OAuth 2.0 Step Up Authentication Challenge Protocol](https://www.rfc-editor.org/rfc/rfc9470)
 - [OpenID Connect Core 1.0](https://openid.net/specs/openid-connect-core-1_0.html)
