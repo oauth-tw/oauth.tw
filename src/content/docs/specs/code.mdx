@@ -5,7 +5,7 @@ sidebar:
   order: 2
 ---
 
-> 本文為清單型索引，不對應單一 RFC；條目參考 [oauth.net/code/](https://oauth.net/code/) 並逐一查證各專案官方儲存庫與文件之維護狀態（查證於 2026 年 12 月）。文中提及之規範依據 RFC 6749、RFC 7519、RFC 7636、RFC 8252、RFC 8414、RFC 8707、RFC 9126、RFC 9207、RFC 9449、RFC 9700 與 OpenID Connect Core 1.0。各分類項目皆依名稱字母順序中立排列，不代表推薦或排名。
+> 本文為清單型索引，不對應單一 RFC；條目參考 [oauth.net/code/](https://oauth.net/code/) 並逐一查證各專案官方儲存庫與文件之維護狀態（查證於 2026 年 12 月）。文中提及之規範依據 RFC 6749、RFC 7519、RFC 7636、RFC 8252、RFC 8414、RFC 8707、RFC 9126、RFC 9207、RFC 9449、RFC 9700、OpenID Connect Core 1.0 與 OpenID Connect Discovery 1.0。各分類項目皆依名稱字母順序中立排列，不代表推薦或排名。
 
 <Aside type="note" title="收錄原則與維護狀態說明">
 
@@ -15,27 +15,26 @@ sidebar:
 
 </Aside>
 
-實作 OAuth 2.0 與 OpenID Connect（OIDC）涉及大量容易出錯的細節——包含重新導向 URI 精確比對、`state`／`nonce` 綁定、PKCE 雜湊驗證、JWT 簽章演算法白名單與 JWKS 金鑰輪替。除非有明確的協定實作需求，一般應用程式應直接採用社群長期維護的函式庫或成熟的授權伺服器（Authorization Server），避免從零自行拼裝授權流程與權杖驗證邏輯。
+實作 OAuth 2.0 與 OpenID Connect（OIDC）涉及大量容易出錯的細節——包含重新導向 URI（Redirect URI）精確比對、`state`／`nonce` 綁定、PKCE 雜湊驗證、JWT 簽章演算法白名單與 JWKS 金鑰輪替。除非有明確的協定實作需求，一般應用程式應直接採用社群長期維護的函式庫或成熟的授權伺服器（Authorization Server），避免從零自行拼裝授權流程與權杖（Token）驗證邏輯。
 
 ## 挑選函式庫與授權伺服器的基本檢核點
 
 在評估特定語言套件或授權伺服器時，建議先對照以下幾項基本要求：
 
-- **現行安全最佳實務**：確認支援 [Authorization Code 流程](/grant-types/authorization-code/)搭配 [PKCE（RFC 7636）](/grant-types/pkce/)、`state` 防護（見 [state 與 CSRF 防護](/security/csrf-and-state/)）、[Issuer Identification（RFC 9207）](/extensions/issuer-identification/)，並遵循 [OAuth 2.0 安全最佳實務（RFC 9700）](/security/oauth-best-practice/)；避免預設採用已不建議使用的 [Implicit](/grant-types/implicit/) 或 [Password](/grant-types/password/) 授權類型。
+- **現行安全最佳實務**：確認支援 [Authorization Code 流程](/grant-types/authorization-code/)搭配 [PKCE（RFC 7636）](/grant-types/pkce/)、`state` 防護（見 [state 與 CSRF 防護](/security/csrf-and-state/)）、[Issuer Identification（RFC 9207）](/extensions/issuer-identification/)，並遵循 [OAuth 2.0 安全最佳實務（RFC 9700）](/security/oauth-best-practice/)；避免預設採用已不建議使用的 [Implicit](/grant-types/implicit/) 或 [Password](/grant-types/password/) 授權類型（Grant Type）。
 - **權杖與簽章驗證**：處理 [JWT（RFC 7519）](/tokens/jwt/)與 [ID Token](/oidc/id-token/) 時，函式庫應拒絕未預期的 `alg`（例如 `none` 或非對稱與對稱演算法混淆），支援從 JWKS 端點自動抓取與輪替公鑰，並完整檢核 `iss`、`aud`、`exp` 與 `nonce`（見 [OIDC 登入流程實作](/oidc/sign-in/)）。
 - **自動探索與進階擴充**：確認是否支援 [Authorization Server Metadata（RFC 8414）](/discovery/authorization-server-metadata/)與 [OIDC Discovery](/oidc/discovery/)；若系統需要更高等級的安全保護，進一步檢視對 [PAR（RFC 9126）](/security/pushed-authorization-requests/)、DPoP（RFC 9449）或 [Resource Indicators（RFC 8707）](/extensions/resource-indicators/)的支援程度。
-- **原生與行動應用程式合規**：iOS、Android 與桌面原生應用程式應遵守 [原生應用程式規範（RFC 8252）](/app-types/native-apps/)，透過系統外部瀏覽器完成互動授權，而非使用內嵌 WebView。
+- **原生與行動應用程式合規**：iOS、Android 與桌面原生應用程式應遵守[原生應用程式規範（RFC 8252）](/app-types/native-apps/)，透過系統外部瀏覽器完成互動授權，而非使用內嵌 WebView。
 - **一致性認證與授權條款**：可查閱 OpenID Foundation 的 [OpenID Certification](https://openid.net/certification/) 清單確認套件或伺服器是否通過標準一致性測試，並留意開源授權條款（如 MIT、Apache-2.0、MPL-2.0、AGPL-3.0 或部分企業功能採專屬授權）是否符合組織規範。
 
 ## 用戶端、JWT 與伺服器函式庫（依程式語言）
 
-以下依常見程式語言與平台整理仍在維護的函式庫，各語言表格皆依名稱字母順序排列，並註明套件定位（用戶端、JWT／JOSE 驗證或授權伺服器套件）。
+以下依常見程式語言與平台整理仍在維護的函式庫，涵蓋用戶端（Client）、JWT／JOSE（JSON Object Signing and Encryption）驗證與授權伺服器套件，各語言表格皆依名稱字母順序排列。
 
 ### JavaScript / TypeScript
 
 | 函式庫                                                            | 定位           | 授權與說明                                                                                   |
 | ----------------------------------------------------------------- | -------------- | -------------------------------------------------------------------------------------------- |
-| [Arctic](https://github.com/pilcrowonpaper/arctic)                | 用戶端         | MIT；輕量級 OAuth 2.0 用戶端，支援 Node.js、Deno、Bun 與 Cloudflare Workers 等執行環境       |
 | [jose](https://github.com/panva/jose)                             | JWT／JOSE      | MIT；跨執行環境的 JWS、JWE、JWK 與 JWT 簽章及驗證函式庫，支援遠端 JWKS 自動快取              |
 | [node-oidc-provider](https://github.com/panva/node-oidc-provider) | 授權伺服器套件 | MIT；適用於 Node.js 的 OAuth 2.0 與 OIDC 授權伺服器框架                                      |
 | [oauth4webapi](https://github.com/panva/oauth4webapi)             | 用戶端（底層） | MIT；基於標準 Web API 的底層 OAuth 2.0／OIDC 用戶端實作，支援 PKCE、PAR、DPoP 等擴充規格     |
@@ -61,12 +60,12 @@ sidebar:
 
 ### Java / Kotlin
 
-| 函式庫                                                                                        | 定位                     | 授權與說明                                                                                                                                 |
-| --------------------------------------------------------------------------------------------- | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| [java-jwt](https://github.com/auth0/java-jwt)                                                 | JWT 驗證                 | MIT；JVM 平台的 JWT 簽章與驗證函式庫（可搭配 `jwks-rsa` 讀取遠端 JWKS）                                                                    |
-| [JJWT](https://github.com/jwtk/jjwt)                                                          | JWT／JOSE                | Apache-2.0；提供流暢 API 的 JVM 平台 JWT、JWS 與 JWE 函式庫                                                                                |
-| [Nimbus OAuth 2.0 SDK](https://connect2id.com/products/nimbus-oauth-openid-connect-sdk)       | 用戶端／伺服器／JOSE     | Apache-2.0；Connect2id 維護的 OAuth 2.0／OIDC 協定 SDK，搭配同系列 [Nimbus JOSE+JWT](https://connect2id.com/products/nimbus-jose-jwt) 使用 |
-| [Spring Security](https://docs.spring.io/spring-security/reference/servlet/oauth2/index.html) | 用戶端／資源／授權伺服器 | Apache-2.0；提供 OAuth 2.0 用戶端與資源伺服器支援，自 7.0 起亦整合原獨立的 Spring Authorization Server（舊儲存庫已封存）                   |
+| 函式庫                                                                                        | 定位                     | 授權與說明                                                                                                                                  |
+| --------------------------------------------------------------------------------------------- | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| [java-jwt](https://github.com/auth0/java-jwt)                                                 | JWT 驗證                 | MIT；JVM 平台的 JWT 簽章與驗證函式庫（可搭配 `jwks-rsa` 讀取遠端 JWKS）                                                                     |
+| [JJWT](https://github.com/jwtk/jjwt)                                                          | JWT／JOSE                | Apache-2.0；提供流暢 API 的 JVM 平台 JWT、JWS 與 JWE 函式庫                                                                                 |
+| [Nimbus OAuth 2.0 SDK](https://connect2id.com/products/nimbus-oauth-openid-connect-sdk)       | 用戶端／伺服器／JOSE     | Apache-2.0；Connect2id 維護的 OAuth 2.0／OIDC 協定 SDK，搭配同系列 [Nimbus JOSE+JWT](https://connect2id.com/products/nimbus-jose-jwt) 使用  |
+| [Spring Security](https://docs.spring.io/spring-security/reference/servlet/oauth2/index.html) | 用戶端／資源／授權伺服器 | Apache-2.0；提供 OAuth 2.0 用戶端與資源伺服器（Resource Server）支援，自 7.0 起亦整合原獨立的 Spring Authorization Server（舊儲存庫已封存） |
 
 ### .NET / C#
 
@@ -108,11 +107,11 @@ sidebar:
 | ------------------------------------------------------------------ | ----------------- | ---------------------------------------------------------------------------------------------------------------------- |
 | [AppAuth for Android](https://github.com/openid/AppAuth-Android)   | Android 用戶端    | Apache-2.0；OpenID Foundation 維護，透過 Chrome Custom Tabs 與 PKCE 落實 [RFC 8252](/app-types/native-apps/)           |
 | [AppAuth for iOS and macOS](https://github.com/openid/AppAuth-iOS) | iOS／macOS 用戶端 | Apache-2.0；OpenID Foundation 維護，透過 `ASWebAuthenticationSession` 與 PKCE 落實 [RFC 8252](/app-types/native-apps/) |
-| [flutter_appauth](https://github.com/MaikuB/flutter_appauth)       | Flutter 封裝      | BSD-3-Clause；在 Flutter 中橋接底層 AppAuth for iOS 與 AppAuth for Android 的官方封裝套件                              |
+| [flutter_appauth](https://github.com/MaikuB/flutter_appauth)       | Flutter 封裝      | BSD-3-Clause；在 Flutter 中橋接 AppAuth for iOS 與 AppAuth for Android 的社群維護套件                                  |
 
 ## 開源授權伺服器（Self-Hosted / Open Source）
 
-若團隊需要自行託管授權伺服器（例如因資料落地、內網部署或客製化需求），以下依字母順序列出目前持續維護的主流開源專案：
+若團隊需要自行託管授權伺服器（例如因資料落地、內網部署或客製化需求），以下依字母順序列出目前持續維護的開源專案：
 
 | 專案                                                                                             | 主要語言   | 授權                      | 定位與特色                                                                                     |
 | ------------------------------------------------------------------------------------------------ | ---------- | ------------------------- | ---------------------------------------------------------------------------------------------- |
@@ -127,7 +126,7 @@ sidebar:
 
 ## 託管與商用授權伺服器（Managed / Commercial）
 
-若團隊傾向交由雲端服務商維運高可用性、金鑰管理、合規稽核與安全更新，以下依字母順序列出主流託管授權伺服器與身分平台：
+若團隊傾向交由雲端服務商維運高可用性、金鑰管理、合規稽核與安全更新，以下依字母順序列出目前持續維護的託管服務：
 
 | 服務                           | 定位與標準支援                                                                                     | 官方文件                                                                                  |
 | ------------------------------ | -------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
@@ -154,3 +153,4 @@ sidebar:
 - [RFC 9449: OAuth 2.0 Demonstrating Proof of Possession (DPoP)](https://www.rfc-editor.org/rfc/rfc9449)
 - [RFC 9700: Best Current Practice for OAuth 2.0 Security](https://www.rfc-editor.org/rfc/rfc9700)
 - [OpenID Connect Core 1.0](https://openid.net/specs/openid-connect-core-1_0.html)
+- [OpenID Connect Discovery 1.0](https://openid.net/specs/openid-connect-discovery-1_0.html)
