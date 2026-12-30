@@ -81,7 +81,7 @@ Host: as.example.com
 
 ### 重新導向 URI 的嚴格比對
 
-根據 [RFC 9700 §2.1](https://www.rfc-editor.org/rfc/rfc9700#section-2.1) 與 [`draft-ietf-oauth-v2-1-18` §4.1.1](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-18#section-4.1.1)，授權伺服器在比對請求中的 `redirect_uri` 與預先註冊的位址時，<strong>必須（MUST）</strong>使用精確字串比對（Exact String Matching；唯一的例外是原生應用程式在本地 loopback 介面 `127.0.0.1` 或 `[::1]` 上的動態埠號）。此外，用戶端與授權伺服器都<strong>絕對不能（MUST NOT）</strong>暴露開放重新導向器（Open Redirector，[RFC 9700 §4.11](https://www.rfc-editor.org/rfc/rfc9700#section-4.11)）。
+根據 [RFC 9700 §2.1](https://www.rfc-editor.org/rfc/rfc9700#section-2.1) 與 [`draft-ietf-oauth-v2-1-18` §4.1.1](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-18#section-4.1.1)，授權伺服器在比對請求中的 `redirect_uri` 與預先註冊的位址時，<strong>必須（MUST）</strong>使用精確字串比對（Exact String Matching；唯一的例外是原生應用程式在本地 loopback 介面 `127.0.0.1` 或 `[::1]` 上的動態埠號）。此外，用戶端與授權伺服器都<strong>絕對不能（MUST NOT）</strong>暴露開放重新導向器（Open Redirector，[RFC 9700 §4.11](https://www.rfc-editor.org/rfc/rfc9700#section-4.11)）。完整規則與風險分析見[重新導向 URI 驗證](/security/redirect-uri/)。
 
 ## 步驟二：授權回應（Authorization Response）
 
