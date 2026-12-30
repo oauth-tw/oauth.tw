@@ -53,5 +53,13 @@ sidebar:
 | End-User                      | 終端使用者                  | 參與驗證與授權的自然人（資源擁有者）                                     |
 | UserInfo Endpoint             | UserInfo 端點               | OIDC 中以存取權杖查詢終端使用者聲明的受保護資源                          |
 | Subject Identifier            | 主體識別碼                  | 簽發者內唯一且永不重複指派的使用者識別碼，對應 `sub`                     |
+| Resource Identifier           | 資源識別碼                  | 辨識受保護資源的 `https` URL，不含片段元件，對應 `resource`，RFC 9728    |
+| Protected Resource Metadata   | 受保護資源 Metadata         | 描述受保護資源設定、信任授權伺服器與權杖要求的標準 JSON 文件，RFC 9728   |
+| Nested JWT                    | 巢狀 JWT                    | 先以 JWS 簽章、再以 JWE 加密的雙層 JWT                                   |
+| JWK Set (JWKS)                | JWK Set（JWKS）             | 表示一組 JWK 的 JSON 格式，OP 用來發布公開金鑰                           |
+| Resource Indicator            | 資源識別參數                | 用戶端以 `resource` 參數指定目標受保護資源的規範 URI，RFC 8707           |
+| Token Passthrough             | 權杖透傳                    | 反模式：資源伺服器未驗證受眾便將收到的存取權杖直接轉傳給上游 API         |
+| Step-Up Authorization         | 增量授權                    | 執行期權限不足時，透過擴大 scope 重新請求授權的流程                      |
+| Confused Deputy               | 混淆代理人                  | 伺服器或代理誤用自身權限替未獲同意的請求執行操作                         |
 | WebFinger                     | WebFinger                   | 透過 `/.well-known/webfinger` 依識別碼探索對應服務位置的協定，RFC 7033   |
 | Token Substitution Attack     | 權杖替換攻擊                | 攻擊者將其他工作階段的授權碼或權杖替換進目前流程的攻擊，OIDC Core §16.11 |
