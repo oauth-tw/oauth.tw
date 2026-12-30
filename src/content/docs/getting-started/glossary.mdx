@@ -105,6 +105,7 @@ sidebar:
 | Confirmation Claim                                  | 確認聲明                            | JWT 中表示持有證明金鑰或憑證綁定資訊的 `cnf` 聲明，RFC 7800 §3.1                                                            |
 | Certificate Thumbprint                              | 憑證指紋                            | 對 X.509 憑證 DER 編碼計算 SHA-256 雜湊後以無填充 Base64url 表示的摘要值，對應 `x5t#S256`，RFC 8705 §3.1                    |
 | Proof of Possession                                 | 持有證明                            | 用戶端透過私鑰簽章或 TLS 憑證交握向伺服器證明自己持有對應金鑰的機制，RFC 7800／RFC 8705                                     |
+| JSON Object Signing and Encryption (JOSE)           | JOSE                                | 不翻譯；涵蓋 JWS、JWE、JWK 與 JWA 等 JSON 簽章、加密與金鑰表示標準的規格家族（RFC 7515–7518）                               |
 | DPoP                                                | DPoP                                | 不翻譯；Demonstrating Proof of Possession，透過每筆 HTTP 請求附加簽章 JWT 證明持有私鑰的應用層綁定發送者機制，RFC 9449      |
 | DPoP Proof                                          | DPoP 證明                           | 用戶端以私鑰簽章並透過 `DPoP` HTTP 標頭傳送、證明持有對應金鑰的短效 JWT（`typ: dpop+jwt`），RFC 9449 §4                     |
 | JWK Thumbprint                                      | JWK 指紋                            | 對 JWK 必要成員的正規化 JSON 計算雜湊並以無填充 Base64url 編碼的摘要值，DPoP 對應 `cnf.jkt` 與 `dpop_jkt`，RFC 7638         |
