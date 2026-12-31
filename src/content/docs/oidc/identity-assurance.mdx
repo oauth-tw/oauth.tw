@@ -6,7 +6,7 @@ sidebar:
   label: Identity Assurance 1.0
 ---
 
-> 本文依據 OpenID Connect for Identity Assurance 1.0 incorporating errata set 1（Final，2026 年 7 月 1 日）、OpenID Identity Assurance Schema Definition 1.0 incorporating errata set 1（Final，2026 年 7 月 1 日）與 OpenID Connect for Identity Assurance Claims Registration 1.0（Final，2024 年 10 月 1 日），並參考 OpenID Connect for Identity Assurance 1.0 Implementer's Draft 4（用於說明草案與正式版差異）、OpenID Connect Core 1.0（incorporating errata set 2）、OpenID Connect Discovery 1.0（incorporating errata set 2）、FAPI 2.0 Security Profile、OpenID4VCI 1.0、OpenID4VP 1.0 與 RFC 7519，內容查證於 2026 年 12 月。
+> 本文依據 OpenID Connect for Identity Assurance 1.0 incorporating errata set 1（Final，2026 年 7 月 1 日）、OpenID Identity Assurance Schema Definition 1.0 incorporating errata set 1（Final，2026 年 7 月 1 日）、OpenID Connect for Identity Assurance Claims Registration 1.0（Final，2024 年 10 月 1 日）與 OpenID Attachments 1.0（Final，2025 年 6 月 23 日），並參考 OpenID Connect for Identity Assurance 1.0 Implementer's Draft 4（用於說明草案與正式版差異）、OpenID Connect Core 1.0（incorporating errata set 2）、OpenID Connect Discovery 1.0（incorporating errata set 2）、FAPI 2.0 Security Profile、OpenID4VCI 1.0、OpenID4VP 1.0 與 RFC 7519，內容查證於 2026 年 12 月。
 
 標準的 [OpenID Connect（OIDC）](/oidc/core/)非常適合處理「使用者登入」，但面對金融開戶（eKYC）、洗錢防制（AML）、醫療資料存取或電子簽章等高法遵場景時，單純的 `name`、`birthdate` 或 `address` 聲明（Claims）並不夠用。OpenID Foundation 制定的 **[OpenID Connect for Identity Assurance 1.0](https://openid.net/specs/openid-connect-4-identity-assurance-1_0.html)**（簡稱 OIDC4IDA）透過結構化的 `verified_claims` 容器，讓依賴方（Relying Party，RP）能以標準化方式請求並接收「經查驗的身分屬性」以及完整的查驗脈絡與證據。
 
@@ -19,11 +19,12 @@ sidebar:
 - **`acr` 聲明（Authentication Context Class Reference）**：描述的是**這一次登入交易**所採用的認證強度（例如密碼 vs. 多因素驗證），屬於單次驗證事件的性質。
 - **身分保證（Identity Assurance）**：描述的是**特定一組使用者聲明**的可信度與查驗脈絡——包含由誰查驗、遵循哪一套信任框架（Trust Framework）或法規（如歐盟 eIDAS、德國洗錢防制法或各國 eKYC 規範）、在何時查驗，以及使用了哪些實體證件或電子紀錄作為證據。
 
-為滿足跨國與跨法規的模組化複用，OpenID Foundation eKYC & IDA 工作小組將正式版拆分為三份互補的 Final 規格：
+為滿足跨國與跨法規的模組化複用，OpenID Foundation eKYC & IDA 工作小組將正式版拆分為四份互補的 Final 規格：
 
 1. **[OpenID Connect for Identity Assurance 1.0](https://openid.net/specs/openid-connect-4-identity-assurance-1_0.html)**（incorporating errata set 1）：定義透過 OIDC 請求、傳遞與探索 `verified_claims` 的協定機制。
 2. **[OpenID Identity Assurance Schema Definition 1.0](https://openid.net/specs/openid-ida-verified-claims-1_0.html)**（incorporating errata set 1）：定義與協定無關的 `verified_claims` 與 `verification` JSON 資料綱要，並將 `verified_claims` 註冊至 IANA JWT Claims Registry（[RFC 7519](https://www.rfc-editor.org/rfc/rfc7519)）。
 3. **[OpenID Connect for Identity Assurance Claims Registration 1.0](https://openid.net/specs/openid-connect-4-ida-claims-1_0.html)**：額外註冊 9 個自然人實名查驗常用聲明（`place_of_birth`、`nationalities`、`birth_family_name`、`birth_given_name`、`birth_middle_name`、`salutation`、`title`、`msisdn`、`also_known_as`），並為標準 `address` 擴充 ISO 國碼欄位 `country_code`（[§4.1](https://openid.net/specs/openid-connect-4-ida-claims-1_0.html#name-additional-claims-about-end)、[§4.2](https://openid.net/specs/openid-connect-4-ida-claims-1_0.html#name-extended-address-claim)）。
+4. **[OpenID Attachments 1.0](https://openid.net/specs/openid-connect-4-ida-attachments-1_0.html)**（Final，2025 年 6 月 23 日）：獨立定義在 JSON／JWT 載荷中表達二進位資料（如證件影像與佐證影音）的 `attachments` 結構與 OP 探索欄位 `attachments_supported`、`digest_algorithms_supported`（[§4](https://openid.net/specs/openid-connect-4-ida-attachments-1_0.html#section-4)、[附錄 A.1](https://openid.net/specs/openid-connect-4-ida-attachments-1_0.html#appendix-A.1)）；原 Implementer's Draft 4 中的 `attachments` 與該組中繼資料參數皆已移出至此獨立規格。
 
 透過把經查驗的屬性獨立收攏在 `verified_claims` 容器中，同一個 [ID Token](/oidc/id-token/) 或 [UserInfo 回應](/oidc/userinfo/)仍可並存未經實名查驗的一般聲明（如 `email`、`preferred_username`），且依賴方不會誤把未查驗資料當成已查驗資料處理（[IDA 1.0 §5.1](https://openid.net/specs/openid-connect-4-identity-assurance-1_0.html#name-verified-claims-schema)）。
 
@@ -51,16 +52,16 @@ sidebar:
 
 ### 四種標準 `evidence` 類型
 
-[Schema Definition 1.0 §5.4.4](https://openid.net/specs/openid-ida-verified-claims-1_0.html#name-evidence-element) 定義了四種證據類型（每筆證據物件皆以必填的 `type` 區分；另可選填 `attachments` 附加影本／影音佐證〔見 [§5.4.5](https://openid.net/specs/openid-ida-verified-claims-1_0.html#name-attachments)〕，以及 `derived_claims` 標示各聲明出自哪一份證據）：
+[Schema Definition 1.0 §5.4.4](https://openid.net/specs/openid-ida-verified-claims-1_0.html#name-evidence-element) 定義了四種證據類型（每筆證據物件皆以必填的 `type` 區分；另可選填 `attachments` 附加影本／影音佐證〔見 [Schema §5.4.5](https://openid.net/specs/openid-ida-verified-claims-1_0.html#section-5.4.5) 與獨立規格 [OpenID Attachments 1.0](https://openid.net/specs/openid-connect-4-ida-attachments-1_0.html#section-4)，後者承接了原 ID4 的 `attachments` 機制以及 `attachments_supported`、`digest_algorithms_supported` 探索參數〕，以及 `derived_claims` 標示各聲明出自哪一份證據）：
 
-| `evidence[].type`      | 意義與常見範例                                                           | 主要結構化子欄位                                                                                                                                                                                                         |
-| ---------------------- | ------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `document`             | 終端使用者提供的實體或電子身分證件（護照、身分證、駕照、水電帳單等）     | `check_details`（陣列，含必填 `check_method` 及選填 `organization`、`check_id`、`time`）、`document_details`（含必填 `type`，及選填 `document_number`、`serial_number`、`date_of_issuance`、`date_of_expiry`、`issuer`） |
-| `electronic_record`    | 向經核准或受監管的權威電子資料庫查得的紀錄（戶政、銀行、電信、徵信機構） | `check_details`（結構同上）、`record`（含必填 `type`，及選填 `created_at`、`date_of_expiry`、`source`）                                                                                                                  |
-| `vouch`                | 由受認可自然人或機構出具的身分擔保聲明                                   | `check_details`（結構同上）、`attestation`（含必填 `type`，及選填 `reference_number`、`date_of_issuance`、`date_of_expiry`、`voucher`）                                                                                  |
-| `electronic_signature` | 可唯一連結並識別簽署者的電子簽章（例如 eIDAS AES 或合格電子簽章 QES）    | 必填 `signature_type`、`issuer`（憑證簽發機構）、`serial_number`（憑證序號），以及選填 `created_at`（註：早期草案中獨立的 `qes` 類型在 Final 1.0 已統一整併至此類型）                                                    |
+| `evidence[].type`      | 意義與常見範例                                                                              | 主要結構化子欄位                                                                                                                                                                                                         |
+| ---------------------- | ------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `document`             | 終端使用者提供的實體或電子身分證件（護照、身分證、駕照、水電帳單等）                        | `check_details`（陣列，含必填 `check_method` 及選填 `organization`、`check_id`、`time`）、`document_details`（含必填 `type`，及選填 `document_number`、`serial_number`、`date_of_issuance`、`date_of_expiry`、`issuer`） |
+| `electronic_record`    | 向經核准或受監管的權威電子資料庫查得的紀錄（戶政、銀行、電信、徵信機構）                    | `check_details`（結構同上）、`record`（含必填 `type`，及選填 `created_at`、`date_of_expiry`、`source`）                                                                                                                  |
+| `vouch`                | 由經核准或受認可的自然人出具的身分擔保聲明（`voucher.organization` 為該自然人所代表的機構） | `check_details`（結構同上）、`attestation`（含必填 `type`，及選填 `reference_number`、`date_of_issuance`、`date_of_expiry`、`voucher`）                                                                                  |
+| `electronic_signature` | 可唯一連結並識別簽署者的電子簽章（例如 eIDAS AES 或合格電子簽章 QES）                       | 必填 `signature_type`、`issuer`（憑證簽發機構）、`serial_number`（憑證序號），以及選填 `created_at`（註：早期草案中獨立的 `qes` 類型早於 draft-12、即 ID4 之前便已更名為 `electronic_signature`）                        |
 
-規範刻意不硬性寫死信任框架、證件類型或查核方式的枚舉清單（[IDA 1.0 §12](https://openid.net/specs/openid-connect-4-identity-assurance-1_0.html#name-predefined-values)），而是要求各定義單位確保識別碼具備防碰撞性（例如帶入自身網域），並由工作小組於 [Predefined Values](https://openid.net/wg/ekyc-ida/identifiers/) 索引頁彙整社群常用代碼（如 `pipp` 代表實體臨櫃核驗、`idcard`、`passport`、`driving_permit`）。
+規範刻意不硬性寫死信任框架、證件類型或查核方式的枚舉清單（[IDA 1.0 §12](https://openid.net/specs/openid-connect-4-identity-assurance-1_0.html#section-12)），而是要求各定義單位透過納入自身受控網域名稱等方式確保識別碼具備防碰撞性；規格與實務社群常見的範例代碼包含 `pipp`（實體臨櫃核驗）、`idcard`、`passport`、`driving_permit` 等。
 
 ### 完整 JSON 回應範例（UserInfo 回應）
 
@@ -181,7 +182,7 @@ RP 主要有兩種方式向 OP 請求 `verified_claims`（[IDA 1.0 §7](https://
 
 <Aside type="note" title="從早期草案（ID4）到 Final 1.0 的變動：purpose 與資料最小化">
 
-參考較早文章或 [Implementer's Draft 4](https://openid.net/specs/openid-connect-4-identity-assurance-1_0-ID4.html)（ID4）的開發者，常會看到以 `purpose` 參數（當時規定長度須介於 3 至 300 字元，違規時回傳 `invalid_request`）向終端使用者說明蒐集目的的範例。但在 **Final 1.0（incorporating errata set 1）中，`purpose` 參數已正式移除**；現行規格透過精細的 `claims` 請求語法落實資料最小化（[§5.3](https://openid.net/specs/openid-connect-4-identity-assurance-1_0.html#name-requesting-end-user-claims)、[§9](https://openid.net/specs/openid-connect-4-identity-assurance-1_0.html#name-privacy-consideration)），而同意畫面上的蒐集目的文案則交由各信任框架規範或 OP 預先註冊的用戶端組態提供。
+參考較早文章或 [Implementer's Draft 4](https://openid.net/specs/openid-connect-4-identity-assurance-1_0-ID4.html)（ID4）的開發者，常會看到以 `purpose` 參數（當時規定長度須介於 3 至 300 字元，違規時回傳 `invalid_request`）向終端使用者說明蒐集目的的範例。但在 **Final 1.0（incorporating errata set 1）中，`purpose` 參數已正式移除**；現行規格透過精細的 `claims` 請求語法落實資料最小化（[§5.3](https://openid.net/specs/openid-connect-4-identity-assurance-1_0.html#name-requesting-end-user-claims)、[§9](https://openid.net/specs/openid-connect-4-identity-assurance-1_0.html#name-privacy-consideration)）。若實務上仍須於同意畫面呈現蒐集目的說明，這部分已非 Final 1.0 協定要求，須由實作者依所屬信任框架或系統介面自行規劃。
 
 </Aside>
 
@@ -219,7 +220,7 @@ RP 主要有兩種方式向 OP 請求 `verified_claims`（[IDA 1.0 §7](https://
 <Aside type="caution" title="兩個常見的 Metadata 欄位名稱陷阱">
 
 1. **Final 1.0 已移除 `verified_claims_supported`**：在早期 Implementer's Draft 4 中曾有布林值 `verified_claims_supported: true`，但 Final 1.0 §8 已將其移除，改以必填的 `trust_frameworks_supported` 與 `claims_in_verified_claims_supported` 陣列來宣告支援。
-2. **`documents_check_methods_supported` 規範正文與範例差異**：Final 1.0（含 errata set 1）§8 規範正文定義的欄位名為 `documents_check_methods_supported`，但同節下方的非規範 JSON 範例仍殘留舊稱 `documents_methods_supported`。實作探索解析器時應以規範正文 `documents_check_methods_supported` 為準。
+2. **`documents_methods_supported` 已刪除但範例未同步更新**：在 ID4 與 2024 年 10 月初版 Final 中，`documents_methods_supported` 與 `documents_check_methods_supported` 原本是兩個各自獨立的欄位；errata set 1 移除了 `documents_methods_supported`，但 §8 下方的非規範 JSON 範例仍殘留這個已刪除的欄位。實作探索解析器時應以規範正文保留的 `documents_check_methods_supported` 為準。
 
 </Aside>
 
@@ -254,8 +255,8 @@ RP 主要有兩種方式向 OP 請求 `verified_claims`（[IDA 1.0 §7](https://
 
 由於 `verified_claims` 承載高度敏感的實名個人資料與稽核資訊，[IDA 1.0 §10](https://openid.net/specs/openid-connect-4-identity-assurance-1_0.html#name-security-considerations) 訂有明確的安全前提：
 
-- **搭配高安全設定檔（§10.1）**：實作者<strong>必須（shall）</strong>將本規格結合適當的 OIDC 安全設定檔（規格列舉 [FAPI 2.0 Security Profile](/related/fapi/) 作為參考），並確保所有斷言的完整性、真實性與傳輸／應用層機密性（例如透過簽章與加密 JWT 保護 UserInfo 或 ID Token）。
-- **強實名查驗必須配對強登入認證（[§10.2](https://openid.net/specs/openid-connect-4-identity-assurance-1_0.html#name-end-user-authentication)）**：若 OP 花了高成本完成嚴謹的臨櫃實名查驗，卻允許使用者以容易被猜中的簡單 PIN 碼登入，攻擊者便能輕易冒用他人的高保證身分。因此 RP 在請求 `verified_claims` 時，<strong>應該（should）</strong>一併透過 `acr_values` 請求多因素驗證（MFA）或等價強認證。
+- **搭配高安全設定檔與斷言保護（[§10.1](https://openid.net/specs/openid-connect-4-identity-assurance-1_0.html#section-10.1)）**：實作者<strong>必須（shall）</strong>將本規格結合適當的 OIDC 安全設定檔（規格列舉 [FAPI 2.0 Security Profile](/related/fapi/) 作為參考），並確保終端使用者以足夠強度的認證方式完成登入。同時，接收端（Receiving Parties）<strong>必須（shall）</strong>確保所簽發斷言的完整性與真實性以防範身分冒用，並<strong>必須（shall）</strong>於傳輸層或應用層採取適當方法確保所有交換之終端使用者資料的機密性（例如透過簽章與加密 JWT 保護 UserInfo 或 ID Token）。
+- **強實名查驗必須配對強登入認證（[§10.1](https://openid.net/specs/openid-connect-4-identity-assurance-1_0.html#section-10.1)、[§10.2](https://openid.net/specs/openid-connect-4-identity-assurance-1_0.html#name-end-user-authentication)）**：若 OP 花了高成本完成嚴謹的臨櫃實名查驗，卻允許使用者以容易被猜中的簡單 PIN 碼登入，攻擊者便能輕易冒用他人的高保證身分。除了 [§10.1](https://openid.net/specs/openid-connect-4-identity-assurance-1_0.html#section-10.1) 要求實作者<strong>必須（shall）</strong>確保終端使用者採用足夠強度的認證方法外，[§10.2](https://openid.net/specs/openid-connect-4-identity-assurance-1_0.html#name-end-user-authentication) 也建議 RP 在請求 `verified_claims` 時，<strong>應該（should）</strong>一併透過 `acr_values` 請求多因素驗證（MFA）或等價強認證。
 - **時間戳記採 UTC（[§9](https://openid.net/specs/openid-connect-4-identity-assurance-1_0.html#name-privacy-consideration)）**：除非業務上明確需要使用者同意揭露時區，否則 `verification` 與已驗證聲明中的時間戳記<strong>應該（should）</strong>以 UTC 表示，避免透過時區偏移間接洩漏個人所在地區。
 
 ## 與 OpenID4VC 的比較
@@ -279,8 +280,8 @@ OpenID Connect for Identity Assurance 1.0 與 [OpenID4VC](/related/openid-for-ve
 - [OpenID Connect for Identity Assurance 1.0 incorporating errata set 1](https://openid.net/specs/openid-connect-4-identity-assurance-1_0.html)（Final，2026 年 7 月 1 日）
 - [OpenID Identity Assurance Schema Definition 1.0 incorporating errata set 1](https://openid.net/specs/openid-ida-verified-claims-1_0.html)（Final，2026 年 7 月 1 日）
 - [OpenID Connect for Identity Assurance Claims Registration 1.0](https://openid.net/specs/openid-connect-4-ida-claims-1_0.html)（Final，2024 年 10 月 1 日）
-- [OpenID Connect for Identity Assurance 1.0 - Implementer's Draft 4](https://openid.net/specs/openid-connect-4-identity-assurance-1_0-ID4.html)（歷史草案，用於對照 `purpose` 與 `verified_claims_supported` 演變）
-- [OpenID Foundation eKYC & IDA Working Group: Predefined Values](https://openid.net/wg/ekyc-ida/identifiers/)
+- [OpenID Attachments 1.0](https://openid.net/specs/openid-connect-4-ida-attachments-1_0.html)（Final，2025 年 6 月 23 日）
+- [OpenID Connect for Identity Assurance 1.0 - Implementer's Draft 4](https://openid.net/specs/openid-connect-4-identity-assurance-1_0-ID4.html)（歷史草案，用於對照 `purpose`、`attachments` 與 `verified_claims_supported` 演變）
 - [OpenID Connect Core 1.0 incorporating errata set 2](https://openid.net/specs/openid-connect-core-1_0.html)
 - [OpenID Connect Discovery 1.0 incorporating errata set 2](https://openid.net/specs/openid-connect-discovery-1_0.html)
 - [OpenID Foundation: FAPI 2.0 Security Profile](https://openid.net/specs/fapi-security-profile-2_0-final.html)
