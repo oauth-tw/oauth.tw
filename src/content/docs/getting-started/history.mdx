@@ -22,7 +22,7 @@ OAuth 處理授權（讓應用程式能做什麼），OpenID 處理身分驗證�
 
 依 Eran Hammer-Lahav 的[回顧文章](https://web.archive.org/web/20140610004150/http://hueniverse.com/2007/09/05/explaining-oauth/)，OAuth 大約起於 2006 年 11 月：Blaine Cook 在實作 Twitter 的 OpenID 支援時，和 Chris Messina 等人討論如何用委派的方式授權 API。2007 年 4 月一小群實作者建立 Google Group 草擬開放協定，2007 年 10 月發布[最終草案](https://oauth.net/about/introduction/)，[OAuth Core 1.0](https://oauth.net/core/1.0/) 於同年 12 月 4 日定版。
 
-2009 年 4 月，社群公開了授權流程中的工作階段固定攻擊（Session Fixation Attack，[Security Advisory 2009.1](https://oauth.net/advisories/2009-1/)、[Hammer-Lahav 的解說](https://web.archive.org/web/20100125082031/http://hueniverse.com/2009/04/explaining-the-oauth-session-fixation-attack/)）：攻擊者先在應用程式中啟動授權流程，取得帶有 Request Token 的授權網址，再誘使受害者開啟並核准，之後就能透過該應用程式存取受害者的資料。6 月 24 日發布的 [OAuth Core 1.0 Revision A](https://oauth.net/core/1.0a/)（常稱 OAuth 1.0a）修補了這個問題，加入 `oauth_verifier` 等機制。
+2009 年 4 月，社群公開了授權流程中的工作階段固定攻擊（Session Fixation Attack，[Security Advisory 2009.1](https://oauth.net/advisories/2009-1/)、[Hammer-Lahav 的解說](https://web.archive.org/web/20100125082031/http://hueniverse.com/2009/04/explaining-the-oauth-session-fixation-attack/)）：攻擊者先在應用程式中啟動授權流程，取得帶有請求權杖（Request Token）的授權網址，再誘使受害者開啟並核准，之後就能透過該應用程式存取受害者的資料。6 月 24 日發布的 [OAuth Core 1.0 Revision A](https://oauth.net/core/1.0a/)（常稱 OAuth 1.0a）修補了這個問題，加入 `oauth_verifier` 等機制。
 
 2010 年 4 月，這個協定以 [RFC 5849](https://www.rfc-editor.org/rfc/rfc5849) 出版。它是 Informational 文件，不是 IETF 標準軌道（Standards Track）規格。
 
@@ -44,7 +44,7 @@ LiveJournal 的 Brad Fitzpatrick 在 2005 年 5 月 16 日[公開 Yadis](https:/
 
 ### OpenID Connect
 
-OpenID Foundation [事後的說明](https://openid.net/developers/how-connect-works/)指出，OpenID 2.0 使用 XML 與自訂的訊息簽章方式，開發者不容易做對，有時導致實作之間無法互通。就規格本身而言，XML 主要用在探索用的 XRDS 文件，協定訊息則是 HTTP 參數與 Key-Value 格式。
+OpenID Foundation [事後的說明](https://openid.net/developers/how-connect-works/)指出，OpenID 2.0 使用 XML 與自訂的訊息簽章方式，開發者不容易做對，有時導致實作之間無法互通。就規格本身而言，XML 主要用在探索用的 XRDS 文件（[OpenID Authentication 2.0 §7.3](https://openid.net/specs/openid-authentication-2_0.html#rfc.section.7.3)），協定訊息則是 HTTP 參數與 Key-Value 格式（[§4.1](https://openid.net/specs/openid-authentication-2_0.html#rfc.section.4.1)）。
 
 依規格編輯之一 Michael B. Jones 的[回顧簡報](https://self-issued.info/presentations/Identiverse_2024_Panel_Ten_Years_of_OpenID_Connect.pdf)，後來成為 OpenID Connect 的工作始於 2010 年，起點是 OpenID 2.0 的 Artifact Binding。由於開發者偏好 JSON／REST，方向改為建立在 OAuth 2.0 之上的新協定，2011 年 5 月以 OpenID Connect 之名亮相。[2014 年 2 月最終規格通過](https://openid.net/the-openid-foundation-launches-the-openid-connect-standard/)，OpenID Foundation 稱它是第三代 OpenID 技術。
 
