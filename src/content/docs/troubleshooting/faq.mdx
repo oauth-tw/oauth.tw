@@ -34,7 +34,7 @@ OAuth 2.0 解決的是「授權」問題，由授權伺服器（Authorization Se
 
 OAuth 2.0（[RFC 6749](https://www.rfc-editor.org/rfc/rfc6749)）與早期的 OAuth 1.0（[RFC 5849](https://www.rfc-editor.org/rfc/rfc5849)）並不相容。OAuth 1.0 要求每個請求都附上 OAuth 簽章參數，常用 `HMAC-SHA1` 或 `RSA-SHA1` 簽章（另有不簽章的 `PLAINTEXT`，見 [RFC 5849 §3.4](https://www.rfc-editor.org/rfc/rfc5849#section-3.4)），實作較繁瑣；OAuth 2.0 改以 TLS（HTTPS）保護傳輸，將授權與資源存取拆分並支援多種應用程式類型的授權流程，新專案一律應採用 OAuth 2.0（遵循現行最佳實務）或 OAuth 2.1 規範。
 
-延伸閱讀：[什麼是 OAuth](/getting-started/what-is-oauth/)、[Bearer Token](/tokens/bearer-tokens/)。
+延伸閱讀：[什麼是 OAuth](/getting-started/what-is-oauth/)、[OAuth 與 OpenID 的發展歷史](/getting-started/history/)、[Bearer Token](/tokens/bearer-tokens/)。
 
 ## 授權類型與安全性
 

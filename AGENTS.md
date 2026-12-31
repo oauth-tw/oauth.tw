@@ -57,7 +57,7 @@ A section is a directory under `src/content/docs/` with an `index.mdx` that sets
 
 | Directory | Label | Order | Scope (oauth.net counterpart) |
 | --- | --- | --- | --- |
-| `getting-started` | 入門 | -1 | 什麼是 OAuth、四個角色、client types、client authentication、scope、OAuth 2.1、OAuth vs OIDC、術語表（OAuth 2.0 Framework） |
+| `getting-started` | 入門 | -1 | 什麼是 OAuth、四個角色、client types、client authentication、scope、OAuth 2.1、OAuth vs OIDC、發展歷史、術語表（OAuth 2.0 Framework） |
 | `grant-types` | 授權類型 | 0 | Authorization Code、PKCE、Client Credentials、Device Code、Refresh Token；不建議使用的 Implicit / Password（OAuth Grant Types） |
 | `app-types` | 依應用程式類型 | 1 | 伺服器端 Web 應用、Browser-Based Apps（SPA、BFF）、Native Apps（RFC 8252）、CLI、輸入受限裝置（Mobile and Other Devices） |
 | `tokens` | 權杖 | 2 | Access / Refresh / Bearer Token、JWT、JWT Access Token、Introspection、Revocation、Token Exchange、ID Token vs Access Token（Token and Token Management） |
