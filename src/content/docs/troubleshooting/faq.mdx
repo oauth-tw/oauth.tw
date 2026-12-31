@@ -134,7 +134,7 @@ JWT 存取權杖（[RFC 9068](https://www.rfc-editor.org/rfc/rfc9068)）讓資�
 - **`invalid_client`**：問題出在用戶端認證設定，請核對認證方式（`client_secret_basic`、`client_secret_post` 等）是否與註冊設定相符、憑證是否含多餘空白或已輪替，以及 HTTP Basic 認證是否在 Base64 編碼前依 [RFC 6749 §2.3.1](https://www.rfc-editor.org/rfc/rfc6749#section-2.3.1) 先做表單編碼。
 - **`redirect_uri_mismatch`**：這是供應商自訂的非標準錯誤碼，請依精確字串比對原則逐字核對協定（`http`／`https`）、主機名稱、連接埠、路徑大小寫、結尾斜線與反向代理改寫。
 
-延伸閱讀：[常見錯誤碼與排查](/troubleshooting/error-codes/)、[授權碼流程](/grant-types/authorization-code/)、[重新導向 URI 驗證](/security/redirect-uri/)、[用戶端認證](/getting-started/client-authentication/)、[PKCE](/grant-types/pkce/)。
+延伸閱讀：[常見錯誤碼與排查](/troubleshooting/error-codes/)、[除錯、CLI 與合規測試工具](/specs/tools/)、[授權碼流程](/grant-types/authorization-code/)、[重新導向 URI 驗證](/security/redirect-uri/)、[用戶端認證](/getting-started/client-authentication/)、[PKCE](/grant-types/pkce/)。
 
 ## 參考資料
 

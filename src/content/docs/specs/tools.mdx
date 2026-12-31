@@ -1,0 +1,204 @@
+---
+title: OAuth／OIDC 除錯、CLI 與合規測試工具
+description: 精選仍在維護的 OAuth 2.0 與 OpenID Connect 流程沙盒、命令列工具、JWT／JWKS 檢視器與 OpenID 官方合規測試套件，附正式環境安全使用原則
+sidebar:
+  order: 3
+  label: 除錯與測試工具
+---
+
+> 本清單整理自各工具官方文件與 OpenID Foundation 認證計畫，連結與維護狀態查證於 2026 年 12 月。
+
+串接或自建 OAuth 2.0 與 OpenID Connect（OIDC）系統時，從確認 `redirect_uri` 與授權請求參數、驗證 [PKCE](/grant-types/pkce/)／[DPoP](/security/dpop/)／[PAR](/security/pushed-authorization-requests/) 等擴充流程、檢查 [JWT](/tokens/jwt/) 與 JWK Set（JWKS），到正式上線前的協定合規驗證，都需要趁手的除錯與測試工具。
+
+本頁採精選原則，僅收錄維護者背景清楚、經即時查證仍在運作或持續維護的工具，並將**本機離線 CLI 工具**置於第三方網頁工具之前，降低敏感憑證外洩風險。
+
+## 安全使用原則
+
+<Aside type="caution" title="切勿將正式環境權杖、密鑰或私密金鑰貼入第三方網頁工具">
+
+在除錯或檢查權杖結構時，<strong>絕對不要</strong>將正式環境（Production）的存取權杖（Access Token）、更新權杖（Refresh Token）、ID Token、`client_secret`、HMAC 密鑰或非對稱私密金鑰貼到任何第三方線上解碼器或沙盒網站：
+
+- **存取權杖與更新權杖是可直接使用或換發權限的憑證**：只要是 [Bearer Token](/tokens/bearer-tokens/)，任何取得字串的人在權杖過期前都能直接呼叫受保護 API；若網頁工具存在伺服器端紀錄、遙測、瀏覽器擴充套件竊聽或遭植入惡意腳本，憑證就會直接外洩。
+- **ID Token 含有個人資料（PII）**：解碼後的聲明（如 `sub`、`email`、`name` 與企業租戶資訊）不應交給未經組織審核的外部網站處理。
+- **線上產生的金鑰不可用於正式環境**：像 `mkjwk.org` 這類網頁金鑰產生器甚至會在遠端伺服器端產生金鑰，僅適合開發或教學範例，正式環境簽章金鑰必須在受控主機、KMS 或 HSM 內以離線方式產生。
+
+實務上應**優先使用本機離線 CLI 工具**（例如 `jwt-cli`、`step-cli` 或自行撰寫的簡短腳本）檢視權杖與產生金鑰；若必須使用線上流程沙盒，請一律僅對接測試環境（Staging／Sandbox）並使用測試帳號與專屬測試用戶端。
+
+</Aside>
+
+## 流程沙盒與 Mock Provider
+
+開發初期或排查第三方授權伺服器行為時，互動式沙盒能把瀏覽器重新導向與背景 HTTP 交換攤開呈現；而在自動化端對端（E2E）與 CI/CD 測試中，Mock Provider 則可避免真實供應商的 CAPTCHA、頻率限制或帳密外洩問題。
+
+| 工具                                             | 維護者／授權                                                     | 定位與適用情境                                                                                                                |
+| ------------------------------------------------ | ---------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| [OAUTH.TOOLS](https://oauth.tools/)              | Curity（免費線上服務）                                           | 互動式 OAuth 2.0／OIDC 流程沙盒，可逐步檢視請求與回應，支援 PKCE、PAR、Device Flow、Token Exchange 等現代擴充                 |
+| [OIDC Debugger](https://oidcdebugger.com/)       | 社群開源（MIT）                                                  | 輕量級網頁除錯器（[GitHub](https://github.com/nbarbettini/oidc-debugger)），專注於構造 OIDC 授權請求與檢視回呼參數            |
+| [Mockatoo](https://mockatoo.globalunderdog.com/) | 託管測試服務（[GitHub](https://github.com/mockatoo/connectors)） | 專為本機開發與 CI E2E 設計的 Mock OAuth 2.0／OIDC 提供者，免註冊 OAuth 應用程式即可模擬多家社群登入並支援無頭瀏覽器自動化測試 |
+
+### 選用說明
+
+- **排查授權請求與回呼參數**：若只是確認授權端點是否接受特定的 `scope`、`response_type` 或 `response_mode` 參數，**OIDC Debugger** 介面單純，將其提供的回呼網址暫時加入測試用戶端的 `redirect_uri` 清單即可檢視授權伺服器回傳的 `code`、`state`、`id_token` 或錯誤碼。
+- **驗證完整多步驟與進階擴充流程**：**OAUTH.TOOLS** 可設定自訂環境指向自家測試用授權伺服器（透過 [Discovery](/oidc/discovery/) 自動帶入端點），完整演練權杖兌換、更新權杖輪替、內省、撤銷，以及 [PAR](/security/pushed-authorization-requests/)（RFC 9126）、Device Flow 與 Token Exchange 等進階流程。
+- **CI/CD 與自動化 E2E 測試**：真實的外部身分提供者（如 Google、Microsoft、GitHub、Apple）通常會阻擋無頭瀏覽器或要求二次驗證，導致測試不穩定。**Mockatoo** 模擬 8 家常見外部提供者（含成功登入與使用者拒絕同意情境），能讓 Playwright 等測試框架在 CI 中穩定執行完整登入流程，而不必在測試腳本塞入真實帳號密碼。
+
+> **關於 Google OAuth 2.0 Playground**：[Google OAuth 2.0 Playground](https://developers.google.com/oauthplayground/) 主要用於探索與測試 Google API 的 Scope 與呼叫權限，高度綁定 Google 生態系，不屬於通用 OAuth 2.0／OIDC 除錯工具。
+
+## 命令列工具（CLI）
+
+在終端機直接驅動授權流程，不僅便於整合進開發腳本與 CI 檢查，也不會將權杖暴露於第三方網站。以下兩個開源 CLI 工具截至 2026 年 12 月皆持續維護。
+
+| 工具                                                 | 語言與授權     | 特色與支援範圍                                                                                     |
+| ---------------------------------------------------- | -------------- | -------------------------------------------------------------------------------------------------- |
+| [oauth2c](https://github.com/SecureAuthCorp/oauth2c) | Go，Apache-2.0 | 專精 OAuth 2.0／OIDC／FAPI 測試，支援幾乎所有現代授權類型、用戶端認證方式與 PKCE／PAR／DPoP／RAR   |
+| [step-cli](https://github.com/smallstep/cli)         | Go，Apache-2.0 | Smallstep 零信任工具箱，同時涵蓋 `step oauth` 授權測試與 `step crypto jwt`／`jwk` 本機離線密碼操作 |
+
+### `oauth2c`：完整支援現代安全擴充的 OAuth CLI
+
+`oauth2c`（原由 Cloudentity 開發，現維護於 `SecureAuthCorp/oauth2c`）支援 Authorization Code、Client Credentials、Refresh Token、Device、JWT Bearer、Token Exchange 等流程，以及 `client_secret_basic`、`client_secret_post`、`client_secret_jwt`、`private_key_jwt` 與 `tls_client_auth`（mTLS）等[用戶端認證](/getting-started/client-authentication/)方式，並內建 **PKCE**（`--pkce`）、**PAR**（`--par`）、**DPoP**（`--dpop`）、**JAR**（`--request-object`）、**JARM**、**RAR**（`--rar`）與 **Resource Indicators**（`--resource`）支援。
+
+以下範例示範以授權碼流程搭配 PKCE、PAR 與 DPoP 向測試用授權伺服器取得存取權杖（`oauth2c` 會自動透過 Discovery 讀取端點並開啟本機瀏覽器完成登入）。使用 `--dpop` 時，必須透過 `--signing-key` 提供 JWKS 檔案（`{"keys":[...]}`），且內容須包含具備 `"use": "sig"` 與 `"alg"` 欄位的未加密**私密金鑰 JWK**（非公開金鑰），因為 `oauth2c` 需要以該私密金鑰簽發 DPoP proof JWT。
+
+由於 `step crypto jwk create` 預設會以密碼加密私密金鑰並輸出為 JWE 封裝格式（直接包成 JWKS 會讓 `oauth2c` 無法讀取金鑰類型），在本機建立**一次性測試用金鑰**時須加上 `--no-password --insecure`，再將私密金鑰檔案 `priv.json` 包裝為 JWKS（注意：`--no-password --insecure` 會將未加密私密金鑰寫入磁碟，<strong>僅限本機測試使用，絕不可用於正式環境</strong>）：
+
+```sh
+# 1. 產生測試用未加密 EC P-256 金鑰對（僅限本機測試，切勿用於正式環境）
+step crypto jwk create pub.json priv.json \
+  --kty EC --crv P-256 --alg ES256 --use sig \
+  --no-password --insecure
+
+# 2. 將私密金鑰 JWK（priv.json，而非 pub.json）包成 JWKS 格式
+jq -s '{keys: .}' priv.json > dpop-jwks.json
+
+# 3. 以 Authorization Code + PKCE + PAR + DPoP 取得測試權杖
+oauth2c https://as.example.com \
+  --client-id example-app \
+  --grant-type authorization_code \
+  --auth-method none \
+  --response-types code \
+  --scopes "openid,profile" \
+  --pkce \
+  --par \
+  --dpop \
+  --signing-key ./dpop-jwks.json
+```
+
+若要測試無使用者參與的伺服器對伺服器[用戶端憑證流程](/grant-types/client-credentials/)並使用 [mTLS（RFC 8705）](/security/mtls/)：
+
+```sh
+oauth2c https://as.example.com \
+  --client-id service-client \
+  --grant-type client_credentials \
+  --auth-method tls_client_auth \
+  --tls-cert ./client.crt \
+  --tls-key ./client.key \
+  --scopes "orders:read"
+```
+
+### `step-cli`：一站式 OAuth 測試與本機 JWT／JWK 工具
+
+Smallstep 維護的 `step`（`smallstep/cli`）內建 `step oauth` 與 `step crypto` 子命令，適合在同一個本機工具中串接「取得權杖 → 驗證簽章 → 產生測試 JWK」的工作流：
+
+```sh
+# 以互動式 OIDC 流程向指定提供者取得 ID Token（--bare 只輸出權杖字串）
+step oauth \
+  --provider https://as.example.com \
+  --client-id example-app \
+  --client-secret s3cr3t \
+  --oidc \
+  --bare
+
+# 測試無瀏覽器環境的裝置授權流程（RFC 8628）
+step oauth \
+  --provider https://as.example.com \
+  --client-id example-cli \
+  --console-flow device
+```
+
+## JWT、JWK 與 JWKS 檢視與金鑰工具
+
+檢視 JWT 結構、驗證簽章與排查遠端 `/.well-known/jwks.json` 金鑰輪替問題時，建議**優先使用本機離線 CLI**；僅在處理無敏感資料的測試權杖或公開金鑰（如公開 JWKS 端點內容）時，才使用瀏覽器工具。
+
+### 本機離線 CLI（優先推薦）
+
+| 工具                                             | 語言與授權     | 主要用途                                                                       |
+| ------------------------------------------------ | -------------- | ------------------------------------------------------------------------------ |
+| [jwt-cli](https://github.com/mike-engel/jwt-cli) | Rust，MIT      | 輕量快速地透過標準輸入或參數解碼、簽發與驗證 JWT，易於搭配 Shell 管線使用      |
+| [step-cli](https://github.com/smallstep/cli)     | Go，Apache-2.0 | 以 `step crypto jwt` 檢視／驗證遠端 JWKS 簽章，並以 `step crypto jwk` 產生金鑰 |
+
+使用 `jwt-cli` 與 `step-cli` 在本機離線檢查與驗證權杖：
+
+```sh
+# 1. 使用 jwt-cli 從標準輸入解碼測試用 JWT（不驗簽）
+printf '%s' "$TEST_JWT" | jwt decode -
+
+# 2. 使用 step-cli 解碼未驗簽 JWT（刻意要求 --insecure 提醒未驗證簽章）
+printf '%s' "$TEST_JWT" | step crypto jwt inspect --insecure
+
+# 3. 使用 step-cli 搭配遠端 JWKS 完整驗證簽章、iss、aud 與 exp
+printf '%s' "$TEST_JWT" | step crypto jwt verify \
+  --jwks https://as.example.com/.well-known/jwks.json \
+  --iss https://as.example.com \
+  --aud example-app
+
+# 4. 本機產生符合 RFC 7517 的測試用 ES256 JWK 金鑰對（私鑰檔案預設加密且權限為 0600）
+step crypto jwk create pub.jwk priv.jwk --kty EC --crv P-256 --alg ES256 --use sig
+```
+
+### 線上網頁檢視與測試金鑰工具
+
+以下網頁工具皆於 2026 年 12 月查證可正常存取（HTTP 200）。各工具的運算位置並不相同（例如 `mkjwk.org` 係於遠端伺服器端產生金鑰），無論工具是否標榜本機解析，都請遵守前述原則，**切勿貼入正式環境有效憑證或私密金鑰**。
+
+| 工具                                                        | 維護者              | 定位與特色                                                                                                                                                              |
+| ----------------------------------------------------------- | ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [jwt.io](https://www.jwt.io/)                               | Auth0（Okta）       | 業界最常用的 JWT 解碼、驗簽與編碼除錯介面，提供各欄位聲明說明，並附跨語言 JWT 函式庫目錄                                                                                |
+| [mkjwk.org](https://mkjwk.org/)                             | Bespoke Engineering | 快速產生 RSA、EC、OKP 與對稱測試用 JWK／JWKS（[GitHub](https://github.com/bspk/mkjwk.org)）；金鑰由遠端伺服器產生後回傳，僅限測試用途，絕不可用於正式環境               |
+| [Stackiox JWKS Decoder](https://stackiox.com/jwks-decoder/) | Stackiox            | 在瀏覽器內以 Web Crypto API 解析單一 JWK 或完整 JWKS，顯示 `kid`、`alg`、曲線、金鑰長度與 [RFC 7638](https://www.rfc-editor.org/rfc/rfc7638) Thumbprint，並支援轉成 PEM |
+
+<Aside type="note" title="關於微軟舊版 jwt.ms">
+
+過去常見於教學文章中的微軟 JWT 解碼站台 `jwt.ms`，於 2026 年 12 月查證時回傳 Azure App Service HTTP 403（服務已停止），因此本頁未將其列為可用工具。若需檢視 Entra ID 或其他提供者簽發的測試權杖，建議改用本機 `jwt-cli`、`step-cli` 或 `jwt.io`。
+
+</Aside>
+
+## 官方合規測試套件（OpenID Connect Conformance Suite）
+
+自建授權伺服器（OpenID Provider，OP）、依賴方（Relying Party，RP）或導入[高安全性設定檔](/related/fapi/)時，單靠手動跑通「快樂路徑（Happy Path）」往往會漏掉大量安全邊界檢查——例如拒絕重放的授權碼、驗證 `state`／`nonce`、拒絕錯誤 `alg`、精確比對 `redirect_uri`，以及阻擋 [Mix-Up 攻擊](/extensions/issuer-identification/)。
+
+**[OpenID Connect Conformance Suite](https://openid.net/certification/about-conformance-suite/)** 是由 OpenID Foundation 維護的開源官方合規測試套件（原始碼託管於 [GitLab](https://gitlab.com/openid/conformance-suite)）：
+
+- **免費使用、僅認證收費**：任何人都可以**免費**使用測試套件驗證自己的 OP、RP 或函式庫實作；只有當組織希望正式登錄於 **[OpenID Certification](https://openid.net/certification/)** 清單並使用「OpenID Certified」標章時，才需依自我認證（Self-Certification）流程提交測試日誌並繳納認證費。
+- **涵蓋的標準與設定檔**：依 [OpenID Certification 指引](https://openid.net/certification/how-to-certify-your-implementation/)，套件已從傳統 OIDC 擴展至整個 OpenID 生態系，包含：
+  - **OpenID Connect OP 與 RP**（基本、隱式、混合、組態、動態註冊，以及 RP-Initiated／Front-Channel／Back-Channel Logout 等登出測試）
+  - **FAPI 2.0、FAPI 1.0 Advanced 與 FAPI-CIBA**（開放銀行與金融級 API 設定檔）
+  - **[OpenID4VCI 與 OpenID4VP](/related/openid-for-verifiable-credentials/)**（可驗證憑證簽發與呈現）
+  - **Shared Signals Framework（SSF）**、**OpenID Federation** 與 **AuthZEN**
+- **執行與 CI 整合方式**：
+  1. **官方託管環境**：直接透過 OpenID Foundation 提供的線上測試站建立 Test Plan 並指向可公開存取的測試實例（若需搶先驗證尚未推上正式環境的修正，另提供追蹤 `master` 分支的 `staging.certification.openid.net`）。
+  2. **本機或內網 Docker 自架**：依照官方 GitLab Wiki 的 [Build & Run](https://gitlab.com/openid/conformance-suite/-/wikis/Developers/Build-&-Run) 指引以 Docker 啟動，即可在不對外暴露測試伺服器的內網環境中完整執行測試。
+  3. **自動化 CI 迴歸測試**：官方儲存庫提供 [`scripts/run-test-plan.py`](https://gitlab.com/openid/conformance-suite/-/blob/master/scripts/run-test-plan.py)，強烈建議自建授權伺服器或 SDK 的團隊將其納入 CI 管線，防止改版時無意間破壞協定相容性或引入安全退化。
+
+## 延伸閱讀與站內對照
+
+- 需要挑選各語言的正式環境函式庫或授權伺服器，請見[程式庫與服務](/specs/code/)。
+- 收到 `invalid_grant`、`invalid_client` 或 `redirect_uri_mismatch` 等錯誤時，可對照[常見錯誤碼與排查](/troubleshooting/error-codes/)。
+- 關於 JWT 結構、驗證層級與演算法混淆防護，請見 [JSON Web Token（JWT）](/tokens/jwt/)。
+
+## 參考資料
+
+- [OpenID Foundation: OpenID Certification](https://openid.net/certification/)
+- [OpenID Foundation: About the Conformance Suite](https://openid.net/certification/about-conformance-suite/)
+- [OpenID Foundation: How to Certify Your Implementation](https://openid.net/certification/how-to-certify-your-implementation/)
+- [OpenID Conformance Suite（GitLab 原始碼）](https://gitlab.com/openid/conformance-suite)
+- [OAUTH.TOOLS（Curity）](https://oauth.tools/)
+- [OIDC Debugger](https://oidcdebugger.com/)（[GitHub](https://github.com/nbarbettini/oidc-debugger)）
+- [Mockatoo](https://mockatoo.globalunderdog.com/)
+- [oauth2c（GitHub）](https://github.com/SecureAuthCorp/oauth2c)
+- [step-cli（Smallstep，GitHub）](https://github.com/smallstep/cli)
+- [jwt-cli（GitHub）](https://github.com/mike-engel/jwt-cli)
+- [jwt.io（Auth0）](https://www.jwt.io/)
+- [mkjwk.org](https://mkjwk.org/)（[GitHub](https://github.com/bspk/mkjwk.org)）
+- [Stackiox JWKS Decoder](https://stackiox.com/jwks-decoder/)
+- [RFC 7517: JSON Web Key (JWK)](https://www.rfc-editor.org/rfc/rfc7517)
+- [RFC 7519: JSON Web Token (JWT)](https://www.rfc-editor.org/rfc/rfc7519)
+- [RFC 7638: JSON Web Key (JWK) Thumbprint](https://www.rfc-editor.org/rfc/rfc7638)
