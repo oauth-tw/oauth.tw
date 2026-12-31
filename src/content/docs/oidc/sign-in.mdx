@@ -386,7 +386,7 @@ CREATE TABLE user_identities (
 實作登出功能時，應先明確界定「只登出本應用」還是「連同 OP 與其他應用一起登出」：
 
 1. **本地登出（基本且必要）**：在應用的登出端點（建議使用 `POST` 搭配 CSRF 防護，避免被第三方網頁以 `<img>` 或連結誤觸登出）刪除伺服器端 Session、清除瀏覽器 Session Cookie，並視需要撤銷不再使用的[更新權杖](/tokens/refresh-tokens/)或存取權杖。完成本地登出後，使用者已離開你的應用，但他在 OP 上的 SSO 工作階段仍然存在——這通常是共用身分提供者（例如「使用 Google 登入」）的合理行為，因為使用者多半不希望登出一個外部網站時連帶把自己的 Gmail 全部登出。
-2. **單一登出（Single Logout，SLO；延伸規格，本文不展開）**：若是在企業內部 SSO 環境，希望使用者按下登出時一併登出 OP 或同步通知其他依賴方清除 Session，則屬於 OpenID Connect Core 之外的三份獨立登出規格：
+2. **單一登出（Single Logout，SLO）**：若是在企業內部 SSO 環境，希望使用者按下登出時一併登出 OP 或同步通知其他依賴方清除 Session，則需採用 OpenID Connect Core 之外的登出與工作階段管理延伸規格（完整協定細節、Logout Token 驗證清單、現代瀏覽器第三方 Cookie 影響與實務選型詳見 [OIDC 登出機制與工作階段管理](/oidc/logout-and-sessions/)）：
    - **[OpenID Connect RP-Initiated Logout 1.0](https://openid.net/specs/openid-connect-rpinitiated-1_0.html)**：依賴方清除本地 Session 後，將瀏覽器導向 OP 的 `end_session_endpoint`（常附帶 `id_token_hint` 與 `post_logout_redirect_uri`），由 OP 決定是否終止 OP 工作階段並導回應用。
    - **[OpenID Connect Front-Channel Logout 1.0](https://openid.net/specs/openid-connect-frontchannel-1_0.html)**：OP 登出時在頁面中透過隱藏 `<iframe>` 觸發各依賴方的登出網址清除 Cookie（在現代瀏覽器封鎖第三方 Cookie 的環境下可靠性受限）。
    - **[OpenID Connect Back-Channel Logout 1.0](https://openid.net/specs/openid-connect-backchannel-1_0.html)**：OP 直接從伺服器後端向各依賴方傳送經簽章的 Logout Token（JWT），不依賴瀏覽器 Cookie，但依賴方需在伺服器端維護可依 `sub`／`sid` 撤銷的 Session 索引。

@@ -1,0 +1,255 @@
+---
+title: SD-JWT（RFC 9901）與 Token Status List
+description: RFC 9901 選擇性揭露 JWT（SD-JWT）的資料結構、Disclosures、Key Binding JWT 與隱私特性，以及 RFC 10100 Token Status List 的壓縮位元陣列無狀態撤銷機制
+sidebar:
+  order: 10
+  label: SD-JWT 與狀態清單
+---
+
+> 本文依據 RFC 9901、RFC 10100（原 `draft-ietf-oauth-status-list` 草案，已於 2026 年 12 月定案發布）與 `draft-ietf-oauth-sd-jwt-vc-28`（另對照 RFC 7009、RFC 7519、RFC 7662、RFC 7800 與 RFC 8725），內容查證於 2026 年 12 月。
+
+傳統 [JSON Web Token（JWT，RFC 7519）](/tokens/jwt/)以簽發者（Issuer）私密金鑰對整份 JSON 聲明一次簽章，任何取得權杖的人只要解碼就能讀出裡面的全部欄位。若應用只想向某個驗證者（Verifier）證明「年齡已滿 18 歲」或「屬於特定組織」，卻被迫交出包含姓名、信箱、完整出生日期與住址的整張 JWT，就會造成過度揭露；反過來說，自含型權杖一旦簽出，在 `exp` 到期前也很難不靠每次回查授權伺服器就即時反映撤銷或暫停狀態。
+
+IETF OAuth 工作小組以兩份互補標準解決這兩個自含型權杖的核心課題：
+
+- **Selective Disclosure for JSON Web Tokens（SD-JWT，[RFC 9901](https://www.rfc-editor.org/rfc/rfc9901)）**：讓簽發者只簽發一次，持有者（Holder）出示時可自由挑選要揭露的聲明子集，同時維持簽發者簽章的密碼學完整性，並可搭配 **Key Binding JWT（KB-JWT）** 證明持有對應金鑰。
+- **Token Status List（TSL，[RFC 10100](https://www.rfc-editor.org/rfc/rfc10100)）**：將大量權杖的撤銷與暫停狀態壓縮成一份可快取、附簽章的位元陣列清單，讓驗證者在不逐筆揭露「正在查哪張權杖」的前提下確認即時狀態。
+
+## 整體互動流程
+
+下圖展示從簽發 SD-JWT、選擇性出示（附選用 Key Binding JWT），到驗證者透過 Token Status List 確認權杖未被撤銷的完整三方互動：
+
+```mermaid
+sequenceDiagram
+  participant I as 簽發者<br/>(Issuer)
+  participant H as 持有者<br/>(Holder)
+  participant V as 驗證者<br/>(Verifier)
+  I-->>H: (1) 簽發 SD-JWT<br/>(JWT + 全部 Disclosures)
+  Note over H: 挑選必要 Disclosures<br/>(選用：以私鑰簽署 KB-JWT)
+  H->>V: (2) 出示 SD-JWT / SD-JWT+KB<br/>(JWT~選定 Disclosures~[KB-JWT])
+  Note over V: 驗簽 Issuer JWT、比對 _sd 雜湊<br/>(若需要則驗 KB-JWT 與 sd_hash)
+  V->>I: (3) GET status.status_list.uri<br/>(Accept: application/statuslist+jwt)
+  I-->>V: (4) 回傳簽章 Status List Token<br/>(可依 ttl / exp 快取)
+  Note over V: 解壓 lst 讀取 idx 對應位元<br/>確認狀態為 0x00 (VALID)
+```
+
+## SD-JWT（RFC 9901）資料結構與運作原理
+
+依據 [RFC 9901 §4](https://www.rfc-editor.org/rfc/rfc9901#section-4)，SD-JWT 採用波浪號（`~`）分隔的精簡序列化格式（另有 [§8](https://www.rfc-editor.org/rfc/rfc9901#section-8) 定義的 JWS JSON 序列化格式）：
+
+```text
+# 不含 Key Binding 的 SD-JWT（結尾必須保留一個 ~）
+<Issuer-signed JWT>~<Disclosure 1>~<Disclosure 2>~...~<Disclosure N>~
+
+# 含 Key Binding 的 SD-JWT+KB（最後一段為 KB-JWT）
+<Issuer-signed JWT>~<Disclosure 1>~<Disclosure 2>~...~<Disclosure N>~<KB-JWT>
+```
+
+規範要求各元件順序<strong>必須（MUST）</strong>依序為 Issuer-signed JWT、零個或多個各自後接 `~` 的 Disclosures，以及最後選用的 KB-JWT。未附帶 KB-JWT 時，最後一個元素<strong>必須（MUST）</strong>為空字串且結尾的 `~` <strong>絕對不能（MUST NOT）</strong>省略——驗證者正是靠最後一段是否為空來區分 SD-JWT 與 SD-JWT+KB（[§4](https://www.rfc-editor.org/rfc/rfc9901#section-4)）。
+
+### 1. Issuer-Signed JWT（簽發者簽章 JWT）
+
+Issuer-signed JWT 是標準 JWS，<strong>必須（MUST）</strong>由簽發者私密金鑰簽章，且<strong>絕對不能（MUST NOT）</strong>使用 `none` 演算法（[RFC 9901 §4.1](https://www.rfc-editor.org/rfc/rfc9901#section-4.1)）。酬載中可同時包含固定公開的明文聲明（例如 `iss`、`iat`、`exp`、`status`），以及承載可選擇性揭露聲明雜湊值的特殊欄位：
+
+- **`_sd`**：字串陣列，存放該層 JSON 物件中各可選擇性揭露屬性的 Disclosure 雜湊摘要（與選用的誘餌雜湊）。同一個摘要值在整份 SD-JWT 內<strong>絕對不能（MUST NOT）</strong>重複出現（[§4.1](https://www.rfc-editor.org/rfc/rfc9901#section-4.1)），且簽發者<strong>必須（MUST）</strong>隱藏陣列中聲明的原始順序（例如採隨機打亂或字典序排列，[§4.2.4.1](https://www.rfc-editor.org/rfc/rfc9901#section-4.2.4.1)）。
+- **`_sd_alg`**：宣告摘要計算使用的雜湊演算法識別碼（區分大小寫，取自 IANA Named Information Hash Algorithm Registry）。若出現，<strong>必須（MUST）</strong>位於最頂層酬載，<strong>絕對不能（MUST NOT）</strong>出現在巢狀物件中；省略時預設<strong>必須（MUST）</strong>採用 `sha-256`，且所有實作<strong>必須（MUST）</strong>支援 `sha-256`（[§4.1.1](https://www.rfc-editor.org/rfc/rfc9901#section-4.1.1)）。
+- **`cnf`**：若簽發者啟用 Key Binding，透過 [RFC 7800](https://www.rfc-editor.org/rfc/rfc7800) 的 `cnf` 聲明（建議內含 `jwk`）載明持有者的公開金鑰或其參照（[§4.1.2](https://www.rfc-editor.org/rfc/rfc9901#section-4.1.2)）。
+
+此外，應用程式設定檔<strong>應該（SHOULD）</strong>為 SD-JWT 指定明確的 `typ` 標頭，防止與其他 JWT 混淆（[§4.1](https://www.rfc-editor.org/rfc/rfc9901#section-4.1)、[§9.11](https://www.rfc-editor.org/rfc/rfc9901#section-9.11)）。像 `exp`、`nbf`、`iss`、`cnf` 或撤銷參照這類用於評估 SD-JWT 真實性或有效性的關鍵聲明，簽發者<strong>絕對不能（MUST NOT）</strong>允許其設為可選擇性揭露，以免持有者刻意省略而繞過檢查（[§9.7](https://www.rfc-editor.org/rfc/rfc9901#section-9.7)）。
+
+### 2. Disclosures（揭露項目）與雜湊計算
+
+每一個可選擇性揭露的項目會被編碼成獨立的 **Disclosure**，依其屬於物件屬性或陣列元素分為兩種 JSON 陣列格式（[RFC 9901 §4.2](https://www.rfc-editor.org/rfc/rfc9901#section-4.2)）：
+
+| 聲明類型 | 明文 JSON 陣列結構                | 在 Issuer-signed JWT 中的放置方式      |
+| -------- | --------------------------------- | -------------------------------------- |
+| 物件屬性 | `[salt, claim_name, claim_value]` | 摘要放入所屬物件的 `_sd` 陣列中        |
+| 陣列元素 | `[salt, value]`                   | 在原陣列位置改放 `{"...": "<digest>"}` |
+
+規範要點（[§4.2.1–§4.2.3](https://www.rfc-editor.org/rfc/rfc9901#section-4.2.1)、[§9.3](https://www.rfc-editor.org/rfc/rfc9901#section-9.3)）：
+
+1. **獨立高熵隨機鹽值（`salt`）**：每個聲明<strong>必須（MUST）</strong>各自產生獨立且密碼學安全的隨機 `salt`（建議至少 128 bits 隨機資料經 Base64URL 編碼），避免攻擊者藉由窮舉有限值域（例如布林值、性別或國家代碼）反推未揭露的明文。
+2. **兩步驟編碼與雜湊**：先將 JSON 陣列的 UTF-8 位元組做無填充 Base64URL 編碼得到 Disclosure 字串；再**對該 Base64URL 字串本身的 US-ASCII 位元組**計算雜湊（預設 SHA-256），最後把摘要位元組再次做無填充 Base64URL 編碼存入 `_sd` 或 `{"...": "..."}`。
+3. **保留原始編碼**：因 JSON 空白字元與鍵順序都會改變 Base64URL 結果，持有者出示時<strong>必須（MUST）</strong>原封不動傳送簽發者產出的 Disclosure 字串，不可重新序列化 JSON。
+
+### 3. 具體可驗證範例
+
+假設簽發者要對使用者的 `given_name`、`email`（物件屬性）以及 `nationalities` 陣列中的 `"TW"`（陣列元素）啟用選擇性揭露，三個 Disclosure 與對應的 SHA-256 摘要（皆經實際計算驗證）如下：
+
+```text
+# Disclosure 1（物件屬性 given_name）
+明文陣列:   ["2GLC42sKQveCfGZiBPNDrg", "given_name", "Mei-Ling"]
+Disclosure: WyIyR0xDNDJzS1F2ZUNmR1ppQlBORHJnIiwgImdpdmVuX25hbWUiLCAiTWVpLUxpbmciXQ
+SHA-256:    oQZ2raKoGqwnCK_wg_RzlipE-X0qRKVKnAROQJ1ebk0
+
+# Disclosure 2（物件屬性 email）
+明文陣列:   ["eluV5Og3gSNll8acedasqQ", "email", "meiling@example.com"]
+Disclosure: WyJlbHVWNU9nM2dTTmxsOGFjZWRhc3FRIiwgImVtYWlsIiwgIm1laWxpbmdAZXhhbXBsZS5jb20iXQ
+SHA-256:    QbS0QhZHVkTf1Jf1M5EYiXyYCTlvCbGklFCVkzLYDDo
+
+# Disclosure 3（陣列元素 "TW"）
+明文陣列:   ["6Ij7tM-a5iVPGboS5tmvVA", "TW"]
+Disclosure: WyI2SWo3dE0tYTVpVlBHYm9TNXRtdlZBIiwgIlRXIl0
+SHA-256:    Fqh0htbuMkcmkJvhmF8lybUsDvwtcpg3K_NzGbz20As
+```
+
+簽發者簽章的 Issuer-signed JWT 酬載如下（省略部分欄位；`_sd` 已加入一個無對應明文的誘餌雜湊，並依字典序排列以隱藏原始聲明順序）：
+
+```json
+{
+  "iss": "https://issuer.example.com",
+  "iat": 1798761600,
+  "exp": 1830211200,
+  "_sd_alg": "sha-256",
+  "_sd": [
+    "QbS0QhZHVkTf1Jf1M5EYiXyYCTlvCbGklFCVkzLYDDo",
+    "aGVFJ2XkTqIeABqqAG_FK9VvbIHq2tbbCsbJ9IMbZN4",
+    "oQZ2raKoGqwnCK_wg_RzlipE-X0qRKVKnAROQJ1ebk0"
+  ],
+  "nationalities": [
+    { "...": "Fqh0htbuMkcmkJvhmF8lybUsDvwtcpg3K_NzGbz20As" },
+    "JP"
+  ],
+  "cnf": {
+    "jwk": {
+      "kty": "EC",
+      "crv": "P-256",
+      "x": "TCAER19Zvu3OHF4j4W4vfSVoHIP1ILilDls7vCeGemc",
+      "y": "ZxjiWWbZMQGHVWKVQ4hbSIirsVfuecCE6t4jT9F2HZQ"
+    }
+  },
+  "status": {
+    "status_list": {
+      "idx": 0,
+      "uri": "https://issuer.example.com/statuslists/1"
+    }
+  }
+}
+```
+
+如果某個驗證者只需要知道使用者的 `given_name` 與國籍，持有者出示時只需附帶 Disclosure 1 與 Disclosure 3，**省略 Disclosure 2（`email`）**。驗證者驗證簽章與摘要後還原出的有效酬載只會包含 `given_name: "Mei-Ling"` 與 `nationalities: ["TW", "JP"]`——未收到 Disclosure 的摘要（含 `email` 與誘餌雜湊）會被直接忽略並從輸出移除（[§7.1](https://www.rfc-editor.org/rfc/rfc9901#section-7.1)）。
+
+### 4. Key Binding JWT（KB-JWT）防轉傳與防重放
+
+若驗證者僅檢查 Issuer-signed JWT，任何攔截到出示內容的人都能把這份 SD-JWT 轉傳給其他驗證者冒用（Credential Forwarding）。啟用 Key Binding 時，持有者<strong>必須（MUST）</strong>以對應 `cnf` 公鑰的私密金鑰簽署一張即時產生的 **KB-JWT** 並接在最後一個 `~` 後方，構成 `SD-JWT+KB`（[RFC 9901 §4.3](https://www.rfc-editor.org/rfc/rfc9901#section-4.3)）：
+
+| 位置 | 欄位      | 狀態         | 規範要求                                                                                 |
+| ---- | --------- | ------------ | ---------------------------------------------------------------------------------------- |
+| 標頭 | `typ`     | **REQUIRED** | <strong>必須（MUST）</strong>為 `kb+jwt`                                                 |
+| 標頭 | `alg`     | **REQUIRED** | 簽章演算法識別碼，<strong>絕對不能（MUST NOT）</strong>為 `none`                         |
+| 酬載 | `iat`     | **REQUIRED** | KB-JWT 簽發時間（Unix 秒數），供驗證者檢查新鮮度                                         |
+| 酬載 | `aud`     | **REQUIRED** | 單一字串，指明本次出示的預期接收方（驗證者）                                             |
+| 酬載 | `nonce`   | **REQUIRED** | 由驗證者提供的交易隨機字串，防止重放攻擊                                                 |
+| 酬載 | `sd_hash` | **REQUIRED** | 對 `<Issuer-signed JWT>~<選定 Disclosure 1>~...~` 的 US-ASCII 位元組計算雜湊再 Base64URL |
+
+`sd_hash` 使用與 Disclosures 相同的雜湊演算法（由 `_sd_alg` 指定，預設 `sha-256`），將 KB-JWT 緊密綁定至「這次選定的特定 Disclosures 集合」（[§4.3.1](https://www.rfc-editor.org/rfc/rfc9901#section-4.3.1)），防止中間人在轉傳途中擅自刪減或增補 Disclosure。
+
+### 5. 驗證者檢核重點
+
+驗證者收到出示內容時，<strong>必須（MUST）</strong>先依自身安全政策決定是否要求 Key Binding，<strong>絕對不能（MUST NOT）</strong>單憑持有者「有沒有附上 KB-JWT」來決定要不要檢查（[RFC 9901 §7.3](https://www.rfc-editor.org/rfc/rfc9901#section-7.3)、[§9.5](https://www.rfc-editor.org/rfc/rfc9901#section-9.5)）。完整檢核順序如下（任一步驟失敗即<strong>必須（MUST）</strong>中止並拒絕）：
+
+1. 拆分 `~` 區段，確認是否為預期的 SD-JWT 或 SD-JWT+KB 格式，依 [RFC 8725](/tokens/jwt/) 驗證 Issuer-signed JWT 的簽章與簽發者金鑰歸屬，並確認 `_sd_alg` 指定的雜湊演算法為驗證者所理解且具備密碼學安全性（[§7.1 Step 2](https://www.rfc-editor.org/rfc/rfc9901#section-7.1)）。
+2. 逐一對收到的 Disclosures 計算摘要，確認每個 Disclosure 皆對應 Issuer-signed JWT 中的唯一摘要，且無重複 Disclosure、無非法鍵名（`_sd`、`...`）或與既有名稱衝突。
+3. 遞迴展開巢狀與陣列 Disclosures，並移除未匹配摘要及所有 `_sd`、`_sd_alg` 輔助欄位。
+4. 在 Disclosures 展開完成後，依 [§7.1 Step 6](https://www.rfc-editor.org/rfc/rfc9901#section-7.1) 驗證 `nbf`、`exp`、`aud` 等有效性控制聲明；若缺少任何必要的有效性控制聲明（見 [§9.7](https://www.rfc-editor.org/rfc/rfc9901#section-9.7)），驗證者<strong>必須（MUST）</strong>拒絕該份 SD-JWT。
+5. 若政策要求 Key Binding：從 `cnf` 取得持有者公鑰，驗證 KB-JWT 簽章（拒絕 `none`）、`typ === "kb+jwt"`、`iat` 新鮮度、`aud` 與 `nonce` 一致，並重新計算並比對 `sd_hash`。
+
+## 進階設計與隱私防護
+
+- **誘餌雜湊（Decoy Digests，[RFC 9901 §4.2.5](https://www.rfc-editor.org/rfc/rfc9901#section-4.2.5)、[§10.4](https://www.rfc-editor.org/rfc/rfc9901#section-10.4)）**：即使未揭露明文，`_sd` 陣列的長度本身仍可能構成側通道（例如某個欄位僅在特定資格成立時才存在，陣列長度就能暴露使用者是否具備該資格）。簽發者<strong>可以（MAY）</strong>對密碼學安全隨機數計算同演算法雜湊作為誘餌加入 `_sd` 或陣列中，且不提供對應的 Disclosure；當欄位數量可能洩漏資訊時，規範<strong>建議（RECOMMENDED）</strong>使用誘餌雜湊（代價是權杖體積變大）。
+- **巢狀結構與遞迴揭露（[§4.2.6](https://www.rfc-editor.org/rfc/rfc9901#section-4.2.6)、[§6](https://www.rfc-editor.org/rfc/rfc9901#section-6)）**：SD-JWT 同時支援「在巢狀子物件中放入 `_sd`（保留結構只隱藏個別子屬性，如只揭露 `address.country`）」與「把整個子物件（內含自己的 `_sd`）再包裝成一層 Disclosure（遞迴揭露）」，讓簽發者能彈性平衡欄位隱藏程度與資料結構清晰度。
+- **不可關聯性（Unlinkability）的根本限制（[§10.1](https://www.rfc-editor.org/rfc/rfc9901#section-10.1)）**：SD-JWT 雖能隱藏未選定的欄位，但同一張 SD-JWT 在每次出示時都會送出**相同的 Issuer-signed JWT（與相同的簽章、`_sd` 雜湊列表及 `cnf` 公鑰）**。若兩個驗證者彼此串通，或同一驗證者收到重複出示，仍可直接把多次出示關聯到同一位持有者。若業務需要跨驗證者不可關聯性，實務上須搭配簽發者**批次核發多張一次性 SD-JWT**（每張使用不同鹽值與持有者金鑰），或在需要密碼學零知識不可關聯性時改用 BBS+ 等匿名憑證方案。
+
+## Token Status List（RFC 10100）
+
+如[權杖撤銷（RFC 7009）](/tokens/token-revocation/)所述，傳統自含型 JWT 在過期前若不仰賴[權杖內省（RFC 7662）](/tokens/token-introspection/)逐筆回查授權伺服器，資源伺服器很難得知權杖是否已提前撤銷。**[Token Status List（RFC 10100）](https://www.rfc-editor.org/rfc/rfc10100)**（原 `draft-ietf-oauth-status-list` 草案）定義了一套適用於 JWT、SD-JWT、CWT 與 ISO mdoc 等自含型權杖的無狀態撤銷與狀態查詢標準。
+
+### 1. 壓縮位元陣列與 Status List Token
+
+狀態簽發者（Status Issuer）將成千上萬張受參照權杖（Referenced Tokens）的狀態打包進單一位元組陣列，每個權杖分配一個從 `0` 起算的唯一索引 `idx`，並占用 `bits` 個連續位元（[RFC 10100 §4.1](https://www.rfc-editor.org/rfc/rfc10100#section-4.1)）：
+
+- **`bits` 僅允許 `1`、`2`、`4` 或 `8`**：分別可表示 2、4、16 或 256 種狀態，並保證單一權杖的狀態不會橫跨兩個位元組，簡化位元解析並降低實作錯誤。
+- **位元排列順序**：在每個位元組內，索引從<strong>最低有效位元（LSB，位元 0）</strong>向<strong>最高有效位元（MSB，位元 7）</strong>依序封裝。
+- **壓縮格式**：位元組陣列<strong>必須（MUST）</strong>以 ZLIB（RFC 1950）格式封裝的 DEFLATE（RFC 1951）演算法壓縮（建議採最高壓縮等級），在 JSON 格式中以無填充 Base64URL 存入 `lst` 欄位（[§4.1](https://www.rfc-editor.org/rfc/rfc10100#section-4.1)、[§4.2](https://www.rfc-editor.org/rfc/rfc10100#section-4.2)）。由於大多數權杖處於有效狀態（全為 `0`），位元陣列壓縮率極高，數十萬筆狀態往往只需數 KB 即可透過 CDN 派發。
+
+這份壓縮清單會包成經簽章（或 MAC）的 **Status List Token**，支援 JWT（`typ: statuslist+jwt`，MIME `application/statuslist+jwt`，[§5.1](https://www.rfc-editor.org/rfc/rfc10100#section-5.1)）與 CWT（`application/statuslist+cwt`，[§5.2](https://www.rfc-editor.org/rfc/rfc10100#section-5.2)）兩種格式。以下是一個經實際 `zlib`（等級 9）驗證壓縮的 2-bit Status List Token 範例（涵蓋 8 張權杖：`idx=0,3,4,5,7` 為 `0x00` VALID、`idx=1,6` 為 `0x01` INVALID、`idx=2` 為 `0x02` SUSPENDED，原始位元組 `[0x24, 0x10]`）：
+
+```json
+// Header
+{
+  "alg": "ES256",
+  "kid": "status-key-1",
+  "typ": "statuslist+jwt"
+}
+// Payload
+{
+  "sub": "https://issuer.example.com/statuslists/1",
+  "iat": 1811808000,
+  "exp": 1811894400,
+  "ttl": 43200,
+  "status_list": {
+    "bits": 2,
+    "lst": "eNpTEQAAAFoANQ"
+  }
+}
+```
+
+### 2. 受參照權杖的 `status` 聲明與標準狀態值
+
+在 JWT 或 SD-JWT（受參照權杖）中，簽發者透過 `status.status_list` 宣告該權杖所屬的清單網址 `uri` 與索引 `idx`（[RFC 10100 §6.2](https://www.rfc-editor.org/rfc/rfc10100#section-6.2)）：
+
+```json
+{
+  "status": {
+    "status_list": {
+      "idx": 2,
+      "uri": "https://issuer.example.com/statuslists/1"
+    }
+  }
+}
+```
+
+[RFC 10100 §7.1](https://www.rfc-editor.org/rfc/rfc10100#section-7.1) 定義的標準狀態值如下：
+
+| 數值                  | 名稱        | 語意                                                          |
+| --------------------- | ----------- | ------------------------------------------------------------- |
+| `0x00`                | `VALID`     | 權杖目前有效                                                  |
+| `0x01`                | `INVALID`   | 權杖已被永久撤銷、作廢或取消                                  |
+| `0x02`                | `SUSPENDED` | 權杖暫時停權（未來可能恢復有效；需使用 `bits >= 2` 才放得下） |
+| `0x03`、`0x0C`–`0x0F` | 應用自訂    | 永久保留給特定應用或生態系自行定義語意                        |
+
+規範同時強調驗證順序（[§7.1](https://www.rfc-editor.org/rfc/rfc10100#section-7.1)、[§8.3](https://www.rfc-editor.org/rfc/rfc10100#section-8.3)）：驗證者<strong>必須（MUST）</strong>先完成受參照權杖本身的簽章、欄位與 `exp` 驗證；若權杖本身已無效或過期，除非參考權杖（Referenced Token）的處理程序或特定使用情境要求進一步評估，否則<strong>絕對不能（MUST NOT）</strong>再去抓取 Status List Token，且即便清單上顯示 `0x00`（`VALID`），過期的權杖仍視為無效。抓取 Status List Token 時，預設以 `HTTP GET`（常搭配 `Accept: application/statuslist+jwt` 或 `application/statuslist+cwt` 標頭進行內容協商）取得 `uri` 對應的清單，並驗證回應 `Content-Type`、JWT 簽章，以及 `sub` 與 `uri` 完全相符（[§5.1](https://www.rfc-editor.org/rfc/rfc10100#section-5.1)、[§8.1–§8.3](https://www.rfc-editor.org/rfc/rfc10100#section-8.1)）。
+
+### 3. 快取策略、群體匿名與撤銷機制比較
+
+Status List Token 透過兩個選用但建議同時提供的聲明控制更新與快取（[RFC 10100 §5.1](https://www.rfc-editor.org/rfc/rfc10100#section-5.1)、[§11.5](https://www.rfc-editor.org/rfc/rfc10100#section-11.5)、[§13.7](https://www.rfc-editor.org/rfc/rfc10100#section-13.7)）：
+
+- **`ttl`**：建議的最長快取秒數，到期後消費者<strong>應該（SHOULD）</strong>重新抓取新版本（建議自抓取時間起算 `ttl` 以分散伺服器負載，高敏感場景亦可於 `iat + ttl` 檢查）。
+- **`exp`**：絕對到期時間，超過此時間清單<strong>絕對不能（MUST NOT）</strong>繼續採信。
+- **防濫用上下限**：驗證者<strong>應該（SHOULD）</strong>為 `ttl` 與 `exp` 設定合理上下限，避免異常極短的 `ttl` 導致自己對狀態伺服器造成 DDoS（[§11.5](https://www.rfc-editor.org/rfc/rfc10100#section-11.5)）。
+
+在隱私面上，RFC 10100 依靠<strong>群體匿名（Herd Anonymity）</strong>運作（[§12.1–§12.2](https://www.rfc-editor.org/rfc/rfc10100#section-12.1)）：因為整批權杖共用同一份清單與同一個 `uri`，驗證者下載並快取清單時，簽發者無法得知驗證者正在查驗哪一個 `idx`（前提是簽發者不可為單張權杖產生專屬 `uri` 或專屬微型清單）。
+
+下表比較三種 OAuth 權杖狀態與撤銷機制在即時性、擴展性與隱私上的取捨：
+
+| 機制                                                 | 運作角色與方向                       | 即時性                 | 擴展性與離線快取           | 簽發者可見度（隱私）           |
+| ---------------------------------------------------- | ------------------------------------ | ---------------------- | -------------------------- | ------------------------------ |
+| [權杖撤銷（RFC 7009）](/tokens/token-revocation/)    | 用戶端主動通知授權伺服器作廢權杖     | 授權伺服器端立即生效   | 視權杖類型而定             | 不適用（為撤銷通知端點）       |
+| [權杖內省（RFC 7662）](/tokens/token-introspection/) | 資源伺服器逐筆查詢授權伺服器         | 最高（未快取時近即時） | 每次請求增加往返與 AS 負載 | 簽發者得知每張權杖何時被誰使用 |
+| **Token Status List（RFC 10100）**                   | 驗證者批次抓取並快取簽章位元陣列清單 | 受 `ttl`／快取週期限制 | 極高（可透過 CDN 快取）    | 低（群體匿名）                 |
+
+## 與 OpenID4VC 及一般 API 場景的關係
+
+- **OpenID4VC 與可驗證憑證**：SD-JWT 是 **[OpenID4VC](/related/openid-for-verifiable-credentials/)** 生態系中最主流的憑證格式基底之一。應用層規格 <strong>[SD-JWT VC（`draft-ietf-oauth-sd-jwt-vc-28`）](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-sd-jwt-vc-28)</strong>在 RFC 9901 之上進一步規範了憑證類型 `vct`、型別中繼資料、簽發者探索與搭配 Token Status List 的驗證規則（關於簽發與出示協定流程，詳見 [OpenID4VC](/related/openid-for-verifiable-credentials/)）。
+- **一般 OAuth／OIDC 與 API 場景**：即使不導入完整錢包架構，RFC 9901 與 RFC 10100 也同樣適用於一般 [JWT（RFC 7519）](/tokens/jwt/)與 OIDC 場景——例如將高敏感的使用者資料打包為 SD-JWT 讓前端或代理依下游服務權限只轉交必要聲明，或在微服務採用長效／中效 JWT 存取權杖時，透過 CDN 派發的 Token Status List 補足不回連授權伺服器的撤銷能力。
+
+## 參考資料
+
+- [RFC 9901: Selective Disclosure for JSON Web Tokens (SD-JWT)](https://www.rfc-editor.org/rfc/rfc9901)
+- [RFC 10100: Token Status List (TSL)](https://www.rfc-editor.org/rfc/rfc10100)（原 `draft-ietf-oauth-status-list`）
+- [`draft-ietf-oauth-sd-jwt-vc-28`: SD-JWT-based Verifiable Digital Credentials (SD-JWT VC)](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-sd-jwt-vc-28)
+- [RFC 7009: OAuth 2.0 Token Revocation](https://www.rfc-editor.org/rfc/rfc7009)
+- [RFC 7519: JSON Web Token (JWT)](https://www.rfc-editor.org/rfc/rfc7519)
+- [RFC 7662: OAuth 2.0 Token Introspection](https://www.rfc-editor.org/rfc/rfc7662)
+- [RFC 7800: Proof-of-Possession Key Semantics for JSON Web Tokens (JWTs)](https://www.rfc-editor.org/rfc/rfc7800)
+- [RFC 8725: JSON Web Token Best Current Practices](https://www.rfc-editor.org/rfc/rfc8725)
