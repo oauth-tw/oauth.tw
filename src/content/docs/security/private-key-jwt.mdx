@@ -29,7 +29,7 @@ sidebar:
 
 - **私鑰永不離開用戶端，授權伺服器只存公鑰**：使用 `client_secret_basic` 或 `client_secret_post` 時，同一組靜態共享密鑰必須保存在用戶端與授權伺服器兩端，且每次請求都在網路上傳送。改用 `private_key_jwt` 後，授權伺服器只保存公鑰（或向用戶端 `jwks_uri` 抓取），即使授權伺服器資料庫外洩，攻擊者也無法偽造用戶端簽章（[RFC 9700 §2.5](https://www.rfc-editor.org/rfc/rfc9700#section-2.5)）。
 - **單次短效斷言降低憑證暴露面**：網路上傳輸的是由私鑰簽署、效期極短的 JWT，而非可長期重複使用的靜態密鑰；即使請求日誌不慎留存，過期後亦無法再通過驗證（[RFC 7521 §8.2](https://www.rfc-editor.org/rfc/rfc7521#section-8.2)）。
-- **支援零停機金鑰輪替與無預先註冊模式**：透過 `jwks_uri` 搭配 `kid` 標頭，用戶端可以自主發布新公鑰並平滑汰換舊金鑰，不必在管理後台手動協調兩端停機切換；此外，在 [Client ID Metadata Document](/ai/client-id-metadata-document/) 這類公開中繼資料模式中無法存放對稱密鑰，機密用戶端同樣必須仰賴非對稱認證。
+- **支援零停機金鑰輪替與無預先註冊模式**：透過 `jwks_uri` 搭配 `kid` 標頭，用戶端可以自主發布新公鑰並平滑汰換舊金鑰，不必在管理後台手動協調兩端停機切換；此外，在 [Client ID Metadata Document](/ai/client-id-metadata-document/) 這類公開 Metadata 模式中無法存放對稱密鑰，機密用戶端同樣必須仰賴非對稱認證。
 
 自簽式 `private_key_jwt`（對應 [RFC 7521 §3](https://www.rfc-editor.org/rfc/rfc7521#section-3) 的 Self-Issued Assertion 模式）的整體互動如下：
 
@@ -111,7 +111,7 @@ grant_type=client_credentials
 標頭欄位說明如下：
 
 - `typ`（SHOULD，[RFC 10070 §4](https://www.rfc-editor.org/rfc/rfc10070#section-4)、[§8.1](https://www.rfc-editor.org/rfc/rfc10070#section-8.1)）：明確標示此 JWT 為用戶端認證斷言（已向 IANA 註冊媒體類型 `application/client-authentication+jwt`，依 [RFC 7515 §4.1.9](https://www.rfc-editor.org/rfc/rfc7515#section-4.1.9) 與 [RFC 8725 §3.11](https://www.rfc-editor.org/rfc/rfc8725#section-3.11) 省略 `application/` 前綴），或採用特定子規範定義的更具體明確類型。
-- `alg`（REQUIRED，[RFC 7515 §4.1.1](https://www.rfc-editor.org/rfc/rfc7515#section-4.1.1)）：指定非對稱 JWS 簽章演算法。[RFC 7523 §5](https://www.rfc-editor.org/rfc/rfc7523#section-5) 規定 `RS256`（[RFC 7518](https://www.rfc-editor.org/rfc/rfc7518)）為強制實作演算法；實務上應從授權伺服器中繼資料的 `token_endpoint_auth_signing_alg_values_supported`（[RFC 8414 §2](https://www.rfc-editor.org/rfc/rfc8414#section-2)）選用伺服器支援的演算法（如 `ES256`、`PS256` 或 `RS256`），且<strong>絕對不能（MUST NOT）</strong>使用 `none`。
+- `alg`（REQUIRED，[RFC 7515 §4.1.1](https://www.rfc-editor.org/rfc/rfc7515#section-4.1.1)）：指定非對稱 JWS 簽章演算法。[RFC 7523 §5](https://www.rfc-editor.org/rfc/rfc7523#section-5) 規定 `RS256`（[RFC 7518](https://www.rfc-editor.org/rfc/rfc7518)）為強制實作演算法；實務上應從授權伺服器 Metadata 的 `token_endpoint_auth_signing_alg_values_supported`（[RFC 8414 §2](https://www.rfc-editor.org/rfc/rfc8414#section-2)）選用伺服器支援的演算法（如 `ES256`、`PS256` 或 `RS256`），且<strong>絕對不能（MUST NOT）</strong>使用 `none`。
 - `kid`（OPTIONAL，[RFC 7515 §4.1.4](https://www.rfc-editor.org/rfc/rfc7515#section-4.1.4)、[RFC 7517 §4.5](https://www.rfc-editor.org/rfc/rfc7517#section-4.5)）：指出簽章所用的金鑰識別碼，供授權伺服器從用戶端的 JWK Set 精確挑選公鑰；在進行金鑰輪替時幾乎是必備欄位。
 
 ### JWT 聲明集（JWT Claims Set）
@@ -145,8 +145,8 @@ grant_type=client_credentials
 
 2025 年 1 月，斯圖加特大學研究團隊揭露了這項模糊規則造成的**受眾注入攻擊（Audience Injection Attack）**（[RFC 10070 §1](https://www.rfc-editor.org/rfc/rfc10070#section-1)，另見 [OAuth 安全最佳實務](/security/oauth-best-practice/)）：
 
-- 依 [RFC 8414 §3.3](https://www.rfc-editor.org/rfc/rfc8414#section-3.3)，用戶端取得[授權伺服器 Metadata](/discovery/authorization-server-metadata/) 後，<strong>必須（MUST）</strong>驗證回應中的 `issuer` 與自己查詢的簽發者識別碼完全一致，但用戶端無法直接驗證中繼資料裡其他端點 URL 的歸屬。
-- 如果用戶端以同一把私鑰對接多個授權伺服器（包含動態探索到的惡意授權伺服器 `A-AS`），`A-AS` 可以在自己的中繼資料中，把誠實授權伺服器 `H-AS` 的權杖端點 URL 填入 `token_endpoint`，同時將另一個需要用戶端認證的端點（例如 PAR 或撤銷端點）指向 `A-AS` 自己。
+- 依 [RFC 8414 §3.3](https://www.rfc-editor.org/rfc/rfc8414#section-3.3)，用戶端取得[授權伺服器 Metadata](/discovery/authorization-server-metadata/) 後，<strong>必須（MUST）</strong>驗證回應中的 `issuer` 與自己查詢的簽發者識別碼完全一致，但用戶端無法直接驗證 Metadata 裡其他端點 URL 的歸屬。
+- 如果用戶端以同一把私鑰對接多個授權伺服器（包含動態探索到的惡意授權伺服器 `A-AS`），`A-AS` 可以在自己的 Metadata 中，把誠實授權伺服器 `H-AS` 的權杖端點 URL 填入 `token_endpoint`，同時將另一個需要用戶端認證的端點（例如 PAR 或撤銷端點）指向 `A-AS` 自己。
 - 當舊版用戶端依照「以 `token_endpoint` 作為 `aud`」的習慣，把 `aud` 填成 `H-AS` 權杖端點並送往 `A-AS` 時，`A-AS` 就捕獲了一張能直接拿去 `H-AS` 冒充該用戶端的有效 JWT 斷言。
 
 為了根除這類受眾模糊漏洞，[RFC 10070](https://www.rfc-editor.org/rfc/rfc10070) 做出以下核心更新：

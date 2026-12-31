@@ -227,7 +227,7 @@ Pragma: no-cache
 
 ## 與 OpenID Connect Dynamic Client Registration 1.0 的差異
 
-RFC 7591 係自 [OpenID Connect Dynamic Client Registration 1.0（incorporating errata set 2，2023 年 12 月 15 日）](https://openid.net/specs/openid-connect-registration-1_0.html)抽離並通用化而來，兩者共用相同的註冊端點請求／回應模型與基礎用戶端 metadata，但 OIDC Dynamic Client Registration 1.0 [§2](https://openid.net/specs/openid-connect-registration-1_0.html#ClientMetadata) 額外定義了一組 OIDC 專屬的用戶端中繼資料：
+RFC 7591 係自 [OpenID Connect Dynamic Client Registration 1.0（incorporating errata set 2，2023 年 12 月 15 日）](https://openid.net/specs/openid-connect-registration-1_0.html)抽離並通用化而來，兩者共用相同的註冊端點請求／回應模型與基礎用戶端 metadata，但 OIDC Dynamic Client Registration 1.0 [§2](https://openid.net/specs/openid-connect-registration-1_0.html#ClientMetadata) 額外定義了一組 OIDC 專屬的用戶端 Metadata：
 
 - **ID Token 與 UserInfo 簽章／加密演算法**：透過 `id_token_signed_response_alg`、`id_token_encrypted_response_alg`／`id_token_encrypted_response_enc` 與 `userinfo_signed_response_alg` 等欄位，讓依賴方宣告期望 OP 簽發 [ID Token](/oidc/id-token/) 與 [UserInfo](/oidc/userinfo/) 回應時採用的 JOSE 演算法。
 - **主體識別碼與應用型態**：`subject_type`（`public` 或 `pairwise`）與 `sector_identifier_uri` 用於控制跨依賴方不可關聯的成對主體識別碼（Pairwise Subject Identifier）；`application_type`（`web` 或 `native`，預設 `web`）則決定 OP 對 `redirect_uris` 所套用的安全檢查規則。

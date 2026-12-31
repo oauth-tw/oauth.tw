@@ -169,7 +169,7 @@ WWW-Authenticate: DPoP error="invalid_token",
 
 </Aside>
 
-## `cnf.jkt`、`DPoP-Nonce`、授權碼綁定與中繼資料
+## `cnf.jkt`、`DPoP-Nonce`、授權碼綁定與 Metadata
 
 ### 公開金鑰確認聲明 `cnf.jkt` 與內省回應（RFC 9449 §6）
 
@@ -247,10 +247,10 @@ Host: as.example.com
 
 搭配 [PAR（RFC 9126）](/security/pushed-authorization-requests/)使用時（[RFC 9449 §10.1](https://www.rfc-editor.org/rfc/rfc9449#section-10.1)），用戶端有兩種方式傳遞 DPoP 金鑰綁定：在 PAR 的 POST 表單帶入 `dpop_jkt`，或直接於 PAR 請求附上 `DPoP` 標頭（提供更強的私鑰持有證明）。同時支援 PAR 與 DPoP 的授權伺服器<strong>必須（MUST）</strong>兩者皆支援；若用戶端同時送出兩者但指紋不一致，授權伺服器<strong>必須（MUST）</strong>拒絕該 PAR 請求。
 
-### 中繼資料與錯誤碼總覽
+### Metadata 與錯誤碼總覽
 
-- **授權伺服器中繼資料（[RFC 8414](/discovery/authorization-server-metadata/)、[RFC 9449 §5.1](https://www.rfc-editor.org/rfc/rfc9449#section-5.1)）**：透過 `dpop_signing_alg_values_supported` 陣列宣告支援的 DPoP 證明簽章演算法（例如 `["ES256", "PS256"]`）。
-- **用戶端註冊中繼資料（[RFC 7591](/discovery/dynamic-client-registration/)、[RFC 9449 §5.2](https://www.rfc-editor.org/rfc/rfc9449#section-5.2)）**：透過布林值 `dpop_bound_access_tokens`（預設 `false`）宣告該用戶端是否一律使用 DPoP；若設為 `true`，授權伺服器<strong>必須（MUST）</strong>拒絕該用戶端未附 `DPoP` 標頭的權杖請求。
+- **授權伺服器 Metadata（[RFC 8414](/discovery/authorization-server-metadata/)、[RFC 9449 §5.1](https://www.rfc-editor.org/rfc/rfc9449#section-5.1)）**：透過 `dpop_signing_alg_values_supported` 陣列宣告支援的 DPoP 證明簽章演算法（例如 `["ES256", "PS256"]`）。
+- **用戶端註冊 Metadata（[RFC 7591](/discovery/dynamic-client-registration/)、[RFC 9449 §5.2](https://www.rfc-editor.org/rfc/rfc9449#section-5.2)）**：透過布林值 `dpop_bound_access_tokens`（預設 `false`）宣告該用戶端是否一律使用 DPoP；若設為 `true`，授權伺服器<strong>必須（MUST）</strong>拒絕該用戶端未附 `DPoP` 標頭的權杖請求。
 
 | 錯誤碼               | 適用端點與狀態碼                                                          | 意義與用戶端處置（[RFC 9449 §5](https://www.rfc-editor.org/rfc/rfc9449#section-5)、[§7.1](https://www.rfc-editor.org/rfc/rfc9449#section-7.1)、[§8](https://www.rfc-editor.org/rfc/rfc9449#section-8)、[§9](https://www.rfc-editor.org/rfc/rfc9449#section-9)） |
 | -------------------- | ------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

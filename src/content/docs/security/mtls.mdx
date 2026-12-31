@@ -45,9 +45,9 @@ RFC 8705 定義了兩種互相獨立的憑證驗證方法，授權伺服器可�
 
 PKI（Public Key Infrastructure）模式透過傳統的 X.509 憑證鏈信任模型驗證用戶端憑證（[RFC 8705 §2.1](https://www.rfc-editor.org/rfc/rfc8705#section-2.1)）。授權伺服器須先依 [RFC 5280 §6](https://www.rfc-editor.org/rfc/rfc5280#section-6) 驗證憑證鏈與有效期間，確認憑證由受信任的憑證機構（CA）簽發，再比對憑證中**單一**預期的主體識別資訊；至於是否及如何檢查憑證撤銷狀態，[RFC 8705 §2.1](https://www.rfc-editor.org/rfc/rfc8705#section-2.1) 明確指出這屬於部署決策，由授權伺服器依自身政策決定。
 
-若以[動態用戶端註冊（RFC 7591）](/discovery/dynamic-client-registration/)或後台設定指定 `token_endpoint_auth_method` 為 `tls_client_auth`，用戶端在註冊中繼資料中<strong>必須（MUST）</strong>從以下五個主體屬性中**恰選一個**（[RFC 8705 §2.1.2](https://www.rfc-editor.org/rfc/rfc8705#section-2.1.2)）：
+若以[動態用戶端註冊（RFC 7591）](/discovery/dynamic-client-registration/)或後台設定指定 `token_endpoint_auth_method` 為 `tls_client_auth`，用戶端在註冊 Metadata 中<strong>必須（MUST）</strong>從以下五個主體屬性中**恰選一個**（[RFC 8705 §2.1.2](https://www.rfc-editor.org/rfc/rfc8705#section-2.1.2)）：
 
-| 註冊中繼資料欄位             | 對應憑證欄位                               | 格式與比對要求                                                                                                                                                                                        |
+| 註冊 Metadata 欄位           | 對應憑證欄位                               | 格式與比對要求                                                                                                                                                                                        |
 | ---------------------------- | ------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `tls_client_auth_subject_dn` | Subject Distinguished Name（主體識別名稱） | 依 [RFC 4514](https://www.rfc-editor.org/rfc/rfc4514) 字串表示；實作上須以可預期的 DN 規則比對（如 [RFC 4517](https://www.rfc-editor.org/rfc/rfc4517) 的 `distinguishedNameMatch`），而非單純字串比對 |
 | `tls_client_auth_san_dns`    | SAN `dNSName`                              | 憑證 Subject Alternative Name 中的 DNS 主機名稱，例如 `client.example.com`                                                                                                                            |
@@ -77,7 +77,7 @@ PKI 模式的一大優勢是**金鑰輪替不需要更新授權伺服器設定**
 
 ### 自簽憑證模式（`self_signed_tls_client_auth`，RFC 8705 §2.2）
 
-在沒有企業 PKI 或不想維運 CA 的環境中，RFC 8705 定義了 `self_signed_tls_client_auth` 模式（[RFC 8705 §2.2](https://www.rfc-editor.org/rfc/rfc8705#section-2.2)）。用戶端可自行產生 X.509 憑證，並透過註冊中繼資料中的 `jwks` 或 `jwks_uri`（[RFC 7591](https://www.rfc-editor.org/rfc/rfc7591)），在 JWK 的 `x5c` 欄位（[RFC 7517 §4.7](https://www.rfc-editor.org/rfc/rfc7517#section-4.7)）發布其憑證。
+在沒有企業 PKI 或不想維運 CA 的環境中，RFC 8705 定義了 `self_signed_tls_client_auth` 模式（[RFC 8705 §2.2](https://www.rfc-editor.org/rfc/rfc8705#section-2.2)）。用戶端可自行產生 X.509 憑證，並透過註冊 Metadata 中的 `jwks` 或 `jwks_uri`（[RFC 7591](https://www.rfc-editor.org/rfc/rfc7591)），在 JWK 的 `x5c` 欄位（[RFC 7517 §4.7](https://www.rfc-editor.org/rfc/rfc7517#section-4.7)）發布其憑證。
 
 連線時，授權伺服器**不需要**向任何 CA 驗證憑證鏈，只需確認 TLS 層收到的用戶端憑證與該 `client_id` 在 JWK Set 中註冊的其中一張憑證完全相符即可（[RFC 8705 §2.2](https://www.rfc-editor.org/rfc/rfc8705#section-2.2)）。若用戶端採用 `jwks_uri`，輪替憑證時只要在自己的 JWKS 端點提前加入新憑證並於過渡後移除舊憑證，同樣不必更動授權伺服器設定。
 
@@ -177,16 +177,16 @@ sequenceDiagram
 - **公開用戶端與憑證綁定更新權杖（[RFC 8705 §4](https://www.rfc-editor.org/rfc/rfc8705#section-4)）**：沒有預先註冊認證憑據的[公開用戶端](/getting-started/client-types/)（例如原生行動 App 的個別安裝實例），可以各自產生一把金鑰與自簽憑證，於連線授權伺服器與資源伺服器時建立 mTLS。授權伺服器不驗證 CA 憑證鏈，也不將該憑證用於 OAuth 用戶端認證，但仍將核發的存取權杖綁定到這張自簽憑證；若同時核發[更新權杖（Refresh Token）](/tokens/refresh-tokens/)，授權伺服器<strong>應該（SHOULD）</strong>一併將更新權杖綁定至同一張憑證，並在後續換發存取權杖時檢查綁定關係。對採用 mTLS 認證的機密用戶端而言，更新權杖則已透過用戶端認證間接綁定於該用戶端憑證（[RFC 8705 §7.1](https://www.rfc-editor.org/rfc/rfc8705#section-7.1)）。
 - **不支援 Implicit 流程（[RFC 8705 §6.4](https://www.rfc-editor.org/rfc/rfc8705#section-6.4)）**：[Implicit 流程](/grant-types/implicit/)直接由瀏覽器經由授權端點取得存取權杖，缺乏權杖端點互動且瀏覽器管理用戶端憑證的體驗與維運成本高昂，因此 RFC 8705 明確排除 Implicit 流程（[RFC 9700](/security/oauth-best-practice/) 亦已不建議使用，[§2.1.2](https://www.rfc-editor.org/rfc/rfc9700#section-2.1.2)）。請改用[授權碼流程](/grant-types/authorization-code/)等透過權杖端點換取權杖的授權類型。
 
-## 授權伺服器中繼資料：`mtls_endpoint_aliases` 與支援宣告
+## 授權伺服器 Metadata：`mtls_endpoint_aliases` 與支援宣告
 
 TLS 雙向認證是由**伺服器**主動向用戶端發送 `CertificateRequest` 啟動的。即使伺服器把用戶端憑證設為選用（Optional），一般網頁瀏覽器收到 `CertificateRequest` 時仍經常跳出干擾使用者的憑證選擇視窗，影響未使用 mTLS 的傳統用戶端（[RFC 8705 §5](https://www.rfc-editor.org/rfc/rfc8705#section-5)）。
 
-為了解決這項實務問題，授權伺服器<strong>可以（MAY）</strong>將 mTLS 端點隔離在獨立的主機名稱或連接埠（搭配 TLS SNI，[RFC 6066](https://www.rfc-editor.org/rfc/rfc6066)），並在[授權伺服器中繼資料（RFC 8414）](/discovery/authorization-server-metadata/)中透過 `mtls_endpoint_aliases` 公布替代端點 URL（[RFC 8705 §5](https://www.rfc-editor.org/rfc/rfc8705#section-5)）：
+為了解決這項實務問題，授權伺服器<strong>可以（MAY）</strong>將 mTLS 端點隔離在獨立的主機名稱或連接埠（搭配 TLS SNI，[RFC 6066](https://www.rfc-editor.org/rfc/rfc6066)），並在[授權伺服器 Metadata（RFC 8414）](/discovery/authorization-server-metadata/)中透過 `mtls_endpoint_aliases` 公布替代端點 URL（[RFC 8705 §5](https://www.rfc-editor.org/rfc/rfc8705#section-5)）：
 
-- **`mtls_endpoint_aliases`（[§5](https://www.rfc-editor.org/rfc/rfc8705#section-5)）**：選用（OPTIONAL）的 JSON 物件，內含與頂層中繼資料同名的端點欄位（如 `token_endpoint`、`revocation_endpoint`、`introspection_endpoint`，若支援 PAR 亦可包含 `pushed_authorization_request_endpoint`）。凡是打算使用 mTLS（無論用於用戶端認證或取得憑證綁定權杖）的用戶端，在直接呼叫授權伺服器時，只要該端點存在於 `mtls_endpoint_aliases` 中，就<strong>必須（MUST）</strong>優先使用別名 URL 而非頂層 URL；不存在的端點才回退使用頂層 URL。別名物件中若出現非直接請求端點的中繼資料欄位，用戶端<strong>應該（SHOULD）</strong>忽略。
-- **`tls_client_certificate_bound_access_tokens`（[§3.3](https://www.rfc-editor.org/rfc/rfc8705#section-3.3)、[§3.4](https://www.rfc-editor.org/rfc/rfc8705#section-3.4)）**：選用（OPTIONAL）的布林值，預設為 `false`。出現在授權伺服器中繼資料時，表示伺服器支援核發憑證綁定存取權杖；出現在用戶端註冊中繼資料時，表示用戶端意圖使用憑證綁定存取權杖（若該用戶端改以非 mTLS 連線呼叫權杖端點，授權伺服器可自行決定拒絕請求或核發未綁定的權杖）。
+- **`mtls_endpoint_aliases`（[§5](https://www.rfc-editor.org/rfc/rfc8705#section-5)）**：選用（OPTIONAL）的 JSON 物件，內含與頂層 Metadata 同名的端點欄位（如 `token_endpoint`、`revocation_endpoint`、`introspection_endpoint`，若支援 PAR 亦可包含 `pushed_authorization_request_endpoint`）。凡是打算使用 mTLS（無論用於用戶端認證或取得憑證綁定權杖）的用戶端，在直接呼叫授權伺服器時，只要該端點存在於 `mtls_endpoint_aliases` 中，就<strong>必須（MUST）</strong>優先使用別名 URL 而非頂層 URL；不存在的端點才回退使用頂層 URL。別名物件中若出現非直接請求端點的 Metadata 欄位，用戶端<strong>應該（SHOULD）</strong>忽略。
+- **`tls_client_certificate_bound_access_tokens`（[§3.3](https://www.rfc-editor.org/rfc/rfc8705#section-3.3)、[§3.4](https://www.rfc-editor.org/rfc/rfc8705#section-3.4)）**：選用（OPTIONAL）的布林值，預設為 `false`。出現在授權伺服器 Metadata 時，表示伺服器支援核發憑證綁定存取權杖；出現在用戶端註冊 Metadata 時，表示用戶端意圖使用憑證綁定存取權杖（若該用戶端改以非 mTLS 連線呼叫權杖端點，授權伺服器可自行決定拒絕請求或核發未綁定的權杖）。
 
-以下為同時支援傳統用戶端與 mTLS 用戶端的授權伺服器中繼資料範例（依 [RFC 8414 §2](https://www.rfc-editor.org/rfc/rfc8414#section-2) 包含必填的 `response_types_supported`，並在列出 `private_key_jwt` 時一併提供 `token_endpoint_auth_signing_alg_values_supported`）：
+以下為同時支援傳統用戶端與 mTLS 用戶端的授權伺服器 Metadata 範例（依 [RFC 8414 §2](https://www.rfc-editor.org/rfc/rfc8414#section-2) 包含必填的 `response_types_supported`，並在列出 `private_key_jwt` 時一併提供 `token_endpoint_auth_signing_alg_values_supported`）：
 
 ```json
 {

@@ -87,7 +87,7 @@ RFC 9421 把可納入簽章的 HTTP 訊息片段統稱為**涵蓋元件（Covere
 
 ### 簽章參數（Signature Parameters，RFC 9421 §2.3）
 
-每次簽章都會在簽章基底的最後一行附上特殊的 `@signature-params` 元件，記錄**涵蓋元件的有序清單**與**簽章中繼資料參數**。依 [RFC 9421 §2.3](https://www.rfc-editor.org/rfc/rfc9421#section-2.3)，`@signature-params` <strong>必須（REQUIRED）</strong>出現在簽章基底最後一行，且<strong>絕對不能（MUST NOT）</strong>列於涵蓋元件清單之內：
+每次簽章都會在簽章基底的最後一行附上特殊的 `@signature-params` 元件，記錄**涵蓋元件的有序清單**與**簽章 Metadata 參數**。依 [RFC 9421 §2.3](https://www.rfc-editor.org/rfc/rfc9421#section-2.3)，`@signature-params` <strong>必須（REQUIRED）</strong>出現在簽章基底最後一行，且<strong>絕對不能（MUST NOT）</strong>列於涵蓋元件清單之內：
 
 | 參數名稱  | 結構化欄位型別 | 意義與規範要求（[RFC 9421 §2.3](https://www.rfc-editor.org/rfc/rfc9421#section-2.3)）                                                                                     |
 | --------- | -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -98,7 +98,7 @@ RFC 9421 把可納入簽章的 HTTP 訊息片段統稱為**涵蓋元件（Covere
 | `keyid`   | String         | 驗證用公開金鑰或共用金鑰的識別碼，供驗證方查詢受信任金鑰材料                                                                                                              |
 | `tag`     | String         | 應用程式或協定專屬標籤（例如 GNAP 規定 `tag="gnap"`），供驗證方篩選待檢查的相關簽章（[§7.2.7](https://www.rfc-editor.org/rfc/rfc9421#section-7.2.7)）                     |
 
-[RFC 9421 §6.2.2](https://www.rfc-editor.org/rfc/rfc9421#section-6.2.2) 在 IANA 初始登錄了六種簽章演算法識別碼：`rsa-pss-sha512`（[§3.3.1](https://www.rfc-editor.org/rfc/rfc9421#section-3.3.1)）、`rsa-v1_5-sha256`（[§3.3.2](https://www.rfc-editor.org/rfc/rfc9421#section-3.3.2)）、`hmac-sha256`（[§3.3.3](https://www.rfc-editor.org/rfc/rfc9421#section-3.3.3)）、`ecdsa-p256-sha256`（[§3.3.4](https://www.rfc-editor.org/rfc/rfc9421#section-3.3.4)）、`ecdsa-p384-sha384`（[§3.3.5](https://www.rfc-editor.org/rfc/rfc9421#section-3.3.5)）與 `ed25519`（[§3.3.6](https://www.rfc-editor.org/rfc/rfc9421#section-3.3.6)）。若演算法可由金鑰材料本身（例如金鑰上的演算法欄位）決定，驗證方會依 [§3.2 步驟 6.3](https://www.rfc-editor.org/rfc/rfc9421#section-3.2) 採用該演算法；特別是採用 JOSE／JWS 簽章演算法時（[§3.3.7](https://www.rfc-editor.org/rfc/rfc9421#section-3.3.7)），由於 JWA 名稱並未登錄在 HTTP Signature Algorithms 登錄表中，顯式的 `alg` 參數**完全不會使用**，而是透過 JWK 等金鑰中繼資料表達演算法。
+[RFC 9421 §6.2.2](https://www.rfc-editor.org/rfc/rfc9421#section-6.2.2) 在 IANA 初始登錄了六種簽章演算法識別碼：`rsa-pss-sha512`（[§3.3.1](https://www.rfc-editor.org/rfc/rfc9421#section-3.3.1)）、`rsa-v1_5-sha256`（[§3.3.2](https://www.rfc-editor.org/rfc/rfc9421#section-3.3.2)）、`hmac-sha256`（[§3.3.3](https://www.rfc-editor.org/rfc/rfc9421#section-3.3.3)）、`ecdsa-p256-sha256`（[§3.3.4](https://www.rfc-editor.org/rfc/rfc9421#section-3.3.4)）、`ecdsa-p384-sha384`（[§3.3.5](https://www.rfc-editor.org/rfc/rfc9421#section-3.3.5)）與 `ed25519`（[§3.3.6](https://www.rfc-editor.org/rfc/rfc9421#section-3.3.6)）。若演算法可由金鑰材料本身（例如金鑰上的演算法欄位）決定，驗證方會依 [§3.2 步驟 6.3](https://www.rfc-editor.org/rfc/rfc9421#section-3.2) 採用該演算法；特別是採用 JOSE／JWS 簽章演算法時（[§3.3.7](https://www.rfc-editor.org/rfc/rfc9421#section-3.3.7)），由於 JWA 名稱並未登錄在 HTTP Signature Algorithms 登錄表中，顯式的 `alg` 參數**完全不會使用**，而是透過 JWK 等金鑰 Metadata 表達演算法。
 
 ### 三個核心 HTTP 標頭（§4、§5）
 

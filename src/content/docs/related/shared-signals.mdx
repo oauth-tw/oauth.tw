@@ -106,7 +106,7 @@ JWT 驗證器預設會忽略看不懂的聲明，因此若未做好隔離，攻�
 
 ### 傳送者組態探索與 Stream Management API
 
-接收者先透過 `GET /.well-known/ssf-configuration` 取得傳送者組態中繼資料（[SSF §7](https://openid.net/specs/openid-sharedsignals-framework-1_0-final.html#section-7)）。若 `issuer` 包含路徑元件（例如 `https://tr.example.com/issuer1`），須移除結尾斜線並將 `/.well-known/ssf-configuration` 插入主機與路徑之間，即 `GET /.well-known/ssf-configuration/issuer1`（[§7.2.1](https://openid.net/specs/openid-sharedsignals-framework-1_0-final.html#section-7.2.1)）。回傳 JSON 包含 `spec_version`（Final 1.0 為 `"1_0"`）、`issuer`、`jwks_uri`、`delivery_methods_supported` 及管理 API 端點；既有 RISC 傳送者可相容保留 `/.well-known/risc-configuration`，但新服務<strong>不應（SHOULD NOT）</strong>再使用舊路徑（[§7.2.2](https://openid.net/specs/openid-sharedsignals-framework-1_0-final.html#section-7.2.2)）。
+接收者先透過 `GET /.well-known/ssf-configuration` 取得傳送者組態 Metadata（[SSF §7](https://openid.net/specs/openid-sharedsignals-framework-1_0-final.html#section-7)）。若 `issuer` 包含路徑元件（例如 `https://tr.example.com/issuer1`），須移除結尾斜線並將 `/.well-known/ssf-configuration` 插入主機與路徑之間，即 `GET /.well-known/ssf-configuration/issuer1`（[§7.2.1](https://openid.net/specs/openid-sharedsignals-framework-1_0-final.html#section-7.2.1)）。回傳 JSON 包含 `spec_version`（Final 1.0 為 `"1_0"`）、`issuer`、`jwks_uri`、`delivery_methods_supported` 及管理 API 端點；既有 RISC 傳送者可相容保留 `/.well-known/risc-configuration`，但新服務<strong>不應（SHOULD NOT）</strong>再使用舊路徑（[§7.2.2](https://openid.net/specs/openid-sharedsignals-framework-1_0-final.html#section-7.2.2)）。
 
 為了自動化串流維運，[SSF §8](https://openid.net/specs/openid-sharedsignals-framework-1_0-final.html#section-8) 定義選用但建議實作的 **Event Stream Management API**（除非雙方另有建立信任的方式，所有端點均<strong>必須（MUST）</strong>使用標準 HTTP 認證與授權，並將接收者綁定至授權的 `stream_id` 與 `aud`）：
 
@@ -127,7 +127,7 @@ JWT 驗證器預設會忽略看不懂的聲明，因此若未做好隔離，攻�
 | 批次與確認機制     | 單筆傳送；驗證通過回傳空主體 `202 Accepted`（[§2.2](https://www.rfc-editor.org/rfc/rfc8935#section-2.2)），錯誤回 `400` 錯誤物件 | 回應以 `sets` 物件（鍵為 `jti`）與 `moreAvailable` 批次傳送；下次輪詢以 `ack`／`setErrs` 確認                             |
 | 延遲與網路部署特性 | 低延遲即時送達，但接收者須開放可連線的 HTTPS 端點                                                                                | 適合位於防火牆或 NAT 後方的接收者；支援短輪詢（`returnImmediately: true`）與長輪詢（預設 `false`）                        |
 
-在 Push 模式下，[RFC 8935 §2](https://www.rfc-editor.org/rfc/rfc8935#section-2) 建議接收者在完成解析、簽章／受眾驗證並妥善保存 SET 後**立即回傳 `202 Accepted`**，將耗時的下游處置改以非同步執行。若傳送者因逾時或網路錯誤重送相同 SET，接收者<strong>必須（MUST）</strong>如同初次收到般保持冪等回應（[RFC 8935 §2](https://www.rfc-editor.org/rfc/rfc8935#section-2)）。在 Poll 模式下，接收者可透過 `maxEvents` 限制單次取回筆數（傳 `0` 代表純確認不取新事件，並須同時設定 `returnImmediately: true` 才會立即回傳，[RFC 8936 §2.4.2](https://www.rfc-editor.org/rfc/rfc8936#section-2.4.2)），確認後的 SET 傳送者即無義務再保留（[RFC 8936 §2.2](https://www.rfc-editor.org/rfc/rfc8936#section-2.2)）。下圖中的端點路徑（`POST /streams`、`/events`、`/poll`）皆為示意，實際 URL 以傳送者組態中繼資料與串流 `endpoint_url` 為準。
+在 Push 模式下，[RFC 8935 §2](https://www.rfc-editor.org/rfc/rfc8935#section-2) 建議接收者在完成解析、簽章／受眾驗證並妥善保存 SET 後**立即回傳 `202 Accepted`**，將耗時的下游處置改以非同步執行。若傳送者因逾時或網路錯誤重送相同 SET，接收者<strong>必須（MUST）</strong>如同初次收到般保持冪等回應（[RFC 8935 §2](https://www.rfc-editor.org/rfc/rfc8935#section-2)）。在 Poll 模式下，接收者可透過 `maxEvents` 限制單次取回筆數（傳 `0` 代表純確認不取新事件，並須同時設定 `returnImmediately: true` 才會立即回傳，[RFC 8936 §2.4.2](https://www.rfc-editor.org/rfc/rfc8936#section-2.4.2)），確認後的 SET 傳送者即無義務再保留（[RFC 8936 §2.2](https://www.rfc-editor.org/rfc/rfc8936#section-2.2)）。下圖中的端點路徑（`POST /streams`、`/events`、`/poll`）皆為示意，實際 URL 以傳送者組態 Metadata 與串流 `endpoint_url` 為準。
 
 ```mermaid
 sequenceDiagram
