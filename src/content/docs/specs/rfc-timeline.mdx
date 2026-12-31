@@ -1,0 +1,493 @@
+---
+title: RFC 發展時間軸
+description: OAuth 與 JOSE／JWT 相關 IETF RFC 從首版草案到正式出版的時間軸，依主題分組並標示各規格歷經的草案版數
+sidebar:
+  order: 3
+  label: RFC 發展時間軸
+---
+
+> 本文之草案日期與版數查證自 [IETF Datatracker](https://datatracker.ietf.org/) 各文件的版本歷史，RFC 出版年月查證自 [RFC Editor](https://www.rfc-editor.org/)，內容查證於 2026 年 12 月。
+
+本頁列出 45 份 OAuth 與 JOSE／JWT 相關 RFC 何時起草、何時成為正式 RFC。多數規格要走好幾年：從首版草案到出版的中位數約三年四個月，最短約九個月（[RFC 7797](https://www.rfc-editor.org/rfc/rfc7797)、[RFC 9278](https://www.rfc-editor.org/rfc/rfc9278)），最長超過十一年（[RFC 9101](https://www.rfc-editor.org/rfc/rfc9101)）。規格之間的依賴、更新與取代關係，見 [RFC 關係圖](/specs/rfc-relationships/)。
+
+## 總覽
+
+每份規格一條橫桿，依首版草案的時間由上往下排列。橘色段是工作小組接手前的個人草案，藍框段是工作小組草案到 RFC 出版。
+
+```mermaid
+---
+displayMode: compact
+config:
+  gantt:
+    useWidth: 760
+    rightPadding: 130
+---
+gantt
+  accTitle: 全部 45 份 RFC 發展甘特圖
+  dateFormat YYYY-MM
+  axisFormat %Y
+  tickInterval 2year
+  todayMarker off
+  section OAuth 1.0
+  RFC 5849（11 版） :crit, 2008-09, 2010-04
+  section OAuth 2.0
+  個人草案 :done, 2010-01, 2010-04
+  RFC 6749（34 版） :active, 2010-04, 2012-10
+  section JAR
+  個人草案 :done, 2010-06, 2014-08
+  RFC 9101（41 版） :active, 2014-08, 2021-08
+  section SAML 斷言
+  個人草案 :done, 2010-07, 2011-01
+  RFC 7522（26 版） :active, 2011-01, 2015-05
+  section 動態註冊
+  個人草案 :done, 2010-08, 2012-05
+  RFC 7591（40 版） :active, 2012-05, 2015-07
+  section 撤銷
+  個人草案 :done, 2010-09, 2012-05
+  RFC 7009（17 版） :active, 2012-05, 2013-08
+  section Bearer
+  RFC 6750（24 版） :active, 2010-12, 2012-10
+  section JWT
+  個人草案 :done, 2010-12, 2012-05
+  RFC 7519（44 版） :active, 2012-05, 2015-05
+  section 威脅模型
+  個人草案 :done, 2011-02, 2011-07
+  RFC 6819（11 版） :active, 2011-07, 2013-01
+  section JWS
+  個人草案 :done, 2011-03, 2012-01
+  RFC 7515（47 版） :active, 2012-01, 2015-05
+  section JWT 斷言
+  個人草案 :done, 2011-03, 2012-05
+  RFC 7523（18 版） :active, 2012-05, 2015-05
+  section JWK
+  個人草案 :done, 2011-05, 2012-01
+  RFC 7517（46 版） :active, 2012-01, 2015-05
+  section 斷言框架
+  個人草案 :done, 2011-06, 2011-07
+  RFC 7521（20 版） :active, 2011-07, 2015-05
+  section JWE
+  個人草案 :done, 2011-09, 2012-01
+  RFC 7516（44 版） :active, 2012-01, 2015-05
+  section JWA
+  RFC 7518（41 版） :active, 2012-01, 2015-05
+  section 內省
+  個人草案 :done, 2012-11, 2014-08
+  RFC 7662（19 版） :active, 2014-08, 2015-10
+  section PKCE
+  個人草案 :done, 2013-07, 2014-08
+  RFC 7636（20 版） :active, 2014-08, 2015-09
+  section 註冊管理
+  個人草案 :done, 2013-08, 2014-02
+  RFC 7592（18 版） :active, 2014-02, 2015-07
+  section 權杖交換
+  個人草案 :done, 2013-11, 2014-08
+  RFC 8693（26 版） :active, 2014-08, 2020-01
+  section cnf 綁定
+  個人草案 :done, 2014-04, 2014-07
+  RFC 7800（15 版） :active, 2014-07, 2016-04
+  section JWK 指紋
+  個人草案 :done, 2014-04, 2014-11
+  RFC 7638（11 版） :active, 2014-11, 2015-09
+  section 未編碼載荷
+  個人草案 :done, 2015-05, 2015-07
+  RFC 7797（11 版） :active, 2015-07, 2016-02
+  section 原生應用
+  個人草案 :done, 2015-07, 2016-02
+  RFC 8252（16 版） :active, 2016-02, 2017-10
+  section 裝置授權
+  個人草案 :done, 2015-11, 2016-02
+  RFC 8628（17 版） :active, 2016-02, 2019-08
+  section AS Metadata
+  個人草案 :done, 2015-11, 2016-02
+  RFC 8414（13 版） :active, 2016-02, 2018-06
+  section 資源識別
+  個人草案 :done, 2016-03, 2018-08
+  RFC 8707（12 版） :active, 2018-08, 2020-02
+  section 資源 Metadata
+  個人草案 :done, 2016-08, 2023-09
+  RFC 9728（21 版） :active, 2023-09, 2025-04
+  section mTLS
+  個人草案 :done, 2016-10, 2017-05
+  RFC 8705（21 版） :active, 2017-05, 2020-02
+  section 安全 BCP
+  個人草案 :done, 2016-11, 2017-03
+  RFC 9700（31 版） :active, 2017-03, 2025-01
+  section JWT BCP
+  個人草案 :done, 2017-06, 2017-07
+  RFC 8725（10 版） :active, 2017-07, 2020-02
+  section JWT 內省
+  個人草案 :done, 2018-03, 2018-08
+  RFC 9701（15 版） :active, 2018-08, 2025-01
+  section 瀏覽器應用
+  個人草案 :done, 2018-11, 2019-01
+  RFC 10017（33 版） :active, 2019-01, 2026-08
+  section JWT 權杖
+  個人草案 :done, 2019-03, 2019-04
+  RFC 9068（15 版） :active, 2019-04, 2021-10
+  section DPoP
+  個人草案 :done, 2019-03, 2020-04
+  RFC 9449（22 版） :active, 2020-04, 2023-09
+  section RAR
+  個人草案 :done, 2019-08, 2020-01
+  RFC 9396（28 版） :active, 2020-01, 2023-05
+  section PAR
+  個人草案 :done, 2019-09, 2019-12
+  RFC 9126（13 版） :active, 2019-12, 2021-09
+  section 簽發者識別
+  個人草案 :done, 2020-10, 2021-01
+  RFC 9207（9 版） :active, 2021-01, 2022-03
+  section 指紋 URI
+  個人草案 :done, 2021-11, 2022-01
+  RFC 9278（6 版） :active, 2022-01, 2022-08
+  section Step-up
+  個人草案 :done, 2022-03, 2022-05
+  RFC 9470（20 版） :active, 2022-05, 2023-09
+  section SD-JWT
+  個人草案 :done, 2022-06, 2022-08
+  RFC 9901（27 版） :active, 2022-08, 2025-11
+  section 跨裝置
+  個人草案 :done, 2022-10, 2022-12
+  RFC 10027（21 版） :active, 2022-12, 2026-08
+  section 狀態清單
+  個人草案 :done, 2023-06, 2023-10
+  RFC 10100（25 版） :active, 2023-10, 2026-12
+  section 跨網域串接
+  個人草案 :done, 2023-07, 2023-12
+  RFC 10092（21 版） :active, 2023-12, 2026-12
+  section 明確演算法
+  個人草案 :done, 2023-08, 2024-01
+  RFC 9864（17 版） :active, 2024-01, 2025-10
+  section 斷言更新
+  個人草案 :done, 2025-01, 2025-02
+  RFC 10070（13 版） :active, 2025-02, 2026-11
+```
+
+## 怎麼讀這些圖
+
+- 橫軸是時間，橫桿從首版草案畫到 RFC 出版，長度按時間比例。軸線每兩年一格，確切年月請看各組的表格。
+- 橘色段是個人草案階段，藍框淺底段從工作小組第一版草案（`draft-ietf-…-00`）起算。分界是該版草案的發布月份，不等於正式採納日。
+- 沒有橘色段的規格，一開始就以工作小組草案起算；整條橘色的 [RFC 5849](https://www.rfc-editor.org/rfc/rfc5849) 沒有工作小組草案。
+- 橫桿旁的「N 版」是出版前的草案版數，中間各版不逐一列出。
+- 「首版草案」指 Datatracker 版本歷史中日期最早的 `-00`，包含工作小組採納前的個人草案。版數也涵蓋同一段歷史裡的個人草案與後來併入的草案。
+- RFC 6819、7009、7521、7523、7591、7592、7638 另有 Datatracker 版本歷史未串起的個人草案，本頁比對標題、摘要與作者後一併計入。
+- 其他未串起的草案，以及 IETF 以外的社群規格，可能沒有列入，部分規格的實際起點會更早。
+- 只收錄已出版的 RFC。[OAuth 2.1](/getting-started/oauth-2-1/) 等仍是草案的規格，狀態見 [RFC 與草案對照表](/specs/rfcs/)。
+
+## 核心授權與流程擴充
+
+Datatracker 追溯到的 OAuth 2.0 最早前身是 2010 年 1 月的個人草案 [`draft-hardt-oauth-00`](https://datatracker.ietf.org/doc/draft-hardt-oauth/00/)，內容是 OAuth WRAP；工作小組的第一版 OAuth 2.0 草案 [`draft-ietf-oauth-v2-00`](https://datatracker.ietf.org/doc/draft-ietf-oauth-v2/00/) 則在同年 4 月。整段脈絡見[發展歷史](/getting-started/history/)。
+
+```mermaid
+---
+displayMode: compact
+config:
+  gantt:
+    useWidth: 760
+    rightPadding: 130
+---
+gantt
+  accTitle: 核心授權與流程擴充 RFC 發展甘特圖
+  dateFormat YYYY-MM
+  axisFormat %Y
+  tickInterval 2year
+  todayMarker off
+  section OAuth 1.0
+  RFC 5849（11 版） :crit, 2008-09, 2010-04
+  section OAuth 2.0
+  個人草案 :done, 2010-01, 2010-04
+  RFC 6749（34 版） :active, 2010-04, 2012-10
+  section Bearer
+  RFC 6750（24 版） :active, 2010-12, 2012-10
+  section PKCE
+  個人草案 :done, 2013-07, 2014-08
+  RFC 7636（20 版） :active, 2014-08, 2015-09
+  section 裝置授權
+  個人草案 :done, 2015-11, 2016-02
+  RFC 8628（17 版） :active, 2016-02, 2019-08
+  section 資源識別
+  個人草案 :done, 2016-03, 2018-08
+  RFC 8707（12 版） :active, 2018-08, 2020-02
+  section RAR
+  個人草案 :done, 2019-08, 2020-01
+  RFC 9396（28 版） :active, 2020-01, 2023-05
+  section Step-up
+  個人草案 :done, 2022-03, 2022-05
+  RFC 9470（20 版） :active, 2022-05, 2023-09
+```
+
+| 規格                                                         | 首版草案（`-00`）                                                                                                                   | 首版日期 | RFC 出版 | 草案版數 |
+| ------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------- | -------- | -------- | -------- |
+| [RFC 5849](https://www.rfc-editor.org/rfc/rfc5849) OAuth 1.0 | [`draft-hammer-oauth`](https://datatracker.ietf.org/doc/draft-hammer-oauth/00/)                                                     | 2008-09  | 2010-04  | 11       |
+| [RFC 6749](https://www.rfc-editor.org/rfc/rfc6749) OAuth 2.0 | [`draft-hardt-oauth`](https://datatracker.ietf.org/doc/draft-hardt-oauth/00/)                                                       | 2010-01  | 2012-10  | 34       |
+| [RFC 6750](https://www.rfc-editor.org/rfc/rfc6750) Bearer    | [`draft-ietf-oauth-v2-bearer`](https://datatracker.ietf.org/doc/draft-ietf-oauth-v2-bearer/00/)                                     | 2010-12  | 2012-10  | 24       |
+| [RFC 7636](https://www.rfc-editor.org/rfc/rfc7636) PKCE      | [`draft-sakimura-oauth-tcse`](https://datatracker.ietf.org/doc/draft-sakimura-oauth-tcse/00/)                                       | 2013-07  | 2015-09  | 20       |
+| [RFC 8628](https://www.rfc-editor.org/rfc/rfc8628) 裝置授權  | [`draft-denniss-oauth-device-flow`](https://datatracker.ietf.org/doc/draft-denniss-oauth-device-flow/00/)                           | 2015-11  | 2019-08  | 17       |
+| [RFC 8707](https://www.rfc-editor.org/rfc/rfc8707) 資源識別  | [`draft-campbell-oauth-resource-indicators`](https://datatracker.ietf.org/doc/draft-campbell-oauth-resource-indicators/00/)         | 2016-03  | 2020-02  | 12       |
+| [RFC 9396](https://www.rfc-editor.org/rfc/rfc9396) RAR       | [`draft-lodderstedt-oauth-rar`](https://datatracker.ietf.org/doc/draft-lodderstedt-oauth-rar/00/)                                   | 2019-08  | 2023-05  | 28       |
+| [RFC 9470](https://www.rfc-editor.org/rfc/rfc9470) Step-up   | [`draft-bertocci-oauth-step-up-authn-challenge`](https://datatracker.ietf.org/doc/draft-bertocci-oauth-step-up-authn-challenge/00/) | 2022-03  | 2023-09  | 20       |
+
+## JOSE 與 JWT
+
+JWS、JWE、JWK、JWA 與 JWT 五份基礎規格在 2015 年 5 月同批出版，指紋、安全最佳實務與演算法修訂等規格之後才陸續出版。
+
+```mermaid
+---
+displayMode: compact
+config:
+  gantt:
+    useWidth: 760
+    rightPadding: 130
+---
+gantt
+  accTitle: JOSE 與 JWT RFC 發展甘特圖
+  dateFormat YYYY-MM
+  axisFormat %Y
+  tickInterval 2year
+  todayMarker off
+  section JWT
+  個人草案 :done, 2010-12, 2012-05
+  RFC 7519（44 版） :active, 2012-05, 2015-05
+  section JWS
+  個人草案 :done, 2011-03, 2012-01
+  RFC 7515（47 版） :active, 2012-01, 2015-05
+  section JWK
+  個人草案 :done, 2011-05, 2012-01
+  RFC 7517（46 版） :active, 2012-01, 2015-05
+  section JWE
+  個人草案 :done, 2011-09, 2012-01
+  RFC 7516（44 版） :active, 2012-01, 2015-05
+  section JWA
+  RFC 7518（41 版） :active, 2012-01, 2015-05
+  section cnf 綁定
+  個人草案 :done, 2014-04, 2014-07
+  RFC 7800（15 版） :active, 2014-07, 2016-04
+  section JWK 指紋
+  個人草案 :done, 2014-04, 2014-11
+  RFC 7638（11 版） :active, 2014-11, 2015-09
+  section 未編碼載荷
+  個人草案 :done, 2015-05, 2015-07
+  RFC 7797（11 版） :active, 2015-07, 2016-02
+  section JWT BCP
+  個人草案 :done, 2017-06, 2017-07
+  RFC 8725（10 版） :active, 2017-07, 2020-02
+  section 指紋 URI
+  個人草案 :done, 2021-11, 2022-01
+  RFC 9278（6 版） :active, 2022-01, 2022-08
+  section 明確演算法
+  個人草案 :done, 2023-08, 2024-01
+  RFC 9864（17 版） :active, 2024-01, 2025-10
+```
+
+| 規格                                                          | 首版草案（`-00`）                                                                                                                 | 首版日期 | RFC 出版 | 草案版數 |
+| ------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- | -------- | -------- | -------- |
+| [RFC 7515](https://www.rfc-editor.org/rfc/rfc7515) JWS        | [`draft-jones-json-web-signature`](https://datatracker.ietf.org/doc/draft-jones-json-web-signature/00/)                           | 2011-03  | 2015-05  | 47       |
+| [RFC 7516](https://www.rfc-editor.org/rfc/rfc7516) JWE        | [`draft-jones-json-web-encryption`](https://datatracker.ietf.org/doc/draft-jones-json-web-encryption/00/)                         | 2011-09  | 2015-05  | 44       |
+| [RFC 7517](https://www.rfc-editor.org/rfc/rfc7517) JWK        | [`draft-jones-json-web-key`](https://datatracker.ietf.org/doc/draft-jones-json-web-key/00/)                                       | 2011-05  | 2015-05  | 46       |
+| [RFC 7518](https://www.rfc-editor.org/rfc/rfc7518) JWA        | [`draft-ietf-jose-json-web-algorithms`](https://datatracker.ietf.org/doc/draft-ietf-jose-json-web-algorithms/00/)                 | 2012-01  | 2015-05  | 41       |
+| [RFC 7519](https://www.rfc-editor.org/rfc/rfc7519) JWT        | [`draft-jones-json-web-token`](https://datatracker.ietf.org/doc/draft-jones-json-web-token/00/)                                   | 2010-12  | 2015-05  | 44       |
+| [RFC 7638](https://www.rfc-editor.org/rfc/rfc7638) JWK 指紋   | [`draft-jones-jose-jwk-thumbprint`](https://datatracker.ietf.org/doc/draft-jones-jose-jwk-thumbprint/00/)                         | 2014-04  | 2015-09  | 11       |
+| [RFC 7797](https://www.rfc-editor.org/rfc/rfc7797) 未編碼載荷 | [`draft-jones-jose-jws-signing-input-options`](https://datatracker.ietf.org/doc/draft-jones-jose-jws-signing-input-options/00/)   | 2015-05  | 2016-02  | 11       |
+| [RFC 7800](https://www.rfc-editor.org/rfc/rfc7800) cnf 綁定   | [`draft-jones-oauth-proof-of-possession`](https://datatracker.ietf.org/doc/draft-jones-oauth-proof-of-possession/00/)             | 2014-04  | 2016-04  | 15       |
+| [RFC 8725](https://www.rfc-editor.org/rfc/rfc8725) JWT BCP    | [`draft-sheffer-oauth-jwt-bcp`](https://datatracker.ietf.org/doc/draft-sheffer-oauth-jwt-bcp/00/)                                 | 2017-06  | 2020-02  | 10       |
+| [RFC 9278](https://www.rfc-editor.org/rfc/rfc9278) 指紋 URI   | [`draft-jones-oauth-jwk-thumbprint-uri`](https://datatracker.ietf.org/doc/draft-jones-oauth-jwk-thumbprint-uri/00/)               | 2021-11  | 2022-08  | 6        |
+| [RFC 9864](https://www.rfc-editor.org/rfc/rfc9864) 明確演算法 | [`draft-jones-jose-fully-specified-algorithms`](https://datatracker.ietf.org/doc/draft-jones-jose-fully-specified-algorithms/00/) | 2023-08  | 2025-10  | 17       |
+
+## 權杖生命週期與格式
+
+撤銷與內省是最早補上的權杖管理機制；權杖交換從個人草案到出版超過六年。
+
+```mermaid
+---
+displayMode: compact
+config:
+  gantt:
+    useWidth: 760
+    rightPadding: 130
+---
+gantt
+  accTitle: 權杖生命週期與格式 RFC 發展甘特圖
+  dateFormat YYYY-MM
+  axisFormat %Y
+  tickInterval 2year
+  todayMarker off
+  section 撤銷
+  個人草案 :done, 2010-09, 2012-05
+  RFC 7009（17 版） :active, 2012-05, 2013-08
+  section 內省
+  個人草案 :done, 2012-11, 2014-08
+  RFC 7662（19 版） :active, 2014-08, 2015-10
+  section 權杖交換
+  個人草案 :done, 2013-11, 2014-08
+  RFC 8693（26 版） :active, 2014-08, 2020-01
+  section JWT 內省
+  個人草案 :done, 2018-03, 2018-08
+  RFC 9701（15 版） :active, 2018-08, 2025-01
+  section JWT 權杖
+  個人草案 :done, 2019-03, 2019-04
+  RFC 9068（15 版） :active, 2019-04, 2021-10
+  section SD-JWT
+  個人草案 :done, 2022-06, 2022-08
+  RFC 9901（27 版） :active, 2022-08, 2025-11
+  section 狀態清單
+  個人草案 :done, 2023-06, 2023-10
+  RFC 10100（25 版） :active, 2023-10, 2026-12
+```
+
+| 規格                                                          | 首版草案（`-00`）                                                                                                                               | 首版日期 | RFC 出版 | 草案版數 |
+| ------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- | -------- | -------- | -------- |
+| [RFC 7009](https://www.rfc-editor.org/rfc/rfc7009) 撤銷       | [`draft-lodderstedt-oauth-revocation`](https://datatracker.ietf.org/doc/draft-lodderstedt-oauth-revocation/00/)                                 | 2010-09  | 2013-08  | 17       |
+| [RFC 7662](https://www.rfc-editor.org/rfc/rfc7662) 內省       | [`draft-richer-oauth-introspection`](https://datatracker.ietf.org/doc/draft-richer-oauth-introspection/00/)                                     | 2012-11  | 2015-10  | 19       |
+| [RFC 8693](https://www.rfc-editor.org/rfc/rfc8693) 權杖交換   | [`draft-jones-oauth-token-exchange`](https://datatracker.ietf.org/doc/draft-jones-oauth-token-exchange/00/)                                     | 2013-11  | 2020-01  | 26       |
+| [RFC 9068](https://www.rfc-editor.org/rfc/rfc9068) JWT 權杖   | [`draft-bertocci-oauth-access-token-jwt`](https://datatracker.ietf.org/doc/draft-bertocci-oauth-access-token-jwt/00/)                           | 2019-03  | 2021-10  | 15       |
+| [RFC 9701](https://www.rfc-editor.org/rfc/rfc9701) JWT 內省   | [`draft-lodderstedt-oauth-jwt-introspection-response`](https://datatracker.ietf.org/doc/draft-lodderstedt-oauth-jwt-introspection-response/00/) | 2018-03  | 2025-01  | 15       |
+| [RFC 9901](https://www.rfc-editor.org/rfc/rfc9901) SD-JWT     | [`draft-fett-selective-disclosure-jwt`](https://datatracker.ietf.org/doc/draft-fett-selective-disclosure-jwt/00/)                               | 2022-06  | 2025-11  | 27       |
+| [RFC 10100](https://www.rfc-editor.org/rfc/rfc10100) 狀態清單 | [`draft-looker-oauth-jwt-cwt-status-list`](https://datatracker.ietf.org/doc/draft-looker-oauth-jwt-cwt-status-list/00/)                         | 2023-06  | 2026-12  | 25       |
+
+## 用戶端認證、斷言與金鑰綁定
+
+斷言系列（RFC 7521–7523）出版十一年多後，才由 RFC 10070 做安全性更新。
+
+```mermaid
+---
+displayMode: compact
+config:
+  gantt:
+    useWidth: 760
+    rightPadding: 130
+---
+gantt
+  accTitle: 用戶端認證、斷言與金鑰綁定 RFC 發展甘特圖
+  dateFormat YYYY-MM
+  axisFormat %Y
+  tickInterval 2year
+  todayMarker off
+  section SAML 斷言
+  個人草案 :done, 2010-07, 2011-01
+  RFC 7522（26 版） :active, 2011-01, 2015-05
+  section JWT 斷言
+  個人草案 :done, 2011-03, 2012-05
+  RFC 7523（18 版） :active, 2012-05, 2015-05
+  section 斷言框架
+  個人草案 :done, 2011-06, 2011-07
+  RFC 7521（20 版） :active, 2011-07, 2015-05
+  section mTLS
+  個人草案 :done, 2016-10, 2017-05
+  RFC 8705（21 版） :active, 2017-05, 2020-02
+  section DPoP
+  個人草案 :done, 2019-03, 2020-04
+  RFC 9449（22 版） :active, 2020-04, 2023-09
+  section 跨網域串接
+  個人草案 :done, 2023-07, 2023-12
+  RFC 10092（21 版） :active, 2023-12, 2026-12
+  section 斷言更新
+  個人草案 :done, 2025-01, 2025-02
+  RFC 10070（13 版） :active, 2025-02, 2026-11
+```
+
+| 規格                                                            | 首版草案（`-00`）                                                                                                   | 首版日期 | RFC 出版 | 草案版數 |
+| --------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- | -------- | -------- | -------- |
+| [RFC 7521](https://www.rfc-editor.org/rfc/rfc7521) 斷言框架     | [`draft-mortimore-oauth-assertions`](https://datatracker.ietf.org/doc/draft-mortimore-oauth-assertions/00/)         | 2011-06  | 2015-05  | 20       |
+| [RFC 7522](https://www.rfc-editor.org/rfc/rfc7522) SAML 斷言    | [`draft-campbell-oauth-saml`](https://datatracker.ietf.org/doc/draft-campbell-oauth-saml/00/)                       | 2010-07  | 2015-05  | 26       |
+| [RFC 7523](https://www.rfc-editor.org/rfc/rfc7523) JWT 斷言     | [`draft-jones-oauth-jwt-bearer`](https://datatracker.ietf.org/doc/draft-jones-oauth-jwt-bearer/00/)                 | 2011-03  | 2015-05  | 18       |
+| [RFC 8705](https://www.rfc-editor.org/rfc/rfc8705) mTLS         | [`draft-campbell-oauth-tls-client-auth`](https://datatracker.ietf.org/doc/draft-campbell-oauth-tls-client-auth/00/) | 2016-10  | 2020-02  | 21       |
+| [RFC 9449](https://www.rfc-editor.org/rfc/rfc9449) DPoP         | [`draft-fett-oauth-dpop`](https://datatracker.ietf.org/doc/draft-fett-oauth-dpop/00/)                               | 2019-03  | 2023-09  | 22       |
+| [RFC 10070](https://www.rfc-editor.org/rfc/rfc10070) 斷言更新   | [`draft-jones-oauth-rfc7523bis`](https://datatracker.ietf.org/doc/draft-jones-oauth-rfc7523bis/00/)                 | 2025-01  | 2026-11  | 13       |
+| [RFC 10092](https://www.rfc-editor.org/rfc/rfc10092) 跨網域串接 | [`draft-identity-chaining`](https://datatracker.ietf.org/doc/draft-identity-chaining/00/)                           | 2023-07  | 2026-12  | 21       |
+
+## 探索、註冊與應用程式指引
+
+```mermaid
+---
+displayMode: compact
+config:
+  gantt:
+    useWidth: 760
+    rightPadding: 130
+---
+gantt
+  accTitle: 探索、註冊與應用程式指引 RFC 發展甘特圖
+  dateFormat YYYY-MM
+  axisFormat %Y
+  tickInterval 2year
+  todayMarker off
+  section 動態註冊
+  個人草案 :done, 2010-08, 2012-05
+  RFC 7591（40 版） :active, 2012-05, 2015-07
+  section 註冊管理
+  個人草案 :done, 2013-08, 2014-02
+  RFC 7592（18 版） :active, 2014-02, 2015-07
+  section 原生應用
+  個人草案 :done, 2015-07, 2016-02
+  RFC 8252（16 版） :active, 2016-02, 2017-10
+  section AS Metadata
+  個人草案 :done, 2015-11, 2016-02
+  RFC 8414（13 版） :active, 2016-02, 2018-06
+  section 資源 Metadata
+  個人草案 :done, 2016-08, 2023-09
+  RFC 9728（21 版） :active, 2023-09, 2025-04
+  section 瀏覽器應用
+  個人草案 :done, 2018-11, 2019-01
+  RFC 10017（33 版） :active, 2019-01, 2026-08
+```
+
+| 規格                                                             | 首版草案（`-00`）                                                                                                       | 首版日期 | RFC 出版 | 草案版數 |
+| ---------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- | -------- | -------- | -------- |
+| [RFC 7591](https://www.rfc-editor.org/rfc/rfc7591) 動態註冊      | [`draft-oauth-dyn-reg-v1`](https://datatracker.ietf.org/doc/draft-oauth-dyn-reg-v1/00/)                                 | 2010-08  | 2015-07  | 40       |
+| [RFC 7592](https://www.rfc-editor.org/rfc/rfc7592) 註冊管理      | [`draft-richer-oauth-dyn-reg-management`](https://datatracker.ietf.org/doc/draft-richer-oauth-dyn-reg-management/00/)   | 2013-08  | 2015-07  | 18       |
+| [RFC 8252](https://www.rfc-editor.org/rfc/rfc8252) 原生應用      | [`draft-wdenniss-oauth-native-apps`](https://datatracker.ietf.org/doc/draft-wdenniss-oauth-native-apps/00/)             | 2015-07  | 2017-10  | 16       |
+| [RFC 8414](https://www.rfc-editor.org/rfc/rfc8414) AS Metadata   | [`draft-jones-oauth-discovery`](https://datatracker.ietf.org/doc/draft-jones-oauth-discovery/00/)                       | 2015-11  | 2018-06  | 13       |
+| [RFC 9728](https://www.rfc-editor.org/rfc/rfc9728) 資源 Metadata | [`draft-jones-oauth-resource-metadata`](https://datatracker.ietf.org/doc/draft-jones-oauth-resource-metadata/00/)       | 2016-08  | 2025-04  | 21       |
+| [RFC 10017](https://www.rfc-editor.org/rfc/rfc10017) 瀏覽器應用  | [`draft-parecki-oauth-browser-based-apps`](https://datatracker.ietf.org/doc/draft-parecki-oauth-browser-based-apps/00/) | 2018-11  | 2026-08  | 33       |
+
+## 安全性與防禦機制
+
+RFC 9101（JAR）在本頁收錄的規格中耗時最長，從 2010 年的個人草案到 2021 年才出版；PAR 起草較晚，出版時間只比 JAR 晚一個月。
+
+```mermaid
+---
+displayMode: compact
+config:
+  gantt:
+    useWidth: 760
+    rightPadding: 130
+---
+gantt
+  accTitle: 安全性與防禦機制 RFC 發展甘特圖
+  dateFormat YYYY-MM
+  axisFormat %Y
+  tickInterval 2year
+  todayMarker off
+  section JAR
+  個人草案 :done, 2010-06, 2014-08
+  RFC 9101（41 版） :active, 2014-08, 2021-08
+  section 威脅模型
+  個人草案 :done, 2011-02, 2011-07
+  RFC 6819（11 版） :active, 2011-07, 2013-01
+  section 安全 BCP
+  個人草案 :done, 2016-11, 2017-03
+  RFC 9700（31 版） :active, 2017-03, 2025-01
+  section PAR
+  個人草案 :done, 2019-09, 2019-12
+  RFC 9126（13 版） :active, 2019-12, 2021-09
+  section 簽發者識別
+  個人草案 :done, 2020-10, 2021-01
+  RFC 9207（9 版） :active, 2021-01, 2022-03
+  section 跨裝置
+  個人草案 :done, 2022-10, 2022-12
+  RFC 10027（21 版） :active, 2022-12, 2026-08
+```
+
+| 規格                                                          | 首版草案（`-00`）                                                                                                               | 首版日期 | RFC 出版 | 草案版數 |
+| ------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- | -------- | -------- | -------- |
+| [RFC 6819](https://www.rfc-editor.org/rfc/rfc6819) 威脅模型   | [`draft-lodderstedt-oauth-security`](https://datatracker.ietf.org/doc/draft-lodderstedt-oauth-security/00/)                     | 2011-02  | 2013-01  | 11       |
+| [RFC 9101](https://www.rfc-editor.org/rfc/rfc9101) JAR        | [`draft-sakimura-oauth-requrl`](https://datatracker.ietf.org/doc/draft-sakimura-oauth-requrl/00/)                               | 2010-06  | 2021-08  | 41       |
+| [RFC 9126](https://www.rfc-editor.org/rfc/rfc9126) PAR        | [`draft-lodderstedt-oauth-par`](https://datatracker.ietf.org/doc/draft-lodderstedt-oauth-par/00/)                               | 2019-09  | 2021-09  | 13       |
+| [RFC 9207](https://www.rfc-editor.org/rfc/rfc9207) 簽發者識別 | [`draft-meyerzuselhausen-oauth-iss-auth-resp`](https://datatracker.ietf.org/doc/draft-meyerzuselhausen-oauth-iss-auth-resp/00/) | 2020-10  | 2022-03  | 9        |
+| [RFC 9700](https://www.rfc-editor.org/rfc/rfc9700) 安全 BCP   | [`draft-lodderstedt-oauth-security-topics`](https://datatracker.ietf.org/doc/draft-lodderstedt-oauth-security-topics/00/)       | 2016-11  | 2025-01  | 31       |
+| [RFC 10027](https://www.rfc-editor.org/rfc/rfc10027) 跨裝置   | [`draft-kasselman-cross-device-security`](https://datatracker.ietf.org/doc/draft-kasselman-cross-device-security/00/)           | 2022-10  | 2026-08  | 21       |
+
+## 參考資料
+
+- [RFC Editor: Official RFC Series](https://www.rfc-editor.org/)
+- [IETF Datatracker: OAuth Working Group Documents](https://datatracker.ietf.org/wg/oauth/documents/)
+- [IETF Datatracker: JOSE Working Group Documents](https://datatracker.ietf.org/wg/jose/documents/)
