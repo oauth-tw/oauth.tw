@@ -27,7 +27,7 @@ OAuth 2.0（[RFC 6749](https://www.rfc-editor.org/rfc/rfc6749)）是一個開放
 - **連帶洩漏風險**：一旦任何一個第三方應用程式遭受攻擊或資料外洩，使用者的密碼就會曝光；若使用者在其他網站重複使用相同密碼，影響範圍將進一步擴大。
 - **阻礙現代驗證機制**：伺服器為了配合第三方應用程式自動存取，被迫繼續支援單純的密碼驗證，難以全面導入多因素驗證（MFA）或無密碼登入（如 [passkeys](/related/passkeys/)）。
 
-OAuth 透過引入一個獨立的<strong>授權層（Authorization Layer）</strong>解決了這些問題：第三方應用程式不再使用使用者的密碼，而是向伺服器申請一張專門核發給它的**存取權杖（Access Token）**。這張權杖代表了經過使用者同意的特定存取範圍（[scope](/getting-started/scope/)）與有效期限。
+OAuth 透過引入一個獨立的<strong>授權層（Authorization Layer）</strong>解決了這些問題（來龍去脈見 [OAuth 與 OpenID 的發展歷史](/getting-started/history/)）：第三方應用程式不再使用使用者的密碼，而是向伺服器申請一張專門核發給它的**存取權杖（Access Token）**。這張權杖代表了經過使用者同意的特定存取範圍（[scope](/getting-started/scope/)）與有效期限。
 
 ## 四個核心角色
 
