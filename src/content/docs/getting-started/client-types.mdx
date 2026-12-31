@@ -7,7 +7,7 @@ sidebar:
 
 > 本文依據 RFC 6749 §2.1、RFC 9700 §2.1.1 與 `draft-ietf-oauth-v2-1-18` §2.1，內容查證於 2026 年 12 月。
 
-OAuth 依**能否安全地保管憑證並向授權伺服器（Authorization Server）進行認證**，將用戶端（Client）分為機密用戶端與公開用戶端兩類（[RFC 6749 §2.1](https://www.rfc-editor.org/rfc/rfc6749#section-2.1)）。伺服器端 Web 應用通常是機密用戶端；SPA 與行動、桌面原生應用通常是公開用戶端，不能依賴寫死在程式裡的 `client_secret`。公開用戶端使用授權碼流程時<strong>必須（MUST）</strong>搭配 [PKCE](/grant-types/pkce/)（[RFC 9700 §2.1.1](https://www.rfc-editor.org/rfc/rfc9700#section-2.1.1)）。
+OAuth 依**能否安全地保管憑證並向授權伺服器（Authorization Server）進行認證**，將用戶端（Client）分為機密用戶端（Confidential Client）與公開用戶端（Public Client）兩類（[RFC 6749 §2.1](https://www.rfc-editor.org/rfc/rfc6749#section-2.1)）。伺服器端 Web 應用通常是機密用戶端；SPA 與行動、桌面原生應用通常是公開用戶端，不能依賴寫死在程式裡的 `client_secret`。公開用戶端使用授權碼流程時<strong>必須（MUST）</strong>搭配 [PKCE](/grant-types/pkce/)（[RFC 9700 §2.1.1](https://www.rfc-editor.org/rfc/rfc9700#section-2.1.1)）。
 
 區分用戶端類型之所以重要，是因為授權伺服器會根據用戶端是否經過可靠的身分認證，決定允許哪些授權類型（Grant Types）、如何管理更新權杖（Refresh Token），以及在安全策略上給予多少信任。
 
