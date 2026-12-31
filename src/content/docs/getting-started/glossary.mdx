@@ -160,5 +160,6 @@ sidebar:
 | Selective Disclosure JWT (SD-JWT)                   | SD-JWT                              | 支援持有者選擇性揭露個別聲明並維持簽發者簽章完整性的 JWT 格式，RFC 9901                                                                                  |
 | Key Binding JWT (KB-JWT)                            | Key Binding JWT（KB-JWT）           | SD-JWT 持有者以對應 `cnf` 公鑰之私密金鑰簽署、透過 `sd_hash` 綁定本次出示內容的防轉傳 JWT（`typ: kb+jwt`），RFC 9901 §4.3                                |
 | Token Status List (TSL)                             | Token Status List（TSL）            | 以 ZLIB／DEFLATE 壓縮位元陣列清單提供可快取自含型權杖撤銷與暫停狀態查詢的標準機制，RFC 10100                                                             |
+| Grant Management                                    | Grant Management                    | OpenID Foundation FAPI 工作小組制定的 OAuth 2.0 擴充，透過 `grant_id`、`grant_management_action` 與 Grant Management Endpoint 讓機密用戶端顯式管理授權   |
 | Identity Assurance                                  | 身分保證（Identity Assurance）      | OP 或聲明提供者以特定保證等級向依賴方斷言終端使用者身分資料並依需求附帶查驗脈絡與證據的機制，OIDC for Identity Assurance 1.0                             |
 | Verified Claims                                     | 經查驗聲明（`verified_claims`）     | 封裝經身分驗證流程查驗並綁定至使用者帳號的聲明（`claims`）與查驗中繼資料（`verification`）的 JSON 容器，OpenID Identity Assurance Schema Definition 1.0  |
