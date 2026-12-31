@@ -44,7 +44,8 @@ src/
 │   └── partials/*.mdx         # used via <Render file="..." />
 ├── content.config.ts    # docsCollection() (+ optional `audience: human`) and partialsCollection()
 ├── layouts/             # BaseLayout (head, fonts, ClientRouter, GA, AgentDirective), DocsLayout (sidebar/TOC)
-├── lib/                 # cn, llms-disclaimer (unofficial notice in llms.txt), sitemap-lastmod, mermaid-diagrams
+├── lib/                 # cn, llms-disclaimer (unofficial notice in llms.txt), sitemap-lastmod, mermaid-diagrams,
+│                        # structured-data (extra JSON-LD), git-date-published
 ├── pages/               # [...slug] page + .md/.mdx endpoints, llms.txt, per-section llms.txt, og images, robots.txt, 404
 └── styles/              # globals.css (tokens), prose.css (article typography)
 ```
@@ -75,7 +76,7 @@ The split follows the OAuth 2.0 page on oauth.net (`public/2/index.php` in aaron
 ## Writing content
 
 - The file path is the URL: `grant-types/authorization-code.mdx` → `/grant-types/authorization-code/`. Once published, don't rename or move files without adding redirects.
-- Frontmatter: `title` (required; it renders as the H1, so don't repeat it in the body), `description`, `sidebar.order`, `sidebar.label` (shorter sidebar text). There is no central nav file.
+- Frontmatter: `title` (required; it renders as the H1, so don't repeat it in the body), `description`, `sidebar.order`, `sidebar.label` (shorter sidebar text). Optional `datePublished` overrides the `TechArticle` JSON-LD publish date (default: when git first added the file). There is no central nav file.
 - Write in 台灣正體中文 with Taiwan terminology (e.g. 伺服器、用戶端、預設、程式碼、資訊安全; not 服务器、客户端、默认、代码). Put a space between CJK and Latin/digits (`bun run fix:text` applies it).
 - **Terminology** (provisional). Keep protocol identifiers in English and in code: `grant_type`, `response_type`, `code_verifier`, `redirect_uri`, error codes, header and parameter names. For concepts, give the Chinese term with the English in parentheses on first use in each article, e.g. 授權伺服器（Authorization Server）, then use either consistently. The term list in `getting-started/glossary.mdx` is the source of truth; add new terms there instead of inventing per-article translations. Baseline choices:
   - Authorization Server → 授權伺服器; Resource Server → 資源伺服器; Client → 用戶端; Resource Owner → 資源擁有者
