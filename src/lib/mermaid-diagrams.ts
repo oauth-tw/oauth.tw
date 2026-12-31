@@ -1,4 +1,4 @@
-import { render, type RenderOptions } from "pele";
+import { detectType, render, type DiagramType, type RenderOptions } from "pele";
 
 // Sarasa Mono TC is strictly two-column: Latin is half an em, CJK and
 // full-width punctuation a full em. Measuring by that rule sizes boxes
@@ -11,6 +11,11 @@ const measurer: NonNullable<RenderOptions["measurer"]> = {
     [...text].reduce((sum, ch) => sum + (WIDE.test(ch) ? size : size / 2), 0),
 };
 
+const DIAGRAM_LABELS: Partial<Record<DiagramType, string>> = {
+  sequence: "時序圖",
+  flowchart: "流程圖",
+};
+
 /** Renders ```mermaid fences to inline SVG with pele. A syntax error fails the build. */
 export const mermaidDiagrams = {
   name: "mermaid-diagrams",
@@ -20,21 +25,32 @@ export const mermaidDiagrams = {
   ) {
     if (node.lang !== "mermaid") return;
 
-    const { svg } = render(node.value, {
+    const detected = detectType(node.value);
+    const isFlowchart = detected === "flowchart";
+
+    const { svg, type } = render(node.value, {
       measurer,
       // Keep the natural size; narrow screens scroll the wrapper instead of
       // shrinking the text until it is unreadable.
       responsive: false,
-      fontSize: 14,
-      padding: 8,
+      fontSize: isFlowchart ? 12.5 : 14,
+      padding: isFlowchart ? 6 : 8,
+      config: isFlowchart
+        ? { flowchart: { rankSpacing: 15, nodeSpacing: 14 } }
+        : undefined,
       // pele prefixes element ids with this, so it must differ per diagram.
       idPrefix: `d${hash(node.value)}`,
     });
 
+    // When a diagram provides `accTitle`, pele emits `<title>` + `aria-labelledby`
+    // on the inner `<svg>`, so keep the outer group label to the diagram type to
+    // avoid announcing the exact same title twice.
+    const label = DIAGRAM_LABELS[type] ?? "圖表";
+
     ctx.replaceNode(
       node as never,
       {
-        raw: `<div class="nb-diagram" role="group" aria-label="時序圖" tabindex="0">${svg}</div>`,
+        raw: `<div class="nb-diagram" role="group" aria-label="${label}" tabindex="0">${svg}</div>`,
         mdxExpressions: false,
       } as never
     );
