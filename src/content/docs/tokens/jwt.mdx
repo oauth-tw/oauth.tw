@@ -129,6 +129,8 @@ HMAC 的密鑰要有足夠的熵。人類記得住的密碼<strong>不得（MUST
 
 JWT 讓接收者不必詢問簽發者就能驗證，代價是**簽出去之後很難收回**：到期之前，只做本地驗證的接收者不會知道它已經被撤銷。壽命要短；需要即時撤銷時，考慮不透明權杖搭配[內省](/tokens/token-introspection/)。
 
+開發與除錯時若需解碼 JWT 或檢視遠端 JWKS，建議優先使用本機離線 CLI 工具（切勿將正式環境權杖或私密金鑰貼入公開網頁工具），詳見 [OAuth／OIDC 除錯、CLI 與合規測試工具](/specs/tools/)。
+
 ## 參考資料
 
 - [RFC 7519: JSON Web Token (JWT)](https://www.rfc-editor.org/rfc/rfc7519)

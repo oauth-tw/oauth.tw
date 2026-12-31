@@ -243,6 +243,7 @@ Pragma: no-cache
 
 - **適合繼續使用 DCR（RFC 7591）的情境**：受控生態系中搭配 Initial Access Token 或受信任的 Software Statement（如開放銀行目錄）、[原生應用程式](/app-types/native-apps/)需要為每個裝置實例配發個別憑證、用戶端沒有穩定的公開 HTTPS 網域，或是授權伺服器處於禁止對外發起 HTTP 請求的封閉網路。
 - **適合評估 [Client ID Metadata Document（CIMD）](/ai/client-id-metadata-document/)的情境**：開放生態系中不希望對所有人敞開無驗證的註冊端點、用戶端本身擁有穩定的公開 HTTPS 網域，且授權伺服器希望避免長期儲存與清理海量未知用戶端的註冊紀錄，並以網域名稱作為同意畫面的直覺信任依據。
+- **適合評估 [OpenID Federation 1.0](/related/openid-federation/) 的情境**：具共同治理主體（Trust Anchor）的大規模跨組織聯盟（如學術聯盟、政府跨機關 SSO 或義大利 IT-Wallet 等國家數位錢包），需要以多層加密簽章信任鏈與統一 Metadata Policy 支援自動註冊或聯邦顯式註冊。
 
 關於兩者的完整對照，請參閱 [Client ID Metadata Document 與動態用戶端註冊的取捨](/ai/client-id-metadata-document/)。
 
