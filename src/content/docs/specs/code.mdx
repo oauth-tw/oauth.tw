@@ -9,7 +9,11 @@ sidebar:
 
 <Aside type="note" title="收錄原則與維護狀態說明">
 
-本頁僅收錄截至 2026 年 12 月經查證仍持續維護、未封存（archived）且未宣告棄用之專案；原 `oauth.net/code/` 清單中部分已停止維護的套件並未列入。
+本頁僅收錄截至 2026 年 12 月經查證仍在維護的專案；原 `oauth.net/code/` 清單中部分已停止維護的套件並未列入。開源專案的判定標準如下：
+
+- 儲存庫未封存（archived），專案未宣告棄用。
+- 預設分支在查證前 12 個月內有 commit。
+- 超過兩年沒有發布正式版本、但符合前兩項者仍收錄，並在該列註明最後一次 release 的日期。
 
 所有表格皆依字母順序中立呈現，不構成安全背書。導入正式環境前，仍須自行確認版本支援生命週期、開源授權條款、安全公告紀錄與實際需求的相容性。
 
@@ -106,11 +110,11 @@ sidebar:
 
 ### 行動裝置（iOS / Android / 跨平台）
 
-| 函式庫                                                             | 定位              | 授權與說明                                                                                                                                                |
-| ------------------------------------------------------------------ | ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [AppAuth for Android](https://github.com/openid/AppAuth-Android)   | Android 用戶端    | Apache-2.0；OpenID Foundation 維護，透過 Chrome Custom Tabs 與 PKCE 落實 [RFC 8252](/app-types/native-apps/)（最後一次 release 為 0.11.1，2021 年 12 月） |
-| [AppAuth for iOS and macOS](https://github.com/openid/AppAuth-iOS) | iOS／macOS 用戶端 | Apache-2.0；OpenID Foundation 維護，透過 `ASWebAuthenticationSession` 與 PKCE 落實 [RFC 8252](/app-types/native-apps/)                                    |
-| [flutter_appauth](https://github.com/MaikuB/flutter_appauth)       | Flutter 封裝      | BSD-3-Clause；在 Flutter 中橋接 AppAuth for iOS 與 AppAuth for Android 的社群維護套件                                                                     |
+| 函式庫                                                             | 定位              | 授權與說明                                                                                                                                                                                                                                |
+| ------------------------------------------------------------------ | ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [AppAuth for Android](https://github.com/openid/AppAuth-Android)   | Android 用戶端    | Apache-2.0；OpenID Foundation 旗下專案，透過 Chrome Custom Tabs 與 PKCE 落實 [RFC 8252](/app-types/native-apps/)（最後一次 release 為 0.11.1，2021 年 12 月；[尚未支援 Auth Tab](https://github.com/openid/AppAuth-Android/issues/1128)） |
+| [AppAuth for iOS and macOS](https://github.com/openid/AppAuth-iOS) | iOS／macOS 用戶端 | Apache-2.0；OpenID Foundation 維護，透過 `ASWebAuthenticationSession` 與 PKCE 落實 [RFC 8252](/app-types/native-apps/)                                                                                                                    |
+| [flutter_appauth](https://github.com/MaikuB/flutter_appauth)       | Flutter 封裝      | BSD-3-Clause；在 Flutter 中橋接 AppAuth for iOS 與 AppAuth for Android 的社群維護套件                                                                                                                                                     |
 
 ## 反向代理與閘道層（Reverse Proxy / Gateway）
 
