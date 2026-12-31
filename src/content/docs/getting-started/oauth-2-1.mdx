@@ -26,22 +26,22 @@ OAuth 2.0（RFC 6749）於 2012 年 10 月發布。在隨後的十多年間，We
 
 根據 [`draft-ietf-oauth-v2-1-18` §10（Differences from OAuth 2.0）](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-18#section-10)，OAuth 2.1 相較於 OAuth 2.0 的主要變更如下：
 
-| 項目                          | OAuth 2.0（RFC 6749 / RFC 6750）                                  | OAuth 2.1（`draft-ietf-oauth-v2-1-18`）                                                 |
-| ----------------------------- | ----------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
-| **PKCE**                      | 核心未包含；RFC 7636 最初僅針對公開用戶端                         | 所有使用授權碼流程的用戶端**一律強制使用 PKCE**，且移除 `plain` 方法（必須支援 `S256`） |
-| **Redirect URI 比對**         | 允許部分比對或路徑前綴比對                                        | **必須使用精確字串比對**（原生應用 Loopback 介面的埠號除外）                            |
-| **Implicit 授權類型**         | 定義 `response_type=token` 供瀏覽器端應用使用                     | **完全移除**（依 RFC 9700 §2.1.2）                                                      |
-| **Password 授權類型**         | 定義 Resource Owner Password Credentials（`grant_type=password`） | **完全移除**（依 RFC 9700 §2.4）                                                        |
-| **URI Query 傳遞權杖**        | RFC 6750 §2.3 允許在 URL query string 傳遞 `access_token`         | **完全移除**（依 RFC 9700 §4.3.2）                                                      |
-| **存取權杖的字元**            | 任意可見 ASCII 字元                                               | 限用 HTTP 的 `token68` 語法                                                             |
-| **公開用戶端的更新權杖**      | 無強制綁定或輪替要求                                              | **必須為綁定發送者（Sender-Constrained）或單次使用（One-Time-Use / Rotation）**         |
-| **權杖端點的 `redirect_uri`** | 授權碼換取權杖時若授權請求有帶 `redirect_uri` 則必須重送          | **移除權杖請求中的 `redirect_uri` 參數**（改由 PKCE 防止注入攻擊）                      |
-| **用戶端密鑰傳遞方式**        | 強制支援 `client_secret_basic`，不建議使用 `client_secret_post`   | 授權伺服器**必須支援請求本體傳遞（`client_secret_post`）**，Basic 改為選用              |
-| **用戶端類型定義**            | 依「是否有能力安全保管憑證」定義                                  | 簡化為依「是否在授權伺服器配置了憑證」定義                                              |
+| 項目                          | OAuth 2.0（RFC 6749 / RFC 6750）                                  | OAuth 2.1（`draft-ietf-oauth-v2-1-18`）                                                     |
+| ----------------------------- | ----------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| **PKCE**                      | 核心未包含；RFC 7636 最初僅針對公開用戶端                         | 授權碼流程**原則上強制使用 PKCE**（例外見下方說明），且移除 `plain` 方法（必須支援 `S256`） |
+| **Redirect URI 比對**         | 允許部分比對或路徑前綴比對                                        | **必須使用精確字串比對**（原生應用 Loopback 介面的埠號除外）                                |
+| **Implicit 授權類型**         | 定義 `response_type=token` 供瀏覽器端應用使用                     | **完全移除**（依 RFC 9700 §2.1.2）                                                          |
+| **Password 授權類型**         | 定義 Resource Owner Password Credentials（`grant_type=password`） | **完全移除**（依 RFC 9700 §2.4）                                                            |
+| **URI Query 傳遞權杖**        | RFC 6750 §2.3 允許在 URL query string 傳遞 `access_token`         | **完全移除**（依 RFC 9700 §4.3.2）                                                          |
+| **存取權杖的字元**            | 任意可見 ASCII 字元                                               | 限用 HTTP 的 `token68` 語法                                                                 |
+| **公開用戶端的更新權杖**      | 無強制綁定或輪替要求                                              | **必須為綁定發送者（Sender-Constrained）或單次使用（One-Time-Use / Rotation）**             |
+| **權杖端點的 `redirect_uri`** | 授權碼換取權杖時若授權請求有帶 `redirect_uri` 則必須重送          | **移除權杖請求中的 `redirect_uri` 參數**（改由 PKCE 防止注入攻擊）                          |
+| **用戶端密鑰傳遞方式**        | 強制支援 `client_secret_basic`，不建議使用 `client_secret_post`   | 授權伺服器**必須支援請求本體傳遞（`client_secret_post`）**，Basic 改為選用                  |
+| **用戶端類型定義**            | 依「是否有能力安全保管憑證」定義                                  | 簡化為依「是否在授權伺服器配置了憑證」定義                                                  |
 
-### 1. 全面強制使用 PKCE（並移除 `plain`）
+### 1. 原則上強制使用 PKCE（並移除 `plain`）
 
-在 OAuth 2.1 中，PKCE（[RFC 7636](https://www.rfc-editor.org/rfc/rfc7636)）直接內建於授權碼流程（[`draft-ietf-oauth-v2-1-18` §4.1](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-18#section-4.1)）。無論是[公開用戶端還是機密用戶端](/getting-started/client-types/)，發起授權請求時都必須帶上 `code_challenge` 與 `code_challenge_method`，並在換取權杖時帶上 `code_verifier`。此外，安全性不足的 `plain` 挑戰方法已被移除（§7.5.2），必須使用 `S256`。
+在 OAuth 2.1 中，PKCE（[RFC 7636](https://www.rfc-editor.org/rfc/rfc7636)）直接內建於授權碼流程（[`draft-ietf-oauth-v2-1-18` §4.1](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-18#section-4.1)）。用戶端<strong>必須（REQUIRED）</strong>在授權請求帶上 `code_challenge` 與 `code_challenge_method`，並在換取權杖時帶上 `code_verifier`，授權伺服器也<strong>必須（MUST）</strong>強制執行。唯一的例外是同時符合兩個條件：用戶端是[機密用戶端](/getting-started/client-types/)，且授權伺服器在該次部署與請求中能合理確信它正確實作了 OpenID Connect 的 `nonce` 機制；即使如此，使用 PKCE 仍是<strong>建議（RECOMMENDED）</strong>的做法（[§7.5.1.1](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-18#section-7.5.1.1)）。公開用戶端沒有例外。此外，安全性不足的 `plain` 挑戰方法已被移除（§7.5.2），必須使用 `S256`。
 
 ### 2. 重新導向 URI 必須精確字串比對
 
