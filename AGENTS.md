@@ -46,7 +46,8 @@ src/
 │   └── partials/*.mdx         # used via <Render file="..." />
 ├── content.config.ts    # docsCollection() (+ optional `audience: human`) and partialsCollection()
 ├── layouts/             # BaseLayout (head, fonts, ClientRouter, GA, AgentDirective), DocsLayout (sidebar/TOC)
-├── lib/                 # cn, llms-disclaimer (unofficial notice in llms.txt), sitemap-lastmod, mermaid-diagrams
+├── lib/                 # cn, llms-disclaimer (unofficial notice in llms.txt), sitemap-lastmod, mermaid-diagrams,
+│                        # structured-data (extra JSON-LD), git-date-published
 ├── pages/               # [...slug] page + .md/.mdx endpoints, llms.txt, per-section llms.txt, og images, robots.txt, 404
 └── styles/              # globals.css (tokens), prose.css (article typography)
 ```
@@ -95,6 +96,7 @@ The split follows the OAuth 2.0 page on oauth.net (`public/2/index.php` in aaron
 - Code samples: keep them minimal and runnable, use `https://example.com`-style hosts and obviously fake secrets (`s3cr3t`, `client_id=example-app`). Use `http` code blocks for raw HTTP requests/responses and keep long URLs readable by splitting query parameters across lines with an explanation, not in a single line that scrolls.
 - Internal links are root-relative with a trailing slash: `[PKCE](/security/pkce/)`. `lint:docs` fails on broken ones.
 - MDX components are PascalCase. Register a component in `src/components.ts` to use it without an import. Partials go through `<Render file="<slug>" />`; never import `.mdx` directly.
+- Optional frontmatter `datePublished` overrides the `TechArticle` JSON-LD publish date (default: when git first added the file).
 - Icons: `<Icon name="ph:<glyph>" class="w-4 h-4" />` from `@cloudflare/nimbus-docs/components/Icon.astro` (Phosphor glyphs).
 - Markdown is processed by Sätteri, not unified: remark/rehype plugins don't run. Extend via `markdown.mdastPlugins` / `markdown.hastPlugins` in `astro.config.ts` (`tableScroll()` is wired, as in tailscale.tw).
 - Diagrams (flows between client, browser, authorization server and resource server) are Mermaid `sequenceDiagram` blocks in ```` ```mermaid ```` fences, so they stay diffable. `src/lib/mermaid-diagrams.ts` renders them to inline SVG at build time with [`pele`](https://github.com/obsidianmd/pele) (pinned version; no client script), and a syntax error fails the build. The `.md` endpoints keep the Mermaid source.

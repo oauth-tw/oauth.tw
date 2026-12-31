@@ -13,9 +13,14 @@ import Footer from "@/components/Footer.astro";
 import { SearchDialog } from "@/components/ui/search";
 import NimbusHead from "@cloudflare/nimbus-docs/components/NimbusHead.astro";
 import WebMCP from "@/components/WebMCP.astro";
-import type { BasePageProps } from "@cloudflare/nimbus-docs/types";
+import type { BasePageProps, Breadcrumb } from "@cloudflare/nimbus-docs/types";
+import { buildPageJsonLd } from "@/lib/structured-data";
 
-type Props = BasePageProps;
+type Props = BasePageProps & {
+  breadcrumbs?: Breadcrumb[];
+  datePublished?: Date;
+  isArticle?: boolean;
+};
 
 const {
   title,
@@ -29,6 +34,9 @@ const {
   entryId,
   apiVersion,
   coordinate,
+  breadcrumbs,
+  datePublished,
+  isArticle = false,
 } = Astro.props;
 
 const lang = config.locale ?? "en";
@@ -61,6 +69,50 @@ const resolvedMarkdownUrl =
   basedMarkdownUrl && Astro.site
     ? new URL(basedMarkdownUrl, Astro.site).href
     : basedMarkdownUrl;
+
+// 內頁的 OG 圖（src/pages/og/[...slug].ts）印的是該頁標題，alt 直接用標題
+// 以符合圖片實際文字；首頁與無自訂 socialImage 的頁面（如 404 用 /og.png）
+// 留空，讓 NimbusHead 退回 config.socialImageAlt。
+const routeKey = (path: string) => path.replace(/\/+$/, "") || "/";
+const barePath = Astro.url.pathname
+  .replace(/(?:\/index)?\.html$/, "")
+  .replace(/\/+$/, "");
+const pagePath = barePath === "" ? "/" : `${barePath}/`;
+const isHomePage = routeKey(pagePath) === routeKey(withBase("/", baseUrl));
+const socialImageAlt = !isHomePage && socialImage ? title : undefined;
+// 與 NimbusHead 一致：`head` 裡指定的 canonical 優先於頁面網址。
+const authoredCanonical = [...(config.head ?? []), ...pageHead]
+  .filter(el => el.tag === "link" && el.attrs?.rel === "canonical")
+  .map(el => el.attrs?.href)
+  .filter(href => typeof href === "string" && href !== "")
+  .at(-1) as string | undefined;
+const canonical = Astro.site
+  ? new URL(
+      authoredCanonical ? withBase(authoredCanonical, baseUrl) : pagePath,
+      Astro.site
+    ).href
+  : null;
+const resolvedImageUrl =
+  socialImage && Astro.site
+    ? new URL(withBase(socialImage, baseUrl), Astro.site).href
+    : null;
+// 補 NimbusHead 沒有輸出的節點（Organization／BreadcrumbList／TechArticle）。
+const pageJsonLd = buildPageJsonLd({
+  site: Astro.site,
+  baseUrl,
+  siteTitle: config.title,
+  siteGithub: config.github,
+  lang,
+  canonical,
+  isHomePage,
+  isArticle,
+  title,
+  description: description ?? config.description,
+  imageUrl: resolvedImageUrl,
+  datePublished,
+  dateModified: lastUpdated,
+  breadcrumbs,
+});
 ---
 
 <!doctype html>
@@ -130,6 +182,7 @@ const resolvedMarkdownUrl =
       noindex={noindex}
       markdownUrl={markdownUrl}
       socialImage={socialImage}
+      socialImageAlt={socialImageAlt}
       lastUpdated={lastUpdated}
       head={pageHead}
       collection={collection}
@@ -137,6 +190,13 @@ const resolvedMarkdownUrl =
       apiVersion={apiVersion}
       coordinate={coordinate}
     />
+    {pageJsonLd && (
+      <script
+        is:inline
+        type="application/ld+json"
+        set:html={JSON.stringify(pageJsonLd).replaceAll("<", "\\u003c")}
+      />
+    )}
     <ClientRouter />
 
     <!-- Google Analytics (gtag), rendered only when gaId is set. page_view is
