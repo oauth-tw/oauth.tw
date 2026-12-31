@@ -242,6 +242,7 @@ Client ID Metadata Document 是一份 JSON（[RFC 8259](https://www.rfc-editor.o
 - **優先考慮 DCR（RFC 7591）的情境**：[原生應用程式](/app-types/native-apps/)需要為每一個安裝實例動態配發專屬憑證、用戶端無法維持公開 HTTPS 網址，或是授權伺服器位於嚴格禁止對外發起 HTTP 請求的隔離網路環境。
 - **本機開發的折衷方案**：當授權伺服器要求嚴格的 `redirect_uris` 限制（如同源限制）使開發者難以在 `localhost` 測試 CIMD 時，草案附錄 A 建議授權伺服器可提供開發專用的 **CIMD Service**，代為發放測試用 Client Identifier URL，並在信任層級上與正式自管網域的用戶端明確區隔（[§10.13](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-client-id-metadata-document-03#section-10.13)、[附錄 A](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-client-id-metadata-document-03#appendix-A)）。
 - **雙方已有合作關係**：若用戶端數量有限或屬企業內部整合，傳統的預先註冊（或依 [§9.2](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-client-id-metadata-document-03#section-9.2) 預先註冊 Client Identifier URL）仍是可控性最高、攻擊面最小的選擇。
+- **需要共同治理機構與加密背書的大型聯盟**：若網域自我宣告不足以建立信任，且生態系具備共同信任錨點（Trust Anchor）並要求統一安全政策與合規標章，請評估 [OpenID Federation 1.0](/related/openid-federation/)。
 
 ## 參考資料
 
