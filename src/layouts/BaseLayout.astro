@@ -74,14 +74,24 @@ const resolvedMarkdownUrl =
 // 以符合圖片實際文字；首頁與無自訂 socialImage 的頁面（如 404 用 /og.png）
 // 留空，讓 NimbusHead 退回 config.socialImageAlt。
 const routeKey = (path: string) => path.replace(/\/+$/, "") || "/";
-const isHomePage =
-  routeKey(Astro.url.pathname) === routeKey(withBase("/", baseUrl));
-const socialImageAlt = !isHomePage && socialImage ? title : undefined;
 const barePath = Astro.url.pathname
   .replace(/(?:\/index)?\.html$/, "")
   .replace(/\/+$/, "");
 const pagePath = barePath === "" ? "/" : `${barePath}/`;
-const canonical = Astro.site ? new URL(pagePath, Astro.site).href : null;
+const isHomePage = routeKey(pagePath) === routeKey(withBase("/", baseUrl));
+const socialImageAlt = !isHomePage && socialImage ? title : undefined;
+// 與 NimbusHead 一致：`head` 裡指定的 canonical 優先於頁面網址。
+const authoredCanonical = [...(config.head ?? []), ...pageHead]
+  .filter(el => el.tag === "link" && el.attrs?.rel === "canonical")
+  .map(el => el.attrs?.href)
+  .filter(href => typeof href === "string" && href !== "")
+  .at(-1) as string | undefined;
+const canonical = Astro.site
+  ? new URL(
+      authoredCanonical ? withBase(authoredCanonical, baseUrl) : pagePath,
+      Astro.site
+    ).href
+  : null;
 const resolvedImageUrl =
   socialImage && Astro.site
     ? new URL(withBase(socialImage, baseUrl), Astro.site).href

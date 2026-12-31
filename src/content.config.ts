@@ -16,7 +16,12 @@ export const collections = {
         audience: z.literal("human").optional(),
         // Overrides the TechArticle JSON-LD `datePublished`; without it the
         // date the file was first added in git is used.
-        datePublished: z.coerce.date().optional(),
+        // A bare `datePublished:` is YAML null, which `z.coerce.date()` alone
+        // would turn into 1970-01-01.
+        datePublished: z.preprocess(
+          value => value ?? undefined,
+          z.coerce.date().optional()
+        ),
       },
     })
   ),

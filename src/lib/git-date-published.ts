@@ -31,7 +31,11 @@ function buildGitDatePublished(): Map<string, Date> {
       ],
       { encoding: "utf8", windowsHide: true, maxBuffer: 64 * 1024 * 1024 }
     );
-  } catch {
+  } catch (error) {
+    console.warn(
+      "[git-date-published] git log 失敗，TechArticle 不會有 datePublished：",
+      error
+    );
     return new Map();
   }
 
