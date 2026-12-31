@@ -204,6 +204,8 @@ OpenID Connect Core 1.0 [§5](https://openid.net/specs/openid-connect-core-1_0.h
 }
 ```
 
+若系統屬於金融開戶（eKYC）或高法遵場景，需要同時取得聲明的實名查驗脈絡與證件證據，可透過 [OpenID Connect for Identity Assurance 1.0](/oidc/identity-assurance/) 在 `claims` 參數中請求 `verified_claims`。
+
 ## Implicit Flow 與 Hybrid Flow 的現況
 
 OpenID Connect Core 1.0 [§3](https://openid.net/specs/openid-connect-core-1_0.html#Authentication) 原本依 `response_type` 定義了六種組合，分別對應 Authorization Code、Implicit（[§3.2](https://openid.net/specs/openid-connect-core-1_0.html#ImplicitFlowAuth)）與 Hybrid（[§3.3](https://openid.net/specs/openid-connect-core-1_0.html#HybridFlowAuth)）三種流程（純 OAuth 2.0 的 `response_type=token` 不會核發 ID Token，因此不屬於 OIDC）：
