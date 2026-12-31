@@ -229,7 +229,7 @@ Pragma: no-cache
 
 RFC 7591 係自 [OpenID Connect Dynamic Client Registration 1.0（incorporating errata set 2，2023 年 12 月 15 日）](https://openid.net/specs/openid-connect-registration-1_0.html)抽離並通用化而來，兩者共用相同的註冊端點請求／回應模型與基礎用戶端 metadata，但 OIDC Dynamic Client Registration 1.0 [§2](https://openid.net/specs/openid-connect-registration-1_0.html#ClientMetadata) 額外定義了一組 OIDC 專屬的用戶端中繼資料：
 
-- **ID Token 與 UserInfo 簽章／加密演算法**：透過 `id_token_signed_response_alg`、`id_token_encrypted_response_alg`／`enc` 與 `userinfo_signed_response_alg` 等欄位，讓依賴方宣告期望 OP 簽發 [ID Token](/oidc/id-token/) 與 [UserInfo](/oidc/userinfo/) 回應時採用的 JOSE 演算法。
+- **ID Token 與 UserInfo 簽章／加密演算法**：透過 `id_token_signed_response_alg`、`id_token_encrypted_response_alg`／`id_token_encrypted_response_enc` 與 `userinfo_signed_response_alg` 等欄位，讓依賴方宣告期望 OP 簽發 [ID Token](/oidc/id-token/) 與 [UserInfo](/oidc/userinfo/) 回應時採用的 JOSE 演算法。
 - **主體識別碼與應用型態**：`subject_type`（`public` 或 `pairwise`）與 `sector_identifier_uri` 用於控制跨依賴方不可關聯的成對主體識別碼（Pairwise Subject Identifier）；`application_type`（`web` 或 `native`，預設 `web`）則決定 OP 對 `redirect_uris` 所套用的安全檢查規則。
 - **第三方啟動登入與驗證時效**：`initiate_login_uri` 指定供 OP 或入口網站主動啟動登入的 HTTPS 網址；`default_max_age` 與 `require_auth_time` 則分別設定該依賴方的預設驗證時效上限，以及是否一律要求 ID Token 回傳 `auth_time` 聲明。
 - **單一登出延伸欄位**：若環境同時支援 [OIDC 登出機制與工作階段管理](/oidc/logout-and-sessions/)，可依 [Front-Channel Logout 1.0](https://openid.net/specs/openid-connect-frontchannel-1_0.html) 與 [Back-Channel Logout 1.0](https://openid.net/specs/openid-connect-backchannel-1_0.html) 在註冊請求中額外登記 `frontchannel_logout_uri`、`backchannel_logout_uri` 等端點欄位。
