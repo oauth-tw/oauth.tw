@@ -160,5 +160,6 @@ sidebar:
 | Selective Disclosure JWT (SD-JWT)                   | SD-JWT                              | 支援持有者選擇性揭露個別聲明並維持簽發者簽章完整性的 JWT 格式，RFC 9901                                                                                  |
 | Key Binding JWT (KB-JWT)                            | Key Binding JWT（KB-JWT）           | SD-JWT 持有者以對應 `cnf` 公鑰之私密金鑰簽署、透過 `sd_hash` 綁定本次出示內容的防轉傳 JWT（`typ: kb+jwt`），RFC 9901 §4.3                                |
 | Token Status List (TSL)                             | Token Status List（TSL）            | 以 ZLIB／DEFLATE 壓縮位元陣列清單提供可快取自含型權杖撤銷與暫停狀態查詢的標準機制，RFC 10100                                                             |
+| Grant Management                                    | Grant Management                    | OpenID Foundation FAPI 工作小組制定的 OAuth 2.0 擴充，透過 `grant_id`、`grant_management_action` 與 Grant Management Endpoint 讓機密用戶端顯式管理授權   |
 | Client-Initiated Backchannel Authentication (CIBA)  | CIBA（用戶端發起後端通道驗證）      | OpenID Connect 解耦式後端通道驗證流程，由用戶端直接向 OP 發起並於使用者驗證裝置完成核准，對應 `urn:openid:params:grant-type:ciba`                        |
 | Binding Message                                     | 綁定訊息（`binding_message`）       | CIBA 流程中同時顯示於消費裝置與驗證裝置的人類可讀互鎖字串，供使用者核對交易一致性，CIBA Core 1.0 §7.1                                                    |
