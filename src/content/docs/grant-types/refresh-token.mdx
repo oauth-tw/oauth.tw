@@ -12,7 +12,7 @@ sidebar:
 Token）過期或失效時，**不需要終端使用者再次介入操作**，即可向授權伺服器換取一張新的存取權杖（[RFC
 6749 §1.5](https://www.rfc-editor.org/rfc/rfc6749#section-1.5)）。
 
-本文聚焦在向權杖端點發起 `grant_type=refresh_token` 的協定請求流程與規範要求。
+已取得更新權杖的用戶端，向權杖端點送出 `grant_type=refresh_token` 請求，通過授權伺服器的驗證（含必要的用戶端認證）後即可換得新的存取權杖。公開用戶端（Public Client）的更新權杖另有要求：授權伺服器<strong>必須（MUST）</strong>採用綁定發送者或單次使用輪替其中一種防護（[RFC 9700 §4.14.2](https://www.rfc-editor.org/rfc/rfc9700#section-4.14.2)）。
 
 ## 為什麼需要更新權杖流程？
 
