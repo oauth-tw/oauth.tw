@@ -33,40 +33,29 @@ export const mermaidDiagrams = {
       // Keep the natural size; narrow screens scroll the wrapper instead of
       // shrinking the text until it is unreadable.
       responsive: false,
-      fontSize: isFlowchart ? 13 : 14,
-      padding: 8,
+      fontSize: isFlowchart ? 12.5 : 14,
+      padding: isFlowchart ? 6 : 8,
       config: isFlowchart
-        ? { flowchart: { rankSpacing: 18, nodeSpacing: 14 } }
+        ? { flowchart: { rankSpacing: 15, nodeSpacing: 14 } }
         : undefined,
       // pele prefixes element ids with this, so it must differ per diagram.
       idPrefix: `d${hash(node.value)}`,
     });
 
-    const label = extractAccTitle(node.value) ?? DIAGRAM_LABELS[type] ?? "圖表";
+    // When a diagram provides `accTitle`, pele emits `<title>` + `aria-labelledby`
+    // on the inner `<svg>`, so keep the outer group label to the diagram type to
+    // avoid announcing the exact same title twice.
+    const label = DIAGRAM_LABELS[type] ?? "圖表";
 
     ctx.replaceNode(
       node as never,
       {
-        raw: `<div class="nb-diagram" role="group" aria-label="${escapeAttr(label)}" tabindex="0">${svg}</div>`,
+        raw: `<div class="nb-diagram" role="group" aria-label="${label}" tabindex="0">${svg}</div>`,
         mdxExpressions: false,
       } as never
     );
   },
 };
-
-function extractAccTitle(source: string): string | undefined {
-  const match = source.match(/^\s*accTitle\s*:\s*(.+)$/m);
-  const title = match?.[1]?.trim();
-  return title || undefined;
-}
-
-function escapeAttr(text: string): string {
-  return text
-    .replaceAll("&", "&amp;")
-    .replaceAll('"', "&quot;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;");
-}
 
 function hash(text: string): string {
   let h = 5381;

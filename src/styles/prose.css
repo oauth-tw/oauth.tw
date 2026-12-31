@@ -453,6 +453,14 @@
 .docs-content
   .nb-diagram
   svg.pele-flowchart
+  .pele-node.clickable:hover
+  .pele-label {
+  fill: var(--nb-heading);
+}
+
+.docs-content
+  .nb-diagram
+  svg.pele-flowchart
   .pele-node.clickable
   a:focus-visible
   rect {
@@ -465,10 +473,6 @@
   stroke-dasharray: 4 3;
 }
 
-.docs-content .nb-diagram svg.pele-flowchart .pele-node.draft:hover rect {
-  fill: var(--nb-selected);
-}
-
 .docs-content .nb-diagram svg.pele-flowchart .pele-node.obsolete rect {
   fill: var(--nb-muted);
   stroke: var(--nb-muted-foreground);
@@ -476,9 +480,5 @@
 }
 
 .docs-content .nb-diagram svg.pele-flowchart .pele-node.obsolete .pele-label {
-  fill: var(--nb-muted-foreground);
-}
-
-.docs-content .nb-diagram svg.pele-flowchart .pele-node.obsolete:hover rect {
-  fill: var(--nb-selected);
+  fill: var(--nb-foreground);
 }

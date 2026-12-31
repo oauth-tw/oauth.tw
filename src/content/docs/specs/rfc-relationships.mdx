@@ -6,13 +6,13 @@ sidebar:
   label: RFC 關係圖
 ---
 
-> 本文之所有更新（`Updates`）與取代（`Obsoletes`）關係均查證自 [RFC Editor](https://www.rfc-editor.org/) 索引，技術基礎關係查證自各 RFC 正式文件之 Normative References 章節（開頭導讀範例另查證 [OpenID Connect Core 1.0 §17.1](https://openid.net/specs/openid-connect-core-1_0.html)）；收錄之網際網路草案（Internet-Draft）依據 `draft-ietf-oauth-v2-1-18`、`draft-ietf-oauth-rfc8725bis-10` 與 `draft-ietf-oauth-client-id-metadata-document-03`，查證自 [IETF Datatracker](https://datatracker.ietf.org/)。內容查證於 2026 年 12 月。
+> 本文之所有更新（`Updates`）與取代（`Obsoletes`）關係均查證自 [RFC Editor](https://www.rfc-editor.org/) 索引，技術基礎關係查證自各 RFC 正式文件之 Normative References 章節（開頭導讀範例另查證 [OpenID Connect Core 1.0 §19.1](https://openid.net/specs/openid-connect-core-1_0.html#rfc.references1)）；收錄之網際網路草案（Internet-Draft）依據 `draft-ietf-oauth-v2-1-18`、`draft-ietf-oauth-rfc8725bis-10` 與 `draft-ietf-oauth-client-id-metadata-document-03`，查證自 [IETF Datatracker](https://datatracker.ietf.org/)。內容查證於 2026 年 12 月。
 
-OAuth 2.0 的規格並不是各自獨立的文件，而是層層疊加的標準家族：新的授權擴充沿用核心框架的端點與參數，安全最佳實務修補早期條文，權杖與用戶端認證規格則大量建立在 JOSE／JWT 之上。相對於以表格逐條列出的 [RFC 與草案對照表](/specs/rfcs/)，本頁將核心 IETF RFC 依主題拆成數張小圖，協助從依賴脈絡讀懂規格之間的關聯。
+OAuth 2.0 的規格並不是各自獨立的文件，而是層層疊加的標準家族：新的授權擴充沿用核心框架的端點與參數，安全最佳實務修補早期條文，權杖與用戶端（Client）認證規格則大量建立在 JOSE／JWT 之上。相對於以表格逐條列出的 [RFC 與草案對照表](/specs/rfcs/)，本頁將核心 IETF RFC 依主題拆成數張小圖，協助從依賴脈絡讀懂規格之間的關聯。
 
 ## 圖例與取捨標準
 
-所有關係圖統一採用**由右向左**的箭頭方向：較新或較上層的規格位在右側，箭頭指向它所依據、更新或取代的基礎規格（位在左側）。舉個跨層依賴的例子：OpenID Connect Core 1.0 建立在 OAuth 2.0（RFC 6749）與 JWT（RFC 7519）之上；RFC 7519 又建立在 JWS（RFC 7515）、JWE（RFC 7516）與 JWA（RFC 7518）之上；而這三份規格又以 JWK（RFC 7517）作為金鑰表示基礎（下圖僅作讀法示範，後續各節聚焦於 IETF RFC，不另涵蓋 OpenID Foundation 規格家族）。
+所有關係圖統一採用**由右向左**的箭頭方向：較新或較上層的規格位在右側，箭頭指向它所依據、更新或取代的基礎規格（位在左側）。舉個跨層依賴的例子：OpenID Connect Core 1.0 建立在 OAuth 2.0（RFC 6749）與 JWT（RFC 7519）之上；RFC 7519 又建立在 JWS（RFC 7515）、JWE（RFC 7516）與 JWA（RFC 7518）之上；而這三份規格又以 JWK（RFC 7517）作為金鑰表示基礎（下圖僅作讀法示範，後續各主題圖聚焦於 IETF RFC，不另涵蓋 OpenID Foundation 規格家族）。
 
 ```mermaid
 flowchart RL
@@ -23,7 +23,7 @@ flowchart RL
   RFC7518["RFC 7518<br/>JWA"]
   RFC7519["RFC 7519<br/>JWT"]
   RFC6749["RFC 6749<br/>OAuth 2.0"]
-  OIDC["OIDC Core 1.0<br/>OpenID 規格"]
+  OIDC["OIDC Core 1.0<br/>OpenID Foundation"]
 
   RFC7515 --> RFC7517
   RFC7516 --> RFC7517
@@ -34,37 +34,35 @@ flowchart RL
   OIDC --> RFC7519
   OIDC --> RFC6749
 
-  click RFC7517 "/tokens/jwt/" "JWT 與 JOSE"
   click RFC7515 "/tokens/jwt/" "JWT 與 JOSE"
   click RFC7516 "/tokens/jwt/" "JWT 與 JOSE"
-  click RFC7518 "/security/private-key-jwt/" "Private Key JWT"
   click RFC7519 "/tokens/jwt/" "JWT 與 JOSE"
   click RFC6749 "/getting-started/what-is-oauth/" "什麼是 OAuth"
   click OIDC "/oidc/core/" "OIDC Core"
 ```
 
-點擊藍色框線的節點可直接前往站內專文。各線條與節點樣式的定義如下：
+點擊藍色框線（或橘色虛線框）的節點可直接前往站內相關文章（專文或涵蓋該規格的導讀）。各線條與節點樣式的定義如下：
 
-| 符號或樣式                 | 代表意義                                                  | 查證依據                                                              |
-| -------------------------- | --------------------------------------------------------- | --------------------------------------------------------------------- |
-| 細實線箭頭                 | **技術基礎**：起點規格在規範性參照中引用終點規格          | 各 RFC 之 Normative References 章節                                   |
-| 虛線箭頭（標註「更新」）   | **更新（Updates）**：起點規格修訂或補強終點規格的部分條文 | RFC Editor `Updates` 索引（草案則為標頭 `Updates (if approved)`）     |
-| 粗實線箭頭（標註「取代」） | **取代（Obsoletes）**：起點規格正式接替並淘汰終點規格     | RFC Editor `Obsoletes` 索引（草案則為標頭 `Obsoletes (if approved)`） |
-| 藍框實線節點               | 已發布的 IETF RFC，且本站有專文（可點擊）                 | RFC Editor                                                            |
-| 灰框實線節點               | 已發布的 IETF 底層或通用 RFC（無獨立專文）                | RFC Editor                                                            |
-| 橘框虛線節點               | 進行中的 IETF 網際網路草案（標註版本號）                  | IETF Datatracker                                                      |
-| 灰框點線節點               | 已被後續 RFC 取代（Obsoleted）的歷史規格                  | RFC Editor                                                            |
+| 符號或樣式                 | 代表意義                                                            | 查證依據                                                              |
+| -------------------------- | ------------------------------------------------------------------- | --------------------------------------------------------------------- |
+| 細實線箭頭                 | **技術基礎**：起點規格在規範性參照中引用終點規格                    | 各 RFC 之 Normative References 章節                                   |
+| 虛線箭頭（標註「更新」）   | **更新（Updates）**：起點規格修訂或補強終點規格的部分條文           | RFC Editor `Updates` 索引（草案則為標頭 `Updates (if approved)`）     |
+| 粗實線箭頭（標註「取代」） | **取代（Obsoletes）**：起點規格正式接替並淘汰終點規格               | RFC Editor `Obsoletes` 索引（草案則為標頭 `Obsoletes (if approved)`） |
+| 藍框實線節點               | 已發布的 IETF RFC（或開頭範例的 OIDC Core），可點擊前往站內相關文章 | RFC Editor                                                            |
+| 灰框實線節點               | 已發布的 IETF RFC，本站目前無獨立專文（不可點擊）                   | RFC Editor                                                            |
+| 橘框虛線節點               | 進行中的 IETF 網際網路草案（標註版本號，可點擊前往站內相關文章）    | IETF Datatracker                                                      |
+| 灰框點線節點               | 已被後續 RFC 取代（Obsoleted）的歷史規格（不可點擊）                | RFC Editor                                                            |
 
 為了讓每張圖維持在可讀的範圍內，收錄與省略遵循以下取捨標準：
 
-- **僅收錄 IETF RFC 與少數關鍵草案**：OpenID Foundation（OIDC、FAPI 2.0、OpenID4VC、SSF 等）、W3C 與其他標準組織的規格另見 [RFC 與草案對照表](/specs/rfcs/)，不在本頁圖中混畫。
+- **主題圖僅收錄 IETF RFC 與少數關鍵草案**：除開頭讀法示範引用的 OpenID Connect Core 1.0 外，後續 6 張主題圖僅涵蓋 IETF 規格；OpenID Foundation（OIDC、FAPI 2.0、OpenID4VC、SSF 等）、W3C 與其他標準組織的完整規格另見 [RFC 與草案對照表](/specs/rfcs/)，不在主題圖中混畫。
 - **省略通用底層基礎設施參照**：例如規範關鍵字（RFC 2119／8174）、URI（RFC 3986）、JSON（RFC 8259）、HTTP（RFC 9110）與 TLS（RFC 8446）幾乎為每份規格共同引用，省略以免遮蔽 OAuth 本身的依賴結構。
 - **僅保留有助於理解的直接依賴**：若 A 已透過中繼規格間接依賴 B，或跨領域維護性 RFC 同時更新數十份 IETF 協定（例如全面棄用 TLS 1.0／1.1 並更新 RFC 6749 與 RFC 6750 的 [RFC 8996](https://www.rfc-editor.org/rfc/rfc8996)），會以文字補充而不全部畫線。
 - **區分規範性與資訊性參照**：僅列在「Informative References」的建議或背景參照（例如安全最佳實務列舉的選用防禦擴充）不畫為技術基礎實線，改在圖下方的導讀中說明。
 
 ## 核心授權與流程擴充
 
-OAuth 2.0 以 [RFC 6749](https://www.rfc-editor.org/rfc/rfc6749)（取代 OAuth 1.0 的 [RFC 5849](https://www.rfc-editor.org/rfc/rfc5849)）與 [RFC 6750](https://www.rfc-editor.org/rfc/rfc6750) 為核心。其後的授權流程擴充——包括 PKCE、裝置授權、資源識別參數、推送授權請求（PAR）與 Step-up 驗證——皆直接以 RFC 6749（及需要時加上 RFC 6750）為規範基礎。
+OAuth 2.0 以 [RFC 6749](https://www.rfc-editor.org/rfc/rfc6749)（取代 OAuth 1.0 的 [RFC 5849](https://www.rfc-editor.org/rfc/rfc5849)）與 [RFC 6750](https://www.rfc-editor.org/rfc/rfc6750) 為核心。其後的授權流程擴充——包括 PKCE、裝置授權、資源識別參數（Resource Indicator）、推送授權請求（PAR）與 Step-up 驗證——皆直接以 RFC 6749（及需要時加上 RFC 6750）為規範基礎。
 
 ```mermaid
 flowchart RL
@@ -96,7 +94,6 @@ flowchart RL
   OAUTH21 ==>|"取代"| RFC6749
   OAUTH21 ==>|"取代"| RFC6750
 
-  click RFC5849 "/troubleshooting/faq/" "FAQ"
   click RFC6749 "/getting-started/what-is-oauth/" "什麼是 OAuth"
   click RFC6750 "/tokens/bearer-tokens/" "Bearer 權杖"
   click RFC7636 "/grant-types/pkce/" "PKCE"
@@ -112,7 +109,7 @@ flowchart RL
 幾個容易忽略的規格細節：
 
 - **RAR（[RFC 9396](https://www.rfc-editor.org/rfc/rfc9396)）的規範性依賴**：RFC 9396 在 [§15.1 Normative References](https://www.rfc-editor.org/rfc/rfc9396#section-15.1) 中明確規範性參照了 [RFC 8707](https://www.rfc-editor.org/rfc/rfc8707)（整合 `locations` 與資源指示）與 [RFC 8628](https://www.rfc-editor.org/rfc/rfc8628)（裝置授權支援 `authorization_details`），以及 RFC 7519、7662 與 8414；反而將 RFC 6749 列於 §15.2 Informative References。
-- **RFC 6749 的其他正式更新**：除圖中的 [RFC 9700](https://www.rfc-editor.org/rfc/rfc9700) 外，RFC Editor 索引亦列出 [RFC 8252](https://www.rfc-editor.org/rfc/rfc8252)（見下方「探索與註冊」與「安全性」兩節）與 [RFC 8996](https://www.rfc-editor.org/rfc/rfc8996)（棄用 TLS 1.0／1.1，同時更新 RFC 6749 與 RFC 6750）。
+- **RFC 6749 的其他正式更新**：除圖中的 [RFC 9700](https://www.rfc-editor.org/rfc/rfc9700) 外，RFC Editor 索引亦列出 [RFC 8252](https://www.rfc-editor.org/rfc/rfc8252)（見下方「探索、註冊與應用程式指引」與「安全性與防禦機制」兩節）與 [RFC 8996](https://www.rfc-editor.org/rfc/rfc8996)（棄用 TLS 1.0／1.1，同時更新 RFC 6749 與 RFC 6750）。
 - **OAuth 2.1 草案的取代範圍**：[`draft-ietf-oauth-v2-1-18`](https://datatracker.ietf.org/doc/draft-ietf-oauth-v2-1/) 標頭宣告核准後將正式取代（`Obsoletes`）RFC 6749 與 RFC 6750；其正文雖將 PKCE（RFC 7636）納入必備機制並禁止 `plain` 方法，但並未將 RFC 7636 列入 `Obsoletes` 清單。
 
 ## 權杖與 JOSE
@@ -153,17 +150,15 @@ flowchart RL
   RFC8725 -.->|"更新"| RFC7519
   RFC9864 -.->|"更新"| RFC7518
 
-  click RFC7517 "/tokens/jwt/" "JWT 與 JOSE"
   click RFC7515 "/tokens/jwt/" "JWT 與 JOSE"
   click RFC7516 "/tokens/jwt/" "JWT 與 JOSE"
-  click RFC7518 "/security/private-key-jwt/" "Private Key JWT"
   click RFC7519 "/tokens/jwt/" "JWT 與 JOSE"
   click RFC7638 "/tokens/jwt/" "JWT 與 JOSE"
   click RFC9278 "/tokens/jwt/" "JWT 與 JOSE"
   click RFC7797 "/tokens/jwt/" "JWT 與 JOSE"
-  click RFC7800 "/security/dpop/" "DPoP"
+  click RFC7800 "/security/dpop/" "相關說明：DPoP 與 cnf 綁定"
   click RFC8725 "/tokens/jwt/" "JWT 與 JOSE"
-  click RFC9864 "/related/fapi/" "FAPI 2.0"
+  click RFC9864 "/related/fapi/" "相關導讀：FAPI 2.0"
 ```
 
 - **同批規格的交叉參照**：RFC 7515–7518 於 2015 年 5 月同批發布，在原文中彼此皆有規範性參照（例如 JWK 亦引用 JWS／JWE／JWA，JWS／JWE 亦引用 JWA）；圖中刻意只保留 `JWK ← JWS／JWE／JWA ← JWT` 的主軸方向，避免循環箭頭造成閱讀干擾。
@@ -171,7 +166,7 @@ flowchart RL
 
 ### OAuth 權杖格式與生命週期
 
-在核心授權與 JWT 基礎之上，OAuth 另行定義了權杖撤銷、內省、交換、自含型存取權杖、選擇性揭露權杖（SD-JWT）與可快取的權杖狀態清單（TSL）。
+在核心授權與 JWT 基礎之上，OAuth 另行定義了權杖撤銷（Token Revocation）、權杖內省（Token Introspection）、權杖交換（Token Exchange）、自含型存取權杖（Access Token）、SD-JWT（選擇性揭露 JWT）與可快取的權杖狀態清單（TSL）。
 
 ```mermaid
 flowchart RL
@@ -188,6 +183,7 @@ flowchart RL
   RFC9901["RFC 9901<br/>SD-JWT"]
   RFC10100["RFC 10100<br/>狀態清單"]
 
+  RFC8725 -.->|"更新"| RFC7519
   RFC7009 --> RFC6749
   RFC7662 --> RFC6749
   RFC7662 --> RFC7009
@@ -208,11 +204,11 @@ flowchart RL
 
   click RFC6749 "/getting-started/what-is-oauth/" "什麼是 OAuth"
   click RFC7519 "/tokens/jwt/" "JWT 與 JOSE"
-  click RFC7800 "/security/dpop/" "DPoP"
+  click RFC7800 "/security/dpop/" "相關說明：DPoP 與 cnf 綁定"
   click RFC8725 "/tokens/jwt/" "JWT 與 JOSE"
   click RFC7009 "/tokens/token-revocation/" "權杖撤銷"
   click RFC7662 "/tokens/token-introspection/" "權杖內省"
-  click RFC9701 "/related/fapi/" "FAPI 2.0"
+  click RFC9701 "/related/fapi/" "相關導讀：FAPI 2.0"
   click RFC8693 "/tokens/token-exchange/" "權杖交換"
   click RFC9068 "/tokens/jwt-access-tokens/" "JWT 存取權杖"
   click RFC9901 "/tokens/sd-jwt/" "SD-JWT 與狀態清單"
@@ -221,11 +217,11 @@ flowchart RL
 
 - **為什麼 [RFC 7662](https://www.rfc-editor.org/rfc/rfc7662) 依賴 [RFC 7009](https://www.rfc-editor.org/rfc/rfc7009)**：權杖內省請求中的 `token_type_hint` 參數沿用了權杖撤銷規格所建立的 IANA Token Type Hints 註冊表。
 - **為什麼 [RFC 9068](https://www.rfc-editor.org/rfc/rfc9068) 依賴 [RFC 8693](https://www.rfc-editor.org/rfc/rfc8693)**：JWT 存取權杖將 `client_id` 與 `scope` 聲明直接規範性引用自 RFC 8693 §4.2–§4.3（RFC 9068 同時亦規範性參照 RFC 6749、8414 與 8707）。
-- **新型態憑證與撤銷**：[RFC 9901](https://www.rfc-editor.org/rfc/rfc9901)（SD-JWT）以 RFC 7800 的 `cnf` 聲明定義持有者金鑰綁定（Key Binding JWT）；[RFC 10100](https://www.rfc-editor.org/rfc/rfc10100)（Token Status List）同時支援 JWT（RFC 7519）與 CWT（RFC 8392）兩種編碼格式，並遵循 RFC 8725 的 JWT 安全規範。
+- **新型態憑證與撤銷**：[RFC 9901](https://www.rfc-editor.org/rfc/rfc9901)（SD-JWT）在 [§4.1.2](https://www.rfc-editor.org/rfc/rfc9901#section-4.1.2) 以 RFC 7800 的 `cnf` 聲明綁定持有者公鑰，並在 [§4.3](https://www.rfc-editor.org/rfc/rfc9901#section-4.3) 定義由對應私鑰簽署的 Key Binding JWT（KB-JWT）來證明持有該私鑰；[RFC 10100](https://www.rfc-editor.org/rfc/rfc10100)（Token Status List）同時支援 JWT（RFC 7519）與 CWT（RFC 8392）兩種編碼格式，並遵循 RFC 8725 的 JWT 安全規範。
 
 ## 用戶端認證、斷言與金鑰綁定
 
-早期 OAuth 2.0 主要依賴共享的用戶端密鑰（Client Secret）與 Bearer 權杖；為了消除靜態密鑰與權杖被盜重放的風險，後續標準朝向兩條路線演進：以密碼學斷言取代共享密鑰（RFC 7521–7523 與 RFC 10070），以及以持有證明將權杖綁定到特定私鑰或憑證（RFC 8705 與 RFC 9449）。
+早期 OAuth 2.0 主要依賴共享的用戶端密鑰（Client Secret）與 Bearer 權杖（Bearer Token）；為了消除靜態密鑰與權杖被盜重放的風險，後續標準朝向兩條路線演進：以密碼學斷言（Assertion）取代共享密鑰（RFC 7521–7523 與 RFC 10070），以及以持有證明將權杖綁定到特定私鑰或憑證（RFC 8705 與 RFC 9449）。
 
 ```mermaid
 flowchart RL
@@ -241,7 +237,7 @@ flowchart RL
   RFC8705["RFC 8705<br/>mTLS 綁定"]
   RFC9449["RFC 9449<br/>DPoP"]
   RFC10070["RFC 10070<br/>斷言更新"]
-  RFC10092["RFC 10092<br/>跨網域鏈接"]
+  RFC10092["RFC 10092<br/>跨網域串接"]
 
   RFC7521 --> RFC6749
   RFC7522 --> RFC7521
@@ -261,7 +257,7 @@ flowchart RL
   click RFC6749 "/getting-started/client-authentication/" "用戶端認證"
   click RFC7519 "/tokens/jwt/" "JWT 與 JOSE"
   click RFC7638 "/tokens/jwt/" "JWT 與 JOSE"
-  click RFC7800 "/security/dpop/" "DPoP"
+  click RFC7800 "/security/dpop/" "相關說明：DPoP 與 cnf 綁定"
   click RFC8693 "/tokens/token-exchange/" "權杖交換"
   click RFC7521 "/extensions/assertions/" "斷言框架"
   click RFC7522 "/extensions/assertions/" "斷言框架"
@@ -274,11 +270,11 @@ flowchart RL
 
 - **斷言三部曲與 2026 年安全修補**：[RFC 7521](https://www.rfc-editor.org/rfc/rfc7521) 定義通用斷言框架，[RFC 7522](https://www.rfc-editor.org/rfc/rfc7522) 與 [RFC 7523](https://www.rfc-editor.org/rfc/rfc7523) 分別落實為 SAML 2.0 與 JWT 設定檔。[RFC 10070](https://www.rfc-editor.org/rfc/rfc10070) 同步更新了 RFC 7521–7523（以及 [RFC 9126](https://www.rfc-editor.org/rfc/rfc9126) PAR，見安全性章節），修補受眾注入攻擊（Audience Injection）並禁止新應用將 SAML 2.0 斷言用於用戶端認證。
 - **兩種發送者綁定路線**：[RFC 8705](https://www.rfc-editor.org/rfc/rfc8705)（mTLS）與 [RFC 9449](https://www.rfc-editor.org/rfc/rfc9449)（DPoP）都透過 [RFC 7800](https://www.rfc-editor.org/rfc/rfc7800) 的 `cnf` 聲明標示綁定金鑰——前者在傳輸層綁定 X.509 憑證指紋（`x5t#S256`），後者在應用層搭配 [RFC 7638](https://www.rfc-editor.org/rfc/rfc7638) 計算 JWK 指紋（`jkt`）。
-- **跨網域授權鏈接**：[RFC 10092](https://www.rfc-editor.org/rfc/rfc10092) 結合 [RFC 8693](https://www.rfc-editor.org/rfc/rfc8693)（向自家授權伺服器交換跨網域授權許可）與 [RFC 7523](https://www.rfc-editor.org/rfc/rfc7523)（向外部授權伺服器以 JWT 斷言兌換存取權杖），同時亦規範性引用 RFC 8414、8707、9700 與 9728。
+- **跨網域授權串接**：[RFC 10092](https://www.rfc-editor.org/rfc/rfc10092) 結合 [RFC 8693](https://www.rfc-editor.org/rfc/rfc8693)（向自家授權伺服器（Authorization Server）交換跨網域授權許可）與 [RFC 7523](https://www.rfc-editor.org/rfc/rfc7523)（向外部授權伺服器以 JWT 斷言兌換存取權杖），同時亦規範性引用 RFC 8414、8707、9700 與 9728。
 
 ## 探索、註冊與應用程式指引
 
-現代 OAuth 系統仰賴自動探索端點與動態註冊來降低手動設定成本，而不同執行環境（原生應用與瀏覽器應用）則由專屬的 BCP 規範重新導向與權杖保管邊界。
+現代 OAuth 系統仰賴自動探索端點與動態用戶端註冊（Dynamic Client Registration）來降低手動設定成本，而不同執行環境（原生應用與瀏覽器應用）則由專屬的 BCP 規範重新導向 URI（Redirect URI）與權杖保管邊界。
 
 ```mermaid
 flowchart RL
@@ -321,12 +317,12 @@ flowchart RL
 ```
 
 - **Well-Known URI 的新舊交替**：[RFC 8414](https://www.rfc-editor.org/rfc/rfc8414)（2018 年發布）在規範性參照中指向當時的 [RFC 5785](https://www.rfc-editor.org/rfc/rfc5785)；隔年 [RFC 8615](https://www.rfc-editor.org/rfc/rfc8615) 正式取代 RFC 5785，因此較晚發布的 [RFC 9728](https://www.rfc-editor.org/rfc/rfc9728)（2025 年）直接規範性參照 RFC 8615。
-- **Metadata 與用戶端註冊的演進**：[RFC 7591](https://www.rfc-editor.org/rfc/rfc7591) 引用 JWT（RFC 7519）定義軟體聲明（Software Statement），[RFC 7592](https://www.rfc-editor.org/rfc/rfc7592) 延伸其讀取／更新／刪除端點；[RFC 8414](https://www.rfc-editor.org/rfc/rfc8414) 與 [RFC 9728](https://www.rfc-editor.org/rfc/rfc9728) 補齊授權伺服器與受保護資源的自動探索。仍在工作小組討論的 [`draft-ietf-oauth-client-id-metadata-document-03`](https://datatracker.ietf.org/doc/draft-ietf-oauth-client-id-metadata-document/)（CIMD）則以 RFC 7591 的用戶端 metadata 欄位與 RFC 8414 的伺服器探索為基礎，讓用戶端直接以 HTTPS URL 作為 `client_id`。
+- **Metadata 與用戶端註冊的演進**：[RFC 7591](https://www.rfc-editor.org/rfc/rfc7591) 引用 JWT（RFC 7519）定義軟體聲明（Software Statement），[RFC 7592](https://www.rfc-editor.org/rfc/rfc7592) 延伸其讀取／更新／刪除端點；[RFC 8414](https://www.rfc-editor.org/rfc/rfc8414) 與 [RFC 9728](https://www.rfc-editor.org/rfc/rfc9728) 補齊授權伺服器與資源伺服器（Resource Server）受保護資源的自動探索。仍在工作小組討論的 [`draft-ietf-oauth-client-id-metadata-document-03`](https://datatracker.ietf.org/doc/draft-ietf-oauth-client-id-metadata-document/)（CIMD）則以 RFC 7591 的用戶端 metadata 欄位與 RFC 8414 的伺服器探索為基礎，讓用戶端直接以 HTTPS URL 作為 `client_id`。
 - **應用程式型態 BCP**：[RFC 8252](https://www.rfc-editor.org/rfc/rfc8252) 與 [RFC 10017](https://www.rfc-editor.org/rfc/rfc10017) 同屬 BCP 212，前者正式更新 RFC 6749 並要求原生應用使用系統瀏覽器與 PKCE，後者規範瀏覽器應用程式（SPA／BFF）的架構邊界。
 
 ## 安全性與防禦機制
 
-OAuth 2.0 的安全體系從早期的威脅分析（[RFC 6819](https://www.rfc-editor.org/rfc/rfc6819)）出發，先後透過獨立擴充補齊前端請求保護（JAR／PAR）、授權伺服器身分識別（Issuer Identification）與發送者綁定（DPoP／mTLS），最終由 [RFC 9700](https://www.rfc-editor.org/rfc/rfc9700)（BCP 240）、[RFC 10017](https://www.rfc-editor.org/rfc/rfc10017)（BCP 212）、[RFC 10027](https://www.rfc-editor.org/rfc/rfc10027)（BCP 247）與 [RFC 10070](https://www.rfc-editor.org/rfc/rfc10070) 收斂成當代安全基線。
+OAuth 2.0 的安全體系從早期的威脅分析（[RFC 6819](https://www.rfc-editor.org/rfc/rfc6819)）出發，先後透過獨立擴充補齊前端請求保護（JAR／PAR）、授權伺服器簽發者（Issuer）識別與發送者綁定（DPoP／mTLS），最終由 [RFC 9700](https://www.rfc-editor.org/rfc/rfc9700)（BCP 240）、[RFC 10017](https://www.rfc-editor.org/rfc/rfc10017)（BCP 212）、[RFC 10027](https://www.rfc-editor.org/rfc/rfc10027)（BCP 247）與 [RFC 10070](https://www.rfc-editor.org/rfc/rfc10070) 收斂成當代安全基線。
 
 ```mermaid
 flowchart RL
@@ -339,7 +335,7 @@ flowchart RL
   RFC8628["RFC 8628<br/>裝置授權"]
   RFC9101["RFC 9101<br/>JAR"]
   RFC9126["RFC 9126<br/>PAR"]
-  RFC9207["RFC 9207<br/>Issuer"]
+  RFC9207["RFC 9207<br/>簽發者識別"]
   RFC9449["RFC 9449<br/>DPoP"]
   RFC9700["RFC 9700<br/>安全 BCP"]
   RFC10017["RFC 10017<br/>瀏覽器"]
@@ -372,9 +368,9 @@ flowchart RL
   click RFC7636 "/grant-types/pkce/" "PKCE"
   click RFC8252 "/app-types/native-apps/" "行動與原生應用程式"
   click RFC8628 "/grant-types/device-code/" "Device Code"
-  click RFC9101 "/security/pushed-authorization-requests/" "PAR"
+  click RFC9101 "/security/pushed-authorization-requests/" "相關說明：PAR 與 JAR"
   click RFC9126 "/security/pushed-authorization-requests/" "PAR"
-  click RFC9207 "/extensions/issuer-identification/" "授權伺服器 Issuer 識別"
+  click RFC9207 "/extensions/issuer-identification/" "授權伺服器簽發者識別"
   click RFC9449 "/security/dpop/" "DPoP"
   click RFC9700 "/security/oauth-best-practice/" "OAuth 安全最佳實務"
   click RFC10017 "/app-types/browser-based-apps/" "瀏覽器應用程式（SPA）"
@@ -382,7 +378,7 @@ flowchart RL
   click RFC10070 "/security/private-key-jwt/" "Private Key JWT"
 ```
 
-- **RFC 9700 的規範性 vs 資訊性參照**：[RFC 9700](https://www.rfc-editor.org/rfc/rfc9700) 正式更新 RFC 6749、RFC 6750 與 RFC 6819，並在 [§7.1 Normative References](https://www.rfc-editor.org/rfc/rfc9700#section-7.1) 引用 RFC 7521、7523、8252、8414、8705、8996 與 9068；至於 PKCE（RFC 7636）、Resource Indicators（RFC 8707）、JAR（RFC 9101）、PAR（RFC 9126）、Issuer Identification（RFC 9207）與 DPoP（RFC 9449）在 RFC 9700 中則列於 [§7.2 Informative References](https://www.rfc-editor.org/rfc/rfc9700#section-7.2)，因此圖中不以實線連接至 RFC 9700。
+- **RFC 9700 的規範性 vs 資訊性參照**：[RFC 9700](https://www.rfc-editor.org/rfc/rfc9700) 正式更新 RFC 6749、RFC 6750 與 RFC 6819，並在 [§7.1 Normative References](https://www.rfc-editor.org/rfc/rfc9700#section-7.1) 引用 RFC 7521、7523、8252、8414、8705、8996 與 9068；至於 PKCE（RFC 7636）、Resource Indicators（RFC 8707）、JAR（RFC 9101）、PAR（RFC 9126）、授權伺服器簽發者識別（RFC 9207）與 DPoP（RFC 9449）在 RFC 9700 中則列於 [§7.2 Informative References](https://www.rfc-editor.org/rfc/rfc9700#section-7.2)，因此圖中不以實線連接至 RFC 9700。
 - **PAR 與 JAR／斷言更新的連結**：[RFC 9126](https://www.rfc-editor.org/rfc/rfc9126)（PAR）沿用 [RFC 9101](https://www.rfc-editor.org/rfc/rfc9101)（JAR）的 `request_uri` 與 Request Object 語意；2026 年的 [RFC 10070](https://www.rfc-editor.org/rfc/rfc10070) 也正式更新了 RFC 9126，明確規範用戶端向 PAR 端點出示 JWT 斷言時的受眾（`aud`）檢查。
 - **2026 年兩份新 BCP**：[RFC 10017](https://www.rfc-editor.org/rfc/rfc10017) 整合 RFC 9700、RFC 8252、PKCE（RFC 7636）、Resource Indicators（RFC 8707）與 DPoP（RFC 9449）以保護瀏覽器應用；[RFC 10027](https://www.rfc-editor.org/rfc/rfc10027) 則針對包含裝置授權（RFC 8628）在內的跨裝置授權與工作階段轉移流程，分析釣魚威脅與緩解策略。
 
