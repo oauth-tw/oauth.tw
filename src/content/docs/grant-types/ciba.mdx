@@ -228,7 +228,7 @@ CIBA 在三個位置定義了不同階段的錯誤碼（其他通用 OAuth 錯�
 | Token Endpoint（§11）                                                                                                                                  | `400`           | `unauthorized_client`                                  | 註冊為 Push 模式的用戶端錯誤呼叫了權杖端點                                                                 |
 | Push 錯誤負載（[§12](https://openid.net/specs/openid-client-initiated-backchannel-authentication-core-1_0.html#rfc.section.12)）                       | POST 至通知端點 | `access_denied`／`expired_token`／`transaction_failed` | Push 模式下由 OP 主動送至用戶端通知端點（隨附 `auth_req_id`），`transaction_failed` 代表其他非預期交易失敗 |
 
-## 探索中繼資料（Discovery Metadata）
+## 探索 Metadata
 
 支援 CIBA 的 OP 須在其 [OpenID Connect Discovery](/oidc/discovery/) 或[授權伺服器 Metadata（RFC 8414）](/discovery/authorization-server-metadata/)文件中宣告以下欄位（[CIBA Core 1.0 §4](https://openid.net/specs/openid-client-initiated-backchannel-authentication-core-1_0.html#rfc.section.4)）：
 

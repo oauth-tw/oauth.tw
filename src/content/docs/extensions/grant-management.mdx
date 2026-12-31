@@ -146,7 +146,7 @@ Content-Type: application/json
 - **`scopes`**：物件陣列，每個物件可含 `scope` 字串與 `resource` 陣列（兩者皆選用；`resource` 對應 [RFC 8707 Resource Indicators](/extensions/resource-indicators/)），清楚表達各 `scope` 與目標資源伺服器的對應關係。
 - **`claims`**：經使用者同意的 OpenID Connect 聲明名稱陣列。
 - **`authorization_details`**：經使用者同意的 [RAR（RFC 9396）](/extensions/rich-authorization-requests/)JSON 物件陣列。
-- **生命週期中繼欄位**：選用的 `created_at`、`last_updated`、`expires_at`（皆為 UTC Unix 秒數 NumericDate）與 `updated_by`（允許值為 `"client"` 或 `"authorization_server"`；註：ID1 與 2026 年 6 月編輯草案的範例鍵名皆印作 `last_updated_at`，欄位定義本文則為 `last_updated`，實作互通時應留意對方實際回應鍵名）。
+- **生命週期 Metadata 欄位**：選用的 `created_at`、`last_updated`、`expires_at`（皆為 UTC Unix 秒數 NumericDate）與 `updated_by`（允許值為 `"client"` 或 `"authorization_server"`；註：ID1 與 2026 年 6 月編輯草案的範例鍵名皆印作 `last_updated_at`，欄位定義本文則為 `last_updated`，實作互通時應留意對方實際回應鍵名）。
 
 ### 2. 撤銷授權（`DELETE`）
 

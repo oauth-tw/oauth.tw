@@ -240,7 +240,7 @@ Status List Token 透過兩個選用但建議同時提供的聲明控制更新�
 
 ## 與 OpenID4VC 及一般 API 場景的關係
 
-- **OpenID4VC 與可驗證憑證**：SD-JWT 是 **[OpenID4VC](/related/openid-for-verifiable-credentials/)** 生態系中最主流的憑證格式基底之一。應用層規格 <strong>[SD-JWT VC（`draft-ietf-oauth-sd-jwt-vc-28`）](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-sd-jwt-vc-28)</strong>在 RFC 9901 之上進一步規範了憑證類型 `vct`、型別中繼資料、簽發者探索與搭配 Token Status List 的驗證規則（關於簽發與出示協定流程，詳見 [OpenID4VC](/related/openid-for-verifiable-credentials/)）。
+- **OpenID4VC 與可驗證憑證**：SD-JWT 是 **[OpenID4VC](/related/openid-for-verifiable-credentials/)** 生態系中最主流的憑證格式基底之一。應用層規格 <strong>[SD-JWT VC（`draft-ietf-oauth-sd-jwt-vc-28`）](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-sd-jwt-vc-28)</strong>在 RFC 9901 之上進一步規範了憑證類型 `vct`、型別 Metadata、簽發者探索與搭配 Token Status List 的驗證規則（關於簽發與出示協定流程，詳見 [OpenID4VC](/related/openid-for-verifiable-credentials/)）。
 - **一般 OAuth／OIDC 與 API 場景**：即使不導入完整錢包架構，RFC 9901 與 RFC 10100 也同樣適用於一般 [JWT（RFC 7519）](/tokens/jwt/)與 OIDC 場景——例如將高敏感的使用者資料打包為 SD-JWT 讓前端或代理依下游服務權限只轉交必要聲明，或在微服務採用長效／中效 JWT 存取權杖時，透過 CDN 派發的 Token Status List 補足不回連授權伺服器的撤銷能力。
 
 ## 參考資料

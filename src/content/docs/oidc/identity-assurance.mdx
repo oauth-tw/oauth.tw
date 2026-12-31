@@ -24,7 +24,7 @@ sidebar:
 1. **[OpenID Connect for Identity Assurance 1.0](https://openid.net/specs/openid-connect-4-identity-assurance-1_0.html)**（incorporating errata set 1）：定義透過 OIDC 請求、傳遞與探索 `verified_claims` 的協定機制。
 2. **[OpenID Identity Assurance Schema Definition 1.0](https://openid.net/specs/openid-ida-verified-claims-1_0.html)**（incorporating errata set 1）：定義與協定無關的 `verified_claims` 與 `verification` JSON 資料綱要，並將 `verified_claims` 註冊至 IANA JWT Claims Registry（[RFC 7519](https://www.rfc-editor.org/rfc/rfc7519)）。
 3. **[OpenID Connect for Identity Assurance Claims Registration 1.0](https://openid.net/specs/openid-connect-4-ida-claims-1_0.html)**：額外註冊 9 個自然人實名查驗常用聲明（`place_of_birth`、`nationalities`、`birth_family_name`、`birth_given_name`、`birth_middle_name`、`salutation`、`title`、`msisdn`、`also_known_as`），並為標準 `address` 擴充 ISO 國碼欄位 `country_code`（[§4.1](https://openid.net/specs/openid-connect-4-ida-claims-1_0.html#name-additional-claims-about-end)、[§4.2](https://openid.net/specs/openid-connect-4-ida-claims-1_0.html#name-extended-address-claim)）。
-4. **[OpenID Attachments 1.0](https://openid.net/specs/openid-connect-4-ida-attachments-1_0.html)**（Final，2025 年 6 月 23 日）：獨立定義在 JSON／JWT 載荷中表達二進位資料（如證件影像與佐證影音）的 `attachments` 結構與 OP 探索欄位 `attachments_supported`、`digest_algorithms_supported`（[§4](https://openid.net/specs/openid-connect-4-ida-attachments-1_0.html#section-4)、[附錄 A.1](https://openid.net/specs/openid-connect-4-ida-attachments-1_0.html#appendix-A.1)）；原 Implementer's Draft 4 中的 `attachments` 與該組中繼資料參數皆已移出至此獨立規格。
+4. **[OpenID Attachments 1.0](https://openid.net/specs/openid-connect-4-ida-attachments-1_0.html)**（Final，2025 年 6 月 23 日）：獨立定義在 JSON／JWT 載荷中表達二進位資料（如證件影像與佐證影音）的 `attachments` 結構與 OP 探索欄位 `attachments_supported`、`digest_algorithms_supported`（[§4](https://openid.net/specs/openid-connect-4-ida-attachments-1_0.html#section-4)、[附錄 A.1](https://openid.net/specs/openid-connect-4-ida-attachments-1_0.html#appendix-A.1)）；原 Implementer's Draft 4 中的 `attachments` 與該組 Metadata 參數皆已移出至此獨立規格。
 
 透過把經查驗的屬性獨立收攏在 `verified_claims` 容器中，同一個 [ID Token](/oidc/id-token/) 或 [UserInfo 回應](/oidc/userinfo/)仍可並存未經實名查驗的一般聲明（如 `email`、`preferred_username`），且依賴方不會誤把未查驗資料當成已查驗資料處理（[IDA 1.0 §5.1](https://openid.net/specs/openid-connect-4-identity-assurance-1_0.html#name-verified-claims-schema)）。
 
@@ -32,7 +32,7 @@ sidebar:
 
 根據 [Schema Definition 1.0 §5.2](https://openid.net/specs/openid-ida-verified-claims-1_0.html#name-base-elements)，`verified_claims` 可以是一個單一 JSON 物件，也可以是 JSON 物件陣列（用於不同屬性套用不同信任框架或查驗流程的情境）。每個物件都包含兩個必填成員：
 
-- **`verification`（Required）**：記錄身分驗證流程的保證中繼資料與證據。
+- **`verification`（Required）**：記錄身分驗證流程的保證 Metadata 與證據。
 - **`claims`（Required）**：承載經該 `verification` 流程查驗並綁定至使用者帳號的終端使用者聲明（可為 OIDC Core §5.1 標準聲明、Claims Registration 1.0 新增聲明或信任框架自訂聲明；若場景僅需證明已完成查驗而無須揭露屬性，`claims` 亦可為空物件 `{}`，見 [§5.3](https://openid.net/specs/openid-ida-verified-claims-1_0.html#name-claims-element)）。
 
 `verified_claims` 可放入 ID Token、UserInfo 回應，亦可於需要時放進 OAuth 存取權杖或權杖內省回應（[IDA 1.0 §4](https://openid.net/specs/openid-connect-4-identity-assurance-1_0.html#name-requirements)、[§5.2](https://openid.net/specs/openid-connect-4-identity-assurance-1_0.html#name-verified-claims-delivery)）。
@@ -127,7 +127,7 @@ RP 主要有兩種方式向 OP 請求 `verified_claims`（[IDA 1.0 §7](https://
 
 ### 使用 `claims` 參數、`essential` 與限制條件
 
-將 `verified_claims` 放入 OIDC Core §5.5 `claims` 參數的 `userinfo` 或 `id_token` 下，即可依階層語法同時請求終端使用者屬性與保證中繼資料：
+將 `verified_claims` 放入 OIDC Core §5.5 `claims` 參數的 `userinfo` 或 `id_token` 下，即可依階層語法同時請求終端使用者屬性與保證 Metadata：
 
 ```json
 {
@@ -273,7 +273,7 @@ OpenID Connect for Identity Assurance 1.0 與 [OpenID4VC](/related/openid-for-ve
 | **現有系統導入成本** | 低：可直接疊加在既有 OIDC／FAPI 2.0 授權伺服器與登入架構之上     | 較高：需建置或串接憑證簽發、錢包生態與 DCQL 驗證端                                |
 | **典型應用場景**     | 銀行／證券線上開戶（eKYC）、聯邦式 eID 入口（如 eIDAS、BankID）  | 政府行動數位駕照／身分證、跨國可攜式學歷與執照、強調無追蹤隱私的年齡與資格查驗    |
 
-兩者並非互斥：事實上，[OpenID Identity Assurance Schema Definition 1.0 §4](https://openid.net/specs/openid-ida-verified-claims-1_0.html#name-requirements) 與 [§5.4.2](https://openid.net/specs/openid-ida-verified-claims-1_0.html#name-element-structure) 特地將 `verified_claims` 與 `verification` 設計為協定無關的 JSON 綱要，使同一套身分保證中繼資料不僅能透過 OIDC 傳遞，也能嵌入 W3C Verifiable Credentials 或其他 JSON 數位憑證格式中互通使用。
+兩者並非互斥：事實上，[OpenID Identity Assurance Schema Definition 1.0 §4](https://openid.net/specs/openid-ida-verified-claims-1_0.html#name-requirements) 與 [§5.4.2](https://openid.net/specs/openid-ida-verified-claims-1_0.html#name-element-structure) 特地將 `verified_claims` 與 `verification` 設計為協定無關的 JSON 綱要，使同一套身分保證 Metadata 不僅能透過 OIDC 傳遞，也能嵌入 W3C Verifiable Credentials 或其他 JSON 數位憑證格式中互通使用。
 
 ## 參考資料
 
