@@ -6,7 +6,7 @@ sidebar:
   label: CIBA
 ---
 
-> 本文依據 OpenID Connect Client-Initiated Backchannel Authentication Flow - Core 1.0（Final，2021 年 9 月 1 日），並參考 Financial-grade API: Client Initiated Backchannel Authentication Profile（FAPI-CIBA，Implementer's Draft，2019 年 8 月 15 日）、OpenID Connect Core 1.0、FAPI 2.0 Security Profile、RFC 6749、RFC 6750、RFC 7519、RFC 7523、RFC 8414、RFC 8628、RFC 8705、RFC 9449 與 RFC 10027，內容查證於 2026 年 12 月。
+> 本文依據 OpenID Connect Client-Initiated Backchannel Authentication Flow - Core 1.0（Final，2021 年 9 月 1 日），並參考 Financial-grade API: Client Initiated Backchannel Authentication Profile（FAPI-CIBA，Implementer's Draft 01 / Draft-02，2019 年 8 月 15 日）、OpenID Connect Core 1.0、FAPI 2.0 Security Profile、RFC 6749、RFC 6750、RFC 7519、RFC 7523、RFC 8414、RFC 8628、RFC 8705、RFC 9449 與 RFC 10027，內容查證於 2026 年 12 月。
 
 **CIBA（Client-Initiated Backchannel Authentication）** 是 OpenID Foundation 制定的 [OpenID Connect 擴充流程](https://openid.net/specs/openid-client-initiated-backchannel-authentication-core-1_0.html)，定義在 [RFC 6749 §4.5](https://www.rfc-editor.org/rfc/rfc6749#section-4.5) 之擴充授權類型（Extension Grant）之上，讓用戶端（Client／Relying Party，RP）不經由使用者瀏覽器重新導向，直接透過伺服器對伺服器的<strong>後端通道（Backchannel）</strong>向 OpenID Provider（OP／授權伺服器）發起身分驗證與授權請求。
 
@@ -17,12 +17,12 @@ sidebar:
 - **消費裝置（Consumption Device，CD）**：協助使用者消費服務的裝置或系統。在 CIBA 場景中，使用者不一定直接控制消費裝置——它可能是銀行行員的櫃檯終端、商家 POS 機、電話客服系統，或是無瀏覽器的智慧設備。
 - **驗證裝置（Authentication Device，AD）**：由使用者個人掌控並信任的裝置（通常是安裝了銀行 App 或驗證器的智慧型手機），負責接收 OP 的推播通知、完成身分驗證並核准授權請求。
 
-常見的實務應用場景包括（[CIBA Core 1.0 §6](https://openid.net/specs/openid-client-initiated-backchannel-authentication-core-1_0.html#rfc.section.6)）：
+[CIBA Core 1.0 §6](https://openid.net/specs/openid-client-initiated-backchannel-authentication-core-1_0.html#rfc.section.6) 列出銀行櫃檯、POS 與電話客服三類代表情境，加上 [§2](https://openid.net/specs/openid-client-initiated-backchannel-authentication-core-1_0.html#rfc.section.2) 的加油機範例與業界實務延伸，常見應用包含：
 
-- **金融與行動銀行推播簽核**：使用者在網頁、ATM 或實體櫃檯辦理交易時，由後端系統觸發 CIBA，在使用者手機上的銀行 App 跳出交易摘要與核對碼，經生物辨識確認即完成授權。
-- **實體門市與 POS 結帳**：收銀機（CD）讀取會員識別碼後發起 CIBA，顧客直接於自己的手機（AD）確認扣款，無須在公用機台輸入密碼。
-- **電話客服與語音驗證**：客服人員在通話中為來電客戶發起身分確認請求，客戶透過手機 App 核對客服口頭唸出的 `binding_message` 後按下同意，大幅降低口頭核對個資的社交工程風險。
-- **無瀏覽器或無人值守裝置**：智慧加油機、自助報到機或 IoT 裝置可由後端服務主動觸發驗證，而不需在現場提供瀏覽器操作介面。
+- **銀行櫃檯與金融推播簽核（Core §6 銀行行員情境；實務上亦延伸至網頁與 ATM）**：使用者在實體櫃檯辦理交易（或於線上／ATM 觸發高風險操作）時，由後端系統觸發 CIBA，在使用者手機上的銀行 App 跳出交易摘要與核對碼，經生物辨識確認即完成授權。
+- **實體門市與 POS 結帳（Core §6）**：收銀機（CD）讀取會員識別碼後發起 CIBA，顧客直接於自己的手機（AD）確認扣款，無須在公用機台輸入密碼。
+- **電話客服與語音驗證（Core §6）**：客服人員在通話中為來電客戶發起身分確認請求，客戶透過手機 App 核對客服口頭唸出的 `binding_message` 後按下同意，大幅降低口頭核對個資的社交工程風險。
+- **無瀏覽器或無人值守裝置（Core §2 加油機範例；實務上亦延伸至自助報到機與 IoT 裝置）**：智慧加油機等現場設備可由後端服務主動觸發驗證，而不需在現場提供瀏覽器操作介面。
 
 ## 核心協定流程與端點
 
@@ -36,12 +36,14 @@ sequenceDiagram
   C->>OP: (1) POST /bc-authorize<br/>(hint + binding_message)
   OP-->>C: (2) 200 OK<br/>(auth_req_id + interval)
   OP->>AD: (3) 推播驗證請求<br/>並顯示 binding_message
-  Note over C,AD: 使用者核對 CD 與 AD 的 binding_message
-  AD-->>OP: (4) 使用者完成驗證並同意
-  loop Poll 模式輪詢
-    C->>OP: (5) POST /token<br/>(grant_type=ciba + auth_req_id)
-    OP-->>C: (6) authorization_pending /<br/>access_token + id_token
+  loop 等待使用者確認（依 interval 輪詢）
+    C->>OP: (4) POST /token<br/>(grant_type=ciba + auth_req_id)
+    OP-->>C: (5) 400 authorization_pending
   end
+  Note over C,AD: 使用者核對 CD 與 AD 的 binding_message
+  AD-->>OP: (6) 使用者完成驗證並同意
+  C->>OP: (7) POST /token<br/>(grant_type=ciba + auth_req_id)
+  OP-->>C: (8) 200 OK<br/>(access_token + id_token)
 ```
 
 ### 步驟一：後端通道驗證請求（Backchannel Authentication Request）
@@ -153,13 +155,14 @@ Content-Type: application/json
 
 ### 為什麼高安全場景不採用 Push 模式
 
-[CIBA Core 1.0 §14](https://openid.net/specs/openid-client-initiated-backchannel-authentication-core-1_0.html#rfc.section.14) 與 [FAPI-CIBA §5.2.2](https://openid.net/specs/openid-financial-api-ciba-ID1.html) 明確點出 Push 模式的結構性弱點：
+**[FAPI-CIBA §5.2.2](https://openid.net/specs/openid-financial-api-ciba-ID1.html#rfc.section.5.2.2)** 明確禁止授權伺服器支援 Push 模式（要求必須支援 Poll 模式，並可選擇性支援 Ping 模式）。依 **[FAPI-CIBA §7.8](https://openid.net/specs/openid-financial-api-ciba-ID1.html#rfc.section.7.8)** 說明，核心規範理由在於：
 
-1. **繞過權杖端點的用戶端認證**：標準 OAuth 2.0 與 OIDC 安全模型仰賴用戶端於權杖端點出示憑證以領取權杖；Push 模式改由 OP 主動把存取權杖、更新權杖與 ID Token 送到用戶端的公開回呼 URL，一旦 `backchannel_client_notification_endpoint` 註冊遭竄改或端點防護不足，權杖將直接外洩。
-2. **難以在核發當下執行發送者金鑰綁定**：使用 [mTLS](/security/mtls/)（RFC 8705）或 [DPoP](/security/dpop/)（RFC 9449）綁定權杖時，通常由用戶端於權杖端點呈現憑證或證明金鑰。Push 模式沒有權杖端點步驟，OP 必須額外記錄步驟一的憑證指紋才能綁定（[§5](https://openid.net/specs/openid-client-initiated-backchannel-authentication-core-1_0.html#rfc.section.5)），實作複雜度與出錯風險皆較高。
-3. **驗證責任加重**：Push 模式強制 OP 將 `at_hash`、`urn:openid:params:jwt:claim:rt_hash` 與 `urn:openid:params:jwt:claim:auth_req_id` 寫入簽章 ID Token，並要求用戶端完整驗證這些雜湊值以防回呼負載遭竄改（[§10.3.1](https://openid.net/specs/openid-client-initiated-backchannel-authentication-core-1_0.html#rfc.section.10.3.1)）。
+- **偏離既有的權杖領取安全模型（[FAPI-CIBA §7.8](https://openid.net/specs/openid-financial-api-ciba-ID1.html#rfc.section.7.8)）**：標準 OAuth 2.0 與 OIDC 仰賴用戶端於權杖端點出示用戶端認證以領取權杖；Push 模式改由 OP 直接呼叫用戶端持有的端點送出權杖，大幅偏離既有的安全慣例，規範指出這可能引入「目前尚未完全明朗的安全隱患（may have security concerns that are currently unknown）」。此外，[CIBA Core 1.0 §14](https://openid.net/specs/openid-client-initiated-backchannel-authentication-core-1_0.html#rfc.section.14) 也提醒必須嚴格保護 `backchannel_client_notification_endpoint` 本身與其註冊資料，避免註冊遭竄改或端點防護不足導致權杖外洩。
 
-因此，**FAPI-CIBA §5.2.2 明確禁止授權伺服器支援 Push 模式**，要求必須支援 Poll 模式並可選擇性支援 Ping 模式。
+除了規範本身的禁止理由外，在實務架構與工程實作上，Push 模式也帶來兩項額外取捨：
+
+- **發送者金鑰綁定的實作路徑較曲折**：[CIBA Core 1.0 §5](https://openid.net/specs/openid-client-initiated-backchannel-authentication-core-1_0.html#rfc.section.5) 雖指出發送者綁定權杖（如 [mTLS](/security/mtls/)／[DPoP](/security/dpop/)）可經調適搭配 Push 模式，[§14](https://openid.net/specs/openid-client-initiated-backchannel-authentication-core-1_0.html#rfc.section.14) 亦建議考慮使用發送者綁定權杖；但相較於 Poll／Ping 模式可直接於權杖端點完成憑證呈現與金鑰綁定，Push 模式缺乏權杖端點交換步驟，OP 需改為記錄步驟一的憑證或金鑰資訊，實作整合較複雜。
+- **回呼端需承擔額外雜湊驗證實作**：為協助用戶端偵測回呼負載遭竄改，Push 模式要求 OP 將 `at_hash`、`urn:openid:params:jwt:claim:rt_hash` 與 `urn:openid:params:jwt:claim:auth_req_id` 寫入簽章 ID Token，用戶端回呼端點必須完整實作這些雜湊綁定驗證（[§10.3.1](https://openid.net/specs/openid-client-initiated-backchannel-authentication-core-1_0.html#rfc.section.10.3.1)、[§14](https://openid.net/specs/openid-client-initiated-backchannel-authentication-core-1_0.html#rfc.section.14)）。
 
 ## CIBA 與裝置授權流程（RFC 8628）比較
 
@@ -187,14 +190,14 @@ CIBA 與[裝置授權流程（Device Authorization Grant，RFC 8628）](/grant-t
 
 [CIBA Core 1.0 §10.1](https://openid.net/specs/openid-client-initiated-backchannel-authentication-core-1_0.html#rfc.section.10.1) 對 Poll 模式的時間控制有嚴格規定：
 
-- **禁止重疊請求**：用戶端<strong>絕對不能（MUST NOT）</strong>針對同一個 `auth_req_id` 同時送出兩筆重疊的輪詢請求，必須等待前一筆回應返回後才能計算下一次請求時間。
-- **起算點與長輪詢**：`interval` 從「送出輪詢請求的瞬間」起算。若 OP 實作長輪詢（Long Polling），建議單次等待逾時不超過 30 秒；若 30 秒後才回傳 `authorization_pending`（已超過 `interval`），用戶端可直接發起下一筆請求；若 2 秒就回傳且 `interval` 為 5 秒，則須再等 3 秒。
-- **`slow_down` 永久累加**：與 RFC 8628 相同，收到 `slow_down` 時用戶端<strong>必須（MUST）</strong>將後續所有輪詢間隔至少加上 5 秒（[§11](https://openid.net/specs/openid-client-initiated-backchannel-authentication-core-1_0.html#rfc.section.11)）。若用戶端仍持續超速輪詢，OP 可回傳 `invalid_request`，用戶端收到後<strong>必須（MUST）</strong>立即停止對該 `auth_req_id` 繼續請求。
+- **禁止重疊請求**：用戶端<strong>絕對不能（MUST NOT）</strong>針對同一個 `auth_req_id` 同時送出兩筆重疊的輪詢請求，必須先等到前一筆請求收到回應後，才能送出下一筆請求。
+- **起算點與長輪詢**：`interval` 從「前一筆輪詢請求送出的瞬間」起算。若 OP 實作長輪詢（Long Polling），建議單次等待逾時不超過 30 秒；當收到回應時，若距離前一筆請求送出已經超過 `interval`（例如等待 30 秒後才收到 `authorization_pending`），用戶端可直接發起下一筆請求；若送出後 2 秒就收到回應且 `interval` 為 5 秒，則須再等待剩餘的 3 秒。
+- **`slow_down` 永久累加**：與 RFC 8628 相同，收到 `slow_down` 時用戶端<strong>必須（MUST）</strong>將後續所有輪詢間隔至少加上 5 秒（[§11](https://openid.net/specs/openid-client-initiated-backchannel-authentication-core-1_0.html#rfc.section.11)）。若用戶端仍持續超速輪詢，OP 可回傳 `invalid_request`，依 [§11](https://openid.net/specs/openid-client-initiated-backchannel-authentication-core-1_0.html#rfc.section.11)，用戶端收到後不可再對同一個 `auth_req_id` 送出任何後續請求。
 - **過載退避**：若 OP 回傳 HTTP `503 Service Unavailable` 與 `Retry-After` 標頭，用戶端應尊重該等待時間再重試。
 
 ### 與 FAPI 高安全設定檔的搭配
 
-在開放銀行或高價值金融簽核場景中，除了遵守 CIBA Core 1.0 外，[FAPI-CIBA §5.2.2](https://openid.net/specs/openid-financial-api-ciba-ID1.html) 與 [FAPI 2.0](/related/fapi/) 生態系實務會額外套用以下強約束：
+在開放銀行或高價值金融簽核場景中，除了遵守 CIBA Core 1.0 外，[FAPI-CIBA §5.2.2](https://openid.net/specs/openid-financial-api-ciba-ID1.html#rfc.section.5.2.2) 與 [FAPI 2.0](/related/fapi/) 生態系實務會額外套用以下強約束：
 
 - **強制使用機密用戶端與非對稱認證**：採用 [Private Key JWT](/security/private-key-jwt/)（RFC 7523）或 [Mutual TLS](/security/mtls/)（RFC 8705），並留意 JWT 斷言受眾（`aud`）應使用 OP 的簽發者識別碼（[CIBA Core 1.0 §7.1](https://openid.net/specs/openid-client-initiated-backchannel-authentication-core-1_0.html#rfc.section.7.1)）。
 - **強制簽章驗證請求**：要求所有送往 `backchannel_authentication_endpoint` 的請求依 [§7.1.1](https://openid.net/specs/openid-client-initiated-backchannel-authentication-core-1_0.html#rfc.section.7.1.1) 包裝為非對稱簽章 JWT（`request` 參數），並要求提供唯一授權脈絡或 `binding_message`。
@@ -221,6 +224,7 @@ CIBA 在三個位置定義了不同階段的錯誤碼（其他通用 OAuth 錯�
 | Token Endpoint（§11）                                                                                                                                  | `400`           | `expired_token`                                        | `auth_req_id` 已過期；須停止輪詢並視情境重新發起驗證請求                                                   |
 | Token Endpoint（§11）                                                                                                                                  | `400`           | `access_denied`                                        | 終端使用者拒絕本次授權請求；須停止輪詢                                                                     |
 | Token Endpoint（§11）                                                                                                                                  | `400`           | `invalid_grant`                                        | `auth_req_id` 無效或屬於其他用戶端；須停止輪詢                                                             |
+| Token Endpoint（§11）                                                                                                                                  | `400`           | `invalid_request`                                      | 請求格式無效，或用戶端持續快於 `interval` 輪詢；收到後不可再對同一個 `auth_req_id` 送出後續請求            |
 | Token Endpoint（§11）                                                                                                                                  | `400`           | `unauthorized_client`                                  | 註冊為 Push 模式的用戶端錯誤呼叫了權杖端點                                                                 |
 | Push 錯誤負載（[§12](https://openid.net/specs/openid-client-initiated-backchannel-authentication-core-1_0.html#rfc.section.12)）                       | POST 至通知端點 | `access_denied`／`expired_token`／`transaction_failed` | Push 模式下由 OP 主動送至用戶端通知端點（隨附 `auth_req_id`），`transaction_failed` 代表其他非預期交易失敗 |
 
@@ -237,7 +241,7 @@ CIBA 在三個位置定義了不同階段的錯誤碼（其他通用 OAuth 錯�
 ## 參考資料
 
 - [OpenID Connect Client-Initiated Backchannel Authentication Flow - Core 1.0 (Final, 1 September 2021)](https://openid.net/specs/openid-client-initiated-backchannel-authentication-core-1_0.html)
-- [OpenID Foundation: Financial-grade API: Client Initiated Backchannel Authentication Profile (FAPI-CIBA, Implementer's Draft, 15 August 2019)](https://openid.net/specs/openid-financial-api-ciba-ID1.html)
+- [OpenID Foundation: Financial-grade API: Client Initiated Backchannel Authentication Profile (FAPI-CIBA, Implementer's Draft 01 / Draft-02, 15 August 2019)](https://openid.net/specs/openid-financial-api-ciba-ID1.html)
 - [OpenID Connect Core 1.0](https://openid.net/specs/openid-connect-core-1_0.html)
 - [OpenID Foundation: FAPI 2.0 Security Profile](https://openid.net/specs/fapi-security-profile-2_0-final.html)
 - [RFC 6749: The OAuth 2.0 Authorization Framework](https://www.rfc-editor.org/rfc/rfc6749)
