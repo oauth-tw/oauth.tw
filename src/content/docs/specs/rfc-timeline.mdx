@@ -12,21 +12,20 @@ sidebar:
 
 ## 總覽
 
-每份規格一條橫桿，依首版草案的時間由上往下排列。橘色段是工作小組接手前的個人草案，藍框段是工作小組草案到 RFC 出版。
+每份規格一條橫桿，依首版草案的時間由上往下排列。橘色段是工作小組接手前的個人草案（Individual Draft），藍框段是工作小組草案（Working Group Draft）到 RFC 出版。
 
 ```mermaid
 ---
 displayMode: compact
 config:
   gantt:
-    useWidth: 760
+    useWidth: 630
     rightPadding: 130
 ---
 gantt
   accTitle: 全部 45 份 RFC 發展甘特圖
   dateFormat YYYY-MM
   axisFormat %Y
-  tickInterval 2year
   todayMarker off
   section OAuth 1.0
   RFC 5849（11 版） :crit, 2008-09, 2010-04
@@ -164,7 +163,7 @@ gantt
 
 ## 怎麼讀這些圖
 
-- 橫軸是時間，橫桿從首版草案畫到 RFC 出版，長度按時間比例。軸線每兩年一格，確切年月請看各組的表格。
+- 橫軸是時間，橫桿從首版草案畫到 RFC 出版，長度按時間比例。軸線只標年份，確切年月請看各組的表格。
 - 橘色段是個人草案階段，藍框淺底段從工作小組第一版草案（`draft-ietf-…-00`）起算。分界是該版草案的發布月份，不等於正式採納日。
 - 沒有橘色段的規格，一開始就以工作小組草案起算；整條橘色的 [RFC 5849](https://www.rfc-editor.org/rfc/rfc5849) 沒有工作小組草案。
 - 橫桿旁的「N 版」是出版前的草案版數，中間各版不逐一列出。
@@ -182,14 +181,13 @@ Datatracker 追溯到的 OAuth 2.0 最早前身是 2010 年 1 月的個人草案
 displayMode: compact
 config:
   gantt:
-    useWidth: 760
+    useWidth: 630
     rightPadding: 130
 ---
 gantt
   accTitle: 核心授權與流程擴充 RFC 發展甘特圖
   dateFormat YYYY-MM
   axisFormat %Y
-  tickInterval 2year
   todayMarker off
   section OAuth 1.0
   RFC 5849（11 版） :crit, 2008-09, 2010-04
@@ -235,14 +233,13 @@ JWS、JWE、JWK、JWA 與 JWT 五份基礎規格在 2015 年 5 月同批出版�
 displayMode: compact
 config:
   gantt:
-    useWidth: 760
+    useWidth: 630
     rightPadding: 130
 ---
 gantt
   accTitle: JOSE 與 JWT RFC 發展甘特圖
   dateFormat YYYY-MM
   axisFormat %Y
-  tickInterval 2year
   todayMarker off
   section JWT
   個人草案 :done, 2010-12, 2012-05
@@ -301,14 +298,13 @@ gantt
 displayMode: compact
 config:
   gantt:
-    useWidth: 760
+    useWidth: 630
     rightPadding: 130
 ---
 gantt
   accTitle: 權杖生命週期與格式 RFC 發展甘特圖
   dateFormat YYYY-MM
   axisFormat %Y
-  tickInterval 2year
   todayMarker off
   section 撤銷
   個人草案 :done, 2010-09, 2012-05
@@ -345,21 +341,20 @@ gantt
 
 ## 用戶端認證、斷言與金鑰綁定
 
-斷言系列（RFC 7521–7523）出版十一年多後，才由 RFC 10070 做安全性更新。
+斷言系列（RFC 7521–7523）出版十一年多後，才由 [RFC 10070](https://www.rfc-editor.org/rfc/rfc10070) 做安全性更新；RFC 10070 同時也更新 [RFC 9126](https://www.rfc-editor.org/rfc/rfc9126)（PAR）。
 
 ```mermaid
 ---
 displayMode: compact
 config:
   gantt:
-    useWidth: 760
+    useWidth: 630
     rightPadding: 130
 ---
 gantt
   accTitle: 用戶端認證、斷言與金鑰綁定 RFC 發展甘特圖
   dateFormat YYYY-MM
   axisFormat %Y
-  tickInterval 2year
   todayMarker off
   section SAML 斷言
   個人草案 :done, 2010-07, 2011-01
@@ -401,14 +396,13 @@ gantt
 displayMode: compact
 config:
   gantt:
-    useWidth: 760
+    useWidth: 630
     rightPadding: 130
 ---
 gantt
   accTitle: 探索、註冊與應用程式指引 RFC 發展甘特圖
   dateFormat YYYY-MM
   axisFormat %Y
-  tickInterval 2year
   todayMarker off
   section 動態註冊
   個人草案 :done, 2010-08, 2012-05
@@ -448,14 +442,13 @@ RFC 9101（JAR）在本頁收錄的規格中耗時最長，從 2010 年的個人
 displayMode: compact
 config:
   gantt:
-    useWidth: 760
+    useWidth: 630
     rightPadding: 130
 ---
 gantt
   accTitle: 安全性與防禦機制 RFC 發展甘特圖
   dateFormat YYYY-MM
   axisFormat %Y
-  tickInterval 2year
   todayMarker off
   section JAR
   個人草案 :done, 2010-06, 2014-08

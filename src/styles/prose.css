@@ -487,6 +487,8 @@
    phase, `crit` a document that never had a working group draft. */
 .docs-content .nb-diagram svg.pele-gantt .pele-task rect {
   fill: color-mix(in srgb, var(--nb-info) 18%, var(--nb-card));
+  /* pele fades `active` bars with fill-opacity, which would wash the tint out. */
+  fill-opacity: 1;
   stroke: var(--nb-info);
 }
 
