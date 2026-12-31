@@ -16,5 +16,6 @@ OAuth 依用戶端類型與使用情境定義了多種授權類型（grant type�
 - [用戶端憑證流程（Client Credentials）](/grant-types/client-credentials/)：適用於機器對機器（M2M）與後端服務通訊、無使用者參與的授權流程
 - [裝置授權流程（Device Authorization）](/grant-types/device-code/)：讓智慧電視、遠端 CLI 等無瀏覽器或輸入受限裝置透過第二台裝置完成授權（RFC 8628）
 - [更新權杖流程（Refresh Token）](/grant-types/refresh-token/)：使用 `grant_type=refresh_token` 換發新存取權杖、`scope` 縮減規則與輪替機制
+- [CIBA（用戶端發起後端通道驗證）](/grant-types/ciba/)：不經由瀏覽器重新導向，由用戶端透過後端通道主動發起並透過使用者個人驗證裝置完成核准的解耦式驗證流程（OpenID Connect CIBA Core 1.0）
 - [Implicit（不建議使用）](/grant-types/implicit/)：為什麼 `response_type=token` 在 RFC 9700 中不建議使用並在 OAuth 2.1 移除，以及如何改用授權碼搭配 PKCE
 - [Password（不建議使用）](/grant-types/password/)：為什麼 `grant_type=password` 在 RFC 9700 中被明確禁止（MUST NOT）並在 OAuth 2.1 移除，以及替代方案

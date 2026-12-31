@@ -165,5 +165,7 @@ sidebar:
 | Trust Anchor                                        | 信任錨點（Trust Anchor）            | 聯邦中被預先信任的根實體，作為信任鏈的終點與簽章信任根源，OpenID Federation 1.0 §1.2                                                                     |
 | Entity Statement                                    | 實體聲明（Entity Statement）        | 聯邦中以 `entity-statement+jwt` 簽章的 JWT，分為自簽的 Entity Configuration 與上級簽發的 Subordinate Statement，OpenID Federation 1.0 §3                 |
 | Trust Mark                                          | 信任標記（Trust Mark）              | 由認可簽發者核發之 `trust-mark+jwt` 簽章 JWT，用於獨立於層級結構外證明實體符合特定認證或合規標準，OpenID Federation 1.0 §7                               |
+| Client-Initiated Backchannel Authentication (CIBA)  | CIBA（用戶端發起後端通道驗證）      | OpenID Connect 解耦式後端通道驗證流程，由用戶端直接向 OP 發起並於使用者驗證裝置完成核准，對應 `urn:openid:params:grant-type:ciba`                        |
+| Binding Message                                     | 綁定訊息（`binding_message`）       | CIBA 流程中同時顯示於消費裝置與驗證裝置的人類可讀互鎖字串，供使用者核對交易一致性，CIBA Core 1.0 §7.1                                                    |
 | Identity Assurance                                  | 身分保證（Identity Assurance）      | OP 或聲明提供者以特定保證等級向依賴方斷言終端使用者身分資料並依需求附帶查驗脈絡與證據的機制，OIDC for Identity Assurance 1.0                             |
 | Verified Claims                                     | 經查驗聲明（`verified_claims`）     | 封裝經身分驗證流程查驗並綁定至使用者帳號的聲明（`claims`）與查驗中繼資料（`verification`）的 JSON 容器，OpenID Identity Assurance Schema Definition 1.0  |
