@@ -61,7 +61,7 @@ IPSIE 的角色是「上層互通設定檔」，將多組底層開放標準串�
 | **OpenID [SSF 1.0](https://openid.net/specs/openid-sharedsignals-framework-1_0-final.html) 與 [CAEP 1.0](https://openid.net/specs/openid-caep-1_0-final.html)** | 跨系統即時傳遞安全事件與持續存取評估訊號（兩者均已於 2025 年 8 月發布為 Final Specification）                                                                                                                     | 依 IPSIE 工作小組章程列為風險訊號分享與工作階段撤銷（SL2–SL3）對應的既有標準框架，實際設定檔仍有待工作小組後續定案                                                                                    |
 | **[Cross-App Access（XAA）](/ai/cross-app-access/)**                                                                                                            | 依 [`draft-ietf-oauth-identity-assertion-authz-grant-06`](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-identity-assertion-authz-grant-06) 由企業 IdP 核發 ID-JAG，協調跨 SaaS 或 AI 代理的 API 委託存取 | 兩者互補：IPSIE 標準化「IdP 與單一 SaaS 應用」之間的 SSO、生命週期與安全訊號；XAA 則將這層既有 IdP 信任延伸至跨應用 API 存取                                                                          |
 
-對開發 B2B SaaS 的工程團隊而言，即使 IPSIE 尚未正式定案，其草案已清楚指明現代企業客戶對安全整合的最低期待：實作標準 [OIDC 登入流程](/oidc/sign-in/)（授權碼加 PKCE、拒絕未經請求的斷言）、保留工作階段與權杖撤銷能力，並逐步規劃 SCIM 帳號生命週期與 SSF／CAEP 風險訊號串接。
+對開發 B2B SaaS 的工程團隊而言，即使 IPSIE 尚未正式定案，其草案已清楚指明現代企業客戶對安全整合的最低期待：實作標準 [OIDC 登入流程](/oidc/sign-in/)（授權碼加 PKCE、拒絕未經請求的斷言）、保留工作階段與權杖撤銷能力，並逐步規劃 SCIM 帳號生命週期與 [SSF／CAEP 風險訊號](/related/shared-signals/)串接。
 
 ## 參考資料
 

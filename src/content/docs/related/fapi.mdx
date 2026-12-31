@@ -75,7 +75,7 @@ FAPI 2.0 核心規範分為三份皆已進入 **Final** 狀態的文件：
 - 授權伺服器<strong>必須（shall）</strong>拒絕未經 PAR 送出的授權請求，也<strong>必須（shall）</strong>拒絕未通過用戶端認證的 PAR 請求。
 - PAR 請求<strong>必須（shall）</strong>包含 `redirect_uri`；核發的 `request_uri` 其 `expires_in` <strong>必須（shall）</strong>小於 **600 秒**。
 - 導向授權端點時，用戶端<strong>必須（shall）</strong>只傳送 `client_id` 與 `request_uri` 兩個參數，其餘所有授權參數皆留在 PAR 請求中。
-- 當扁平的 `scope` 不足以表達用戶端想取得的細粒度授權時，[§5.3.2.2 Note 5](https://openid.net/specs/fapi-security-profile-2_0-final.html#section-5.3.2.2) 建議搭配 [Rich Authorization Requests（RAR，RFC 9396）](/extensions/rich-authorization-requests/)；在金融場景中常用於描述轉帳金額或收款帳戶等結構化交易條件。
+- 當扁平的 `scope` 不足以表達用戶端想取得的細粒度授權時，[§5.3.2.2 Note 5](https://openid.net/specs/fapi-security-profile-2_0-final.html#section-5.3.2.2) 建議搭配 [Rich Authorization Requests（RAR，RFC 9396）](/extensions/rich-authorization-requests/)；在金融場景中常用於描述轉帳金額或收款帳戶等結構化交易條件。在開放銀行等需主動查詢、合併或撤銷細粒度授權的場景，亦常搭配由 FAPI 工作小組制定的 [Grant Management for OAuth 2.0](/extensions/grant-management/)。
 
 ### 3. 強用戶端認證：`private_key_jwt` 或 Mutual TLS
 

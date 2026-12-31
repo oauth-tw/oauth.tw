@@ -205,7 +205,7 @@ Cache-Control: no-store
 
 <Aside type="tip" title="在系統中落地 RAR 的實務步驟">
 
-依 [RFC 9396 §11.1–§11.2](https://www.rfc-editor.org/rfc/rfc9396#section-11.1)，部署 RAR 通常需完成下列工作：（1）於 API 規格文件定義 `type` 與欄位結構，並於 `authorization_details_types_supported` 公布支援的 `type` 名稱清單（[§10](https://www.rfc-editor.org/rfc/rfc9396#section-10)）；（2）在授權與權杖端點接收並嚴格驗證 `authorization_details`；（3）為每種 `type` 客製化同意畫面呈現與必要的充實邏輯，並將核准結果隨授權持久化；（4）依受眾過濾後寫入存取權杖或內省回應，由資源伺服器逐項核對後放行。若請求內容龐大或需防範前端竄改，另可依 [§3](https://www.rfc-editor.org/rfc/rfc9396#section-3) 與 [§11.4](https://www.rfc-editor.org/rfc/rfc9396#section-11.4) 搭配 PAR 傳遞。
+依 [RFC 9396 §11.1–§11.2](https://www.rfc-editor.org/rfc/rfc9396#section-11.1)，部署 RAR 通常需完成下列工作：（1）於 API 規格文件定義 `type` 與欄位結構，並於 `authorization_details_types_supported` 公布支援的 `type` 名稱清單（[§10](https://www.rfc-editor.org/rfc/rfc9396#section-10)）；（2）在授權與權杖端點接收並嚴格驗證 `authorization_details`；（3）為每種 `type` 客製化同意畫面呈現與必要的充實邏輯，並將核准結果隨授權持久化；（4）依受眾過濾後寫入存取權杖或內省回應，由資源伺服器逐項核對後放行。若請求內容龐大或需防範前端竄改，另可依 [§3](https://www.rfc-editor.org/rfc/rfc9396#section-3) 與 [§11.4](https://www.rfc-editor.org/rfc/rfc9396#section-11.4) 搭配 PAR 傳遞；若用戶端還需要查詢、合併、替換或整筆撤銷已持久化的細粒度授權，可搭配 [Grant Management for OAuth 2.0](/extensions/grant-management/) 管理授權生命週期。
 
 </Aside>
 
