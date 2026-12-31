@@ -59,7 +59,7 @@ sidebar:
 | `document`             | 終端使用者提供的實體或電子身分證件（護照、身分證、駕照、水電帳單等）                        | `check_details`（陣列，含必填 `check_method` 及選填 `organization`、`check_id`、`time`）、`document_details`（含必填 `type`，及選填 `document_number`、`serial_number`、`date_of_issuance`、`date_of_expiry`、`issuer`） |
 | `electronic_record`    | 向經核准或受監管的權威電子資料庫查得的紀錄（戶政、銀行、電信、徵信機構）                    | `check_details`（結構同上）、`record`（含必填 `type`，及選填 `created_at`、`date_of_expiry`、`source`）                                                                                                                  |
 | `vouch`                | 由經核准或受認可的自然人出具的身分擔保聲明（`voucher.organization` 為該自然人所代表的機構） | `check_details`（結構同上）、`attestation`（含必填 `type`，及選填 `reference_number`、`date_of_issuance`、`date_of_expiry`、`voucher`）                                                                                  |
-| `electronic_signature` | 可唯一連結並識別簽署者的電子簽章（例如 eIDAS AES 或合格電子簽章 QES）                       | 必填 `signature_type`、`issuer`（憑證簽發機構）、`serial_number`（憑證序號），以及選填 `created_at`（註：早期草案中獨立的 `qes` 類型早於 draft-12、即 ID4 之前便已更名為 `electronic_signature`）                        |
+| `electronic_signature` | 可唯一連結並識別簽署者的電子簽章（例如 eIDAS AES 或合格電子簽章 QES）                       | 必填 `signature_type`、`issuer`（憑證簽發機構）、`serial_number`（憑證序號），以及選填 `created_at`（註：早期草案中獨立的 `qes` 類型已於 draft-12（ID4 之前）更名為 `electronic_signature`）                             |
 
 規範刻意不硬性寫死信任框架、證件類型或查核方式的枚舉清單（[IDA 1.0 §12](https://openid.net/specs/openid-connect-4-identity-assurance-1_0.html#section-12)），而是要求各定義單位透過納入自身受控網域名稱等方式確保識別碼具備防碰撞性；規格與實務社群常見的範例代碼包含 `pipp`（實體臨櫃核驗）、`idcard`、`passport`、`driving_permit` 等。
 
