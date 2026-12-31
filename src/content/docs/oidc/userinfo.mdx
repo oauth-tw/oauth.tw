@@ -149,7 +149,7 @@ WWW-Authenticate: Bearer error="invalid_token",
    - `email`：`email`、`email_verified`。
    - `address`：`address`（含 `formatted`、`street_address`、`locality`、`region`、`postal_code`、`country` 子欄位的 JSON 物件）。
    - `phone`：`phone_number`、`phone_number_verified`。
-2. **以 `claims` 參數精細指定（[§5.5](https://openid.net/specs/openid-connect-core-1_0.html#ClaimsParameter)）**：在授權請求帶入 JSON 格式的 `claims` 參數，透過頂層的 `userinfo` 成員列出個別想從 UserInfo 端點取得的聲明（會與 `scope` 請求的聲明合併）。使用 `userinfo` 成員時，授權請求<strong>必須（MUST）</strong>搭配會核發存取權杖的 `response_type`。OP 對 `claims` 參數的支援屬選用，可先查閱 [OIDC Discovery](/oidc/discovery/) 的 `claims_parameter_supported`。
+2. **以 `claims` 參數精細指定（[§5.5](https://openid.net/specs/openid-connect-core-1_0.html#ClaimsParameter)）**：在授權請求帶入 JSON 格式的 `claims` 參數，透過頂層的 `userinfo` 成員列出個別想從 UserInfo 端點取得的聲明（會與 `scope` 請求的聲明合併）。使用 `userinfo` 成員時，授權請求<strong>必須（MUST）</strong>搭配會核發存取權杖的 `response_type`。OP 對 `claims` 參數的支援屬選用，可先查閱 [OIDC Discovery](/oidc/discovery/) 的 `claims_parameter_supported`。若除了屬性值外還需隨附實名查驗流程與證據，則可延伸透過 `userinfo.verified_claims` 請求（見 [OpenID Connect for Identity Assurance 1.0](/oidc/identity-assurance/)）。
 
 最後仍須牢記 [§5.7（Claim Stability and Uniqueness）](https://openid.net/specs/openid-connect-core-1_0.html#ClaimStability) 的原則：即使從 UserInfo 端點取得了已驗證的 `email` 或 `phone_number`，這些屬性仍可能變更或被 OP 重新指派，<strong>絕對不能（MUST NOT）</strong>用作使用者的唯一識別鍵；帳號綁定一律以 `iss` 與 `sub` 的組合為準。
 

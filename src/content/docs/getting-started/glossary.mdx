@@ -20,7 +20,7 @@ sidebar:
 | Authorization Grant                                 | 授權許可                            | 代表資源擁有者授權的憑證，例如授權碼                                                                                                                     |
 | Grant Type                                          | 授權類型                            | 取得權杖的流程種類，對應 `grant_type`                                                                                                                    |
 | Authorization Code                                  | 授權碼                              |                                                                                                                                                          |
-| Proof Key for Code Exchange (PKCE)                  | PKCE                                | 以一次性的 `code_verifier` 與 `code_challenge` 把授權碼綁定到發起流程的用戶端（RFC 7636）                                                                |
+| Proof Key for Code Exchange (PKCE)                  | PKCE                                | 以一次性的 `code_verifier` 與 `code_challenge` 把授權碼綁定到發起流程的用戶端，RFC 7636                                                                  |
 | Access Token                                        | 存取權杖                            |                                                                                                                                                          |
 | Refresh Token                                       | 更新權杖                            |                                                                                                                                                          |
 | ID Token                                            | ID Token                            | 不翻譯                                                                                                                                                   |
@@ -47,8 +47,8 @@ sidebar:
 | Subdomain Takeover                                  | 子網域接管                          | 攻擊者搶註過期 DNS 紀錄所指向的資源，藉此控制合法網域底下的子網域                                                                                        |
 | Mix-Up Attack                                       | 混淆攻擊                            | 對接多個授權伺服器時，遭誘騙將誠實伺服器的授權碼或權杖送給攻擊者                                                                                         |
 | Authorization Code Injection                        | 授權碼注入攻擊                      | 攻擊者將竊得的授權碼注入自己在合法用戶端的工作階段，RFC 9700 §4.5                                                                                        |
-| PKCE Downgrade Attack                               | PKCE 降級攻擊                       | 攻擊者移除授權請求中的 `code_challenge`，讓允許無 PKCE 流程的伺服器核發未綁定的授權碼                                                                    |
-| Request URI Swapping                                | Request URI 調換攻擊                | 以另一筆合法請求的 `request_uri` 替換受害者原本的值（RFC 9126 §7.5）                                                                                     |
+| PKCE Downgrade Attack                               | PKCE 降級攻擊                       | 攻擊者在自己發起的授權請求中移除 `code_challenge`，讓允許無 PKCE 流程的伺服器核發未綁定的授權碼，再注入受害者的工作階段                                  |
+| Request URI Swapping                                | Request URI 調換攻擊                | 以另一筆合法請求的 `request_uri` 替換受害者原本的值，RFC 9126 §7.5                                                                                       |
 | Cross-user OAuth Session Fixation                   | 跨使用者 OAuth 工作階段固定         | 攻擊者讓受害者在攻擊者發起的授權交易中完成授權，使結果綁定到攻擊者的工作階段                                                                             |
 | Cross-tool OAuth Account Takeover (COAT)            | COAT（跨工具組 OAuth 帳號接管）     | 整合平台共用 `redirect_uri` 時，惡意工具藉此取得其他工具的授權                                                                                           |
 | Audience Restriction                                | 受眾限制                            | 將存取權杖限縮於特定資源伺服器並於請求時驗證受眾，RFC 9700 §2.3                                                                                          |
@@ -80,7 +80,7 @@ sidebar:
 | Step-Up Authorization                               | 增量授權                            | 執行期權限不足時，透過擴大 scope 重新請求授權的流程                                                                                                      |
 | Confused Deputy                                     | 混淆代理人                          | 伺服器或代理誤用自身權限替未獲同意的請求執行操作                                                                                                         |
 | Exact String Matching                               | 精確字串比對                        | 逐字元、區分大小寫且不做正規化的 URI 比對，RFC 3986 §6.2.1                                                                                               |
-| Impersonation Attack                                | 冒用攻擊                            | 惡意伺服器宣稱自己是別人的 `issuer` 或資源識別碼，需以精確比對防範                                                                                       |
+| Impersonation Attack                                | 冒用攻擊                            | 惡意伺服器宣稱自己是別人的 `issuer` 或資源識別碼，需結合 TLS 憑證驗證與精確比對防範                                                                      |
 | WebFinger                                           | WebFinger                           | 透過 `/.well-known/webfinger` 依識別碼探索對應服務位置的協定，RFC 7033                                                                                   |
 | Token Substitution Attack                           | 權杖替換攻擊                        | 攻擊者將其他工作階段的授權碼或權杖替換進目前流程的攻擊，OIDC Core §16.11                                                                                 |
 | Cross-Site Request Forgery                          | 跨站請求偽造（CSRF）                | 誘使受害者瀏覽器向信任的伺服器或重新導向端點送出偽造請求的攻擊                                                                                           |
@@ -116,7 +116,7 @@ sidebar:
 | Client Assertion                                    | 用戶端斷言                          | 用戶端提交給授權伺服器用於用戶端認證的斷言，對應 `client_assertion` 參數，RFC 7521 §4.2                                                                  |
 | Private Key JWT                                     | Private Key JWT                     | 不翻譯；用戶端以自身私鑰簽署短效 JWT 作為認證斷言的非對稱認證方式，RFC 7523／RFC 10070                                                                   |
 | Audience Injection                                  | 受眾注入攻擊                        | 惡意授權伺服器透過中繼資料誘使用戶端簽出 `aud` 指向誠實伺服器的斷言並重放的攻擊，RFC 10070                                                               |
-| Cross-JWT Confusion                                 | 跨 JWT 混淆                         | 把為某用途簽發的 JWT 拿到另一用途使用而被誤收（RFC 8725）                                                                                                |
+| Cross-JWT Confusion                                 | 跨 JWT 混淆                         | 把為某用途簽發的 JWT 拿到另一用途使用而被誤收，RFC 8725                                                                                                  |
 | Key Rotation                                        | 金鑰輪替                            | 定期汰換簽章或加密金鑰以降低金鑰外洩影響的作業程序                                                                                                       |
 | Extension Grant                                     | 擴充授權類型                        | 以唯一絕對 URI 作為 `grant_type` 值定義的自訂授權類型，RFC 6749 §4.5、§8.3                                                                               |
 | Mutual TLS (mTLS)                                   | 雙向 TLS（mTLS）                    | 用戶端與伺服器於 TLS 交握階段互相驗證 X.509 憑證的機制，OAuth 用於用戶端認證與權杖綁定，RFC 8705                                                         |
@@ -124,7 +124,7 @@ sidebar:
 | Confirmation Claim                                  | 確認聲明                            | JWT 中表示持有證明金鑰或憑證綁定資訊的 `cnf` 聲明，RFC 7800 §3.1                                                                                         |
 | Certificate Thumbprint                              | 憑證指紋                            | 對 X.509 憑證 DER 編碼計算 SHA-256 雜湊後以無填充 Base64url 表示的摘要值，對應 `x5t#S256`，RFC 8705 §3.1                                                 |
 | Proof of Possession                                 | 持有證明                            | 用戶端透過私鑰簽章或 TLS 憑證交握向伺服器證明自己持有對應金鑰的機制，RFC 7800／RFC 8705                                                                  |
-| Key Proofing                                        | 金鑰證明                            | GNAP 中用戶端證明自己持有請求所綁定金鑰的機制（RFC 9635 §7）                                                                                             |
+| Key Proofing                                        | 金鑰證明                            | GNAP 中用戶端證明自己持有請求所綁定金鑰的機制，RFC 9635 §7                                                                                               |
 | JSON Object Signing and Encryption (JOSE)           | JOSE                                | 不翻譯；涵蓋 JWS、JWE、JWK 與 JWA 等 JSON 簽章、加密與金鑰表示標準的規格家族（RFC 7515–7518）                                                            |
 | Rich Authorization Requests (RAR)                   | Rich Authorization Requests（RAR）  | 以 JSON 陣列參數 `authorization_details` 表達細粒度結構化授權需求的 OAuth 擴充，RFC 9396                                                                 |
 | WebAuthn                                            | WebAuthn                            | W3C 制定的 Web 公開金鑰身分驗證 API 標準（Web Authentication Level 3），屬於 FIDO2 核心元件                                                              |
@@ -150,6 +150,7 @@ sidebar:
 | DPoP                                                | DPoP                                | 不翻譯；Demonstrating Proof of Possession，透過每筆 HTTP 請求附加簽章 JWT 證明持有私鑰的應用層綁定發送者機制，RFC 9449                                   |
 | DPoP Proof                                          | DPoP 證明                           | 用戶端以私鑰簽章並透過 `DPoP` HTTP 標頭傳送、證明持有對應金鑰的短效 JWT（`typ: dpop+jwt`），RFC 9449 §4                                                  |
 | JWK Thumbprint                                      | JWK 指紋                            | 對 JWK 必要成員的正規化 JSON 計算雜湊並以無填充 Base64url 編碼的摘要值，DPoP 對應 `cnf.jkt` 與 `dpop_jkt`，RFC 7638                                      |
+| JWK Thumbprint URI                                  | JWK 指紋 URI                        | 以 `urn:ietf:params:oauth:jwk-thumbprint:<hash-alg>:<thumbprint>` URN 格式表示 JWK 指紋（強制實作 `sha-256`），RFC 9278                                  |
 | Cross-Device Flow                                   | 跨裝置流程                          | 使用者在一台裝置發起、並在另一台裝置完成授權或承接工作階段的協定流程，RFC 10027                                                                          |
 | Consumption Device                                  | 消費裝置                            | 跨裝置流程中最終取得授權或承接工作階段、用來存取受保護資源的裝置（如智慧電視、白板或 Kiosk），RFC 10027 §1.1–§1.2                                        |
 | Authorization Device                                | 授權裝置                            | 跨裝置流程中由使用者個人信任、負責驗證身分並核准授權或發起工作階段轉移的裝置（如手機），RFC 10027 §1.1–§1.2                                              |
@@ -168,7 +169,7 @@ sidebar:
 | IPSIE                                               | IPSIE                               | OpenID Foundation 企業安全身分互通設定檔工作小組（Interoperability Profiling for Secure Identity in the Enterprise）                                     |
 | Session Lifecycle (SL)                              | 工作階段生命週期（SL）              | IPSIE 對登入、工作階段與撤銷能力的分級軸線                                                                                                               |
 | Account Lifecycle (AL)                              | 帳號生命週期（AL）                  | IPSIE 對帳號佈建與停用能力的分級軸線                                                                                                                     |
-| Shared Signals Framework (SSF)                      | Shared Signals Framework（SSF）     | OpenID Foundation 定義跨系統交換安全與風險事件訊號（如 CAEP）的標準框架                                                                                  |
+| Shared Signals Framework (SSF)                      | Shared Signals Framework（SSF）     | OpenID Foundation 定義跨系統交換安全與風險事件訊號（如 CAEP、RISC）的標準框架                                                                            |
 | System for Cross-domain Identity Management (SCIM)  | SCIM                                | 跨網域身分管理標準，定義使用者與群組資料結構及自動化佈建與停權 API，RFC 7643／RFC 7644                                                                   |
 | User-Managed Access (UMA 2.0)                       | UMA 2.0                             | Kantara Initiative 制定的 OAuth 2.0 擴充標準，支援跨主體委託、非同步政策驅動授權與跨資源伺服器聯邦保護                                                   |
 | Requesting Party (RqP)                              | 請求方                              | UMA 2.0 中透過用戶端尋求存取受保護資源的自然人或法人，可與資源擁有者為不同主體                                                                           |
@@ -206,3 +207,7 @@ sidebar:
 | Trust Anchor                                        | 信任錨點（Trust Anchor）            | 聯邦中被預先信任的根實體，作為信任鏈的終點與簽章信任根源，OpenID Federation 1.0 §1.2                                                                     |
 | Entity Statement                                    | 實體聲明（Entity Statement）        | 聯邦中以 `entity-statement+jwt` 簽章的 JWT，分為自簽的 Entity Configuration 與上級簽發的 Subordinate Statement，OpenID Federation 1.0 §3                 |
 | Trust Mark                                          | 信任標記（Trust Mark）              | 由認可簽發者核發之 `trust-mark+jwt` 簽章 JWT，用於獨立於層級結構外證明實體符合特定認證或合規標準，OpenID Federation 1.0 §7                               |
+| Client-Initiated Backchannel Authentication (CIBA)  | CIBA（用戶端發起後端通道驗證）      | OpenID Connect 解耦式後端通道驗證流程，由用戶端直接向 OP 發起並於使用者驗證裝置完成核准，對應 `urn:openid:params:grant-type:ciba`                        |
+| Binding Message                                     | 綁定訊息（`binding_message`）       | CIBA 流程中同時顯示於消費裝置與驗證裝置的人類可讀互鎖字串，供使用者核對交易一致性，CIBA Core 1.0 §7.1                                                    |
+| Identity Assurance                                  | 身分保證（Identity Assurance）      | OP 或聲明提供者以特定保證等級向依賴方斷言終端使用者身分資料並依需求附帶查驗脈絡與證據的機制，OIDC for Identity Assurance 1.0                             |
+| Verified Claims                                     | 經查驗聲明（`verified_claims`）     | 封裝經身分驗證流程查驗並綁定至使用者帳號的聲明（`claims`）與查驗中繼資料（`verification`）的 JSON 容器，OpenID Identity Assurance Schema Definition 1.0  |

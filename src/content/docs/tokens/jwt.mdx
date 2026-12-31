@@ -5,7 +5,7 @@ sidebar:
   order: 4
 ---
 
-> 本文依據 RFC 7519、RFC 7515 與 RFC 8725，內容查證於 2026 年 12 月。
+> 本文依據 RFC 7519、RFC 7515、RFC 7516、RFC 7638、RFC 7797、RFC 8725 與 RFC 9278（另對照 RFC 9901 與 `draft-ietf-oauth-rfc8725bis-10`），內容查證於 2026 年 12 月。
 
 JSON Web Token（JWT）是把一組聲明（Claim）編成精簡、可放進 URL 的字串的格式，定義於 [RFC 7519](https://www.rfc-editor.org/rfc/rfc7519)。聲明就是 JSON 物件裡的一組名稱與值，例如「簽發者是誰」「何時過期」。
 
@@ -125,15 +125,32 @@ HMAC 的密鑰要有足夠的熵。人類記得住的密碼<strong>不得（MUST
 
 </Aside>
 
+## 常用 JOSE 擴充：JWK Thumbprint URI 與未編碼載荷
+
+在 OAuth 與 OpenID Connect 生態系中，除了核心的 JWS／JWE／JWK 規格之外，以下兩項 JOSE 擴充也常出現在進階協定或簽章實作裡：
+
+- **JWK Thumbprint URI（[RFC 9278](https://www.rfc-editor.org/rfc/rfc9278)）**：在 [RFC 7638](https://www.rfc-editor.org/rfc/rfc7638) 計算 JWK 公開金鑰正規化指紋的基礎上，定義以標準 URN 表達金鑰指紋的格式 `urn:ietf:params:oauth:jwk-thumbprint:<hash-alg>:<jwk-thumbprint>`（[RFC 9278 §3](https://www.rfc-editor.org/rfc/rfc9278#section-3)）。雜湊演算法名稱<strong>必須（MUST）</strong>取自 IANA Named Information Hash Algorithm Registry（[§4](https://www.rfc-editor.org/rfc/rfc9278#section-4)），並強制實作 `sha-256`（[§5](https://www.rfc-editor.org/rfc/rfc9278#section-5)）；例如 `urn:ietf:params:oauth:jwk-thumbprint:sha-256:NzbLsXh8uDCcd-6MNwXF4W_7noWXFZAfHkxZsRGC9Xs`（[§6](https://www.rfc-editor.org/rfc/rfc9278#section-6)）。當欄位需要以具命名空間的 URI 識別金鑰或自我簽發主體（如 JWT `sub` 或 `kid`）時，可直接採用此格式。
+- **JWS 未編碼載荷選項（[RFC 7797](https://www.rfc-editor.org/rfc/rfc7797)）**：透過受完整性保護的標頭參數 `"b64": false`（[§3](https://www.rfc-editor.org/rfc/rfc7797#section-3)），讓 JWS 簽章輸入直接對原始未經 base64url 編碼的載荷計算簽章，常見於大型資料或 HTTP 主體的分離載荷（detached payload）簽章（[§5.1](https://www.rfc-editor.org/rfc/rfc7797#section-5.1)）。實作時須留意兩項強制規範：[§6](https://www.rfc-editor.org/rfc/rfc7797#section-6) 規定凡使用 `b64` 參數時<strong>必須（MUST）</strong>在標頭同時加入 `"crit": ["b64"]`，迫使不支援該擴充的驗證端直接拒絕而非誤判簽章；同時基於互通性考量，[§7](https://www.rfc-editor.org/rfc/rfc7797#section-7) 明定 **JWT 本身不得（MUST NOT）使用 `"b64": false`**。
+
 ## 使用 JWT 之前
 
 JWT 讓接收者不必詢問簽發者就能驗證，代價是**簽出去之後很難收回**：到期之前，只做本地驗證的接收者不會知道它已經被撤銷。壽命要短；需要即時撤銷時，考慮不透明權杖搭配[內省](/tokens/token-introspection/)。
 
-開發與除錯時若需解碼 JWT 或檢視遠端 JWKS，建議優先使用本機離線 CLI 工具（切勿將正式環境權杖或私密金鑰貼入公開網頁工具），詳見 [OAuth／OIDC 除錯、CLI 與合規測試工具](/specs/tools/)。
+<Aside type="caution" title="切勿將正式環境權杖或金鑰貼入公開線上解碼工具">
+
+開發與除錯時，<strong>絕對不要</strong>將正式環境的存取權杖、ID Token、HMAC 密鑰或非對稱私密金鑰貼入任何公開網頁解碼器（例如 `jwt.io` 等第三方網站）：只要是有效權杖，任何取得字串的人在過期前都能直接使用，且 ID Token 常包含個人資料（PII）。檢查 JWT 或遠端 JWKS 時請優先使用本機離線 CLI 工具，詳見 [OAuth／OIDC 除錯、CLI 與合規測試工具](/specs/tools/)。
+
+</Aside>
 
 ## 參考資料
 
 - [RFC 7519: JSON Web Token (JWT)](https://www.rfc-editor.org/rfc/rfc7519)
 - [RFC 7515: JSON Web Signature (JWS)](https://www.rfc-editor.org/rfc/rfc7515)
+- [RFC 7516: JSON Web Encryption (JWE)](https://www.rfc-editor.org/rfc/rfc7516)
+- [RFC 7638: JSON Web Key (JWK) Thumbprint](https://www.rfc-editor.org/rfc/rfc7638)
+- [RFC 7797: JSON Web Signature (JWS) Unencoded Payload Option](https://www.rfc-editor.org/rfc/rfc7797)
 - [RFC 8725: JSON Web Token Best Current Practices](https://www.rfc-editor.org/rfc/rfc8725)
+- [RFC 9278: JWK Thumbprint URI](https://www.rfc-editor.org/rfc/rfc9278)
+- [RFC 9901: Selective Disclosure for JSON Web Tokens](https://www.rfc-editor.org/rfc/rfc9901)
+- [`draft-ietf-oauth-rfc8725bis-10`: JSON Web Token Best Current Practices](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-rfc8725bis-10)
 - [OAuth.net: JSON Web Token](https://oauth.net/2/jwt/)

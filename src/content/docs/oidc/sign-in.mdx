@@ -6,7 +6,7 @@ sidebar:
   label: 用 OIDC 實作登入
 ---
 
-> 本文依據 OpenID Connect Core 1.0（incorporating errata set 2）、OpenID Connect Discovery 1.0（incorporating errata set 2）、OpenID Connect RP-Initiated Logout 1.0、OpenID Connect Front-Channel Logout 1.0、OpenID Connect Back-Channel Logout 1.0、RFC 6749、RFC 7636、RFC 9207、RFC 9700 與 `draft-ietf-oauth-v2-1-18`，內容查證於 2026 年 12 月。
+> 本文依據 OpenID Connect Core 1.0（incorporating errata set 2）、OpenID Connect Discovery 1.0（incorporating errata set 2）、OpenID Connect RP-Initiated Logout 1.0、OpenID Connect Front-Channel Logout 1.0、OpenID Connect Back-Channel Logout 1.0、OpenID Connect Session Management 1.0、RFC 6749、RFC 7636、RFC 9207、RFC 9700 與 `draft-ietf-oauth-v2-1-18`，內容查證於 2026 年 12 月。
 
 前面幾篇文章已分別說明為什麼不能拿純 OAuth 2.0 當登入（[OAuth 與 OpenID Connect](/getting-started/oauth-vs-oidc/)）、[OpenID Connect Core](/oidc/core/) 的協定擴充，以及 [ID Token 與驗證](/oidc/id-token/) 的十三步規範。本文把這些元件串接起來，以最常見也最安全的<strong>[伺服器端 Web 應用程式](/app-types/web-apps/)（機密用戶端）搭配授權碼流程（`response_type=code`）、[PKCE](/grant-types/pkce/)（`S256`）與 `nonce`</strong>，完整示範實務上線時會遇到的四個核心問題：端到端流程、最小可執行程式碼、以 `(iss, sub)` 識別帳號與防範帳號連結漏洞，以及本地 Session 與登出的邊界。
 
@@ -390,6 +390,7 @@ CREATE TABLE user_identities (
    - **[OpenID Connect RP-Initiated Logout 1.0](https://openid.net/specs/openid-connect-rpinitiated-1_0.html)**：依賴方清除本地 Session 後，將瀏覽器導向 OP 的 `end_session_endpoint`（常附帶 `id_token_hint` 與 `post_logout_redirect_uri`），由 OP 決定是否終止 OP 工作階段並導回應用。
    - **[OpenID Connect Front-Channel Logout 1.0](https://openid.net/specs/openid-connect-frontchannel-1_0.html)**：OP 登出時在頁面中透過隱藏 `<iframe>` 觸發各依賴方的登出網址清除 Cookie（在現代瀏覽器封鎖第三方 Cookie 的環境下可靠性受限）。
    - **[OpenID Connect Back-Channel Logout 1.0](https://openid.net/specs/openid-connect-backchannel-1_0.html)**：OP 直接從伺服器後端向各依賴方傳送經簽章的 Logout Token（JWT），不依賴瀏覽器 Cookie，但依賴方需在伺服器端維護可依 `sub`／`sid` 撤銷的 Session 索引。
+   - **[OpenID Connect Session Management 1.0](https://openid.net/specs/openid-connect-session-1_0.html)**：依賴方於頁面中嵌入隱藏的 OP `<iframe>` 與 RP `<iframe>`，透過 `postMessage` 定期輪詢比對 OP 工作階段狀態是否改變（[§3](https://openid.net/specs/openid-connect-session-1_0.html#ChangeNotification)）。然而該機制仰賴跨站存取 OP Cookie，在現代瀏覽器封鎖第三方 Cookie 與儲存空間分區下容易失效（[§5.1](https://openid.net/specs/openid-connect-session-1_0.html#ThirdPartyContent)），新系統通常優先採用 Back-Channel Logout 或 [SSF／CAEP](/related/shared-signals/)。
 
 ## 參考資料
 
@@ -398,6 +399,7 @@ CREATE TABLE user_identities (
 - [OpenID Connect RP-Initiated Logout 1.0](https://openid.net/specs/openid-connect-rpinitiated-1_0.html)
 - [OpenID Connect Front-Channel Logout 1.0](https://openid.net/specs/openid-connect-frontchannel-1_0.html)
 - [OpenID Connect Back-Channel Logout 1.0](https://openid.net/specs/openid-connect-backchannel-1_0.html)
+- [OpenID Connect Session Management 1.0](https://openid.net/specs/openid-connect-session-1_0.html)
 - [RFC 6749: The OAuth 2.0 Authorization Framework](https://www.rfc-editor.org/rfc/rfc6749)
 - [RFC 7636: Proof Key for Code Exchange by OAuth Public Clients](https://www.rfc-editor.org/rfc/rfc7636)
 - [RFC 9207: OAuth 2.0 Authorization Server Issuer Identification](https://www.rfc-editor.org/rfc/rfc9207)
