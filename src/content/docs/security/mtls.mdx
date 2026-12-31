@@ -43,7 +43,7 @@ RFC 8705 定義了兩種互相獨立的憑證驗證方法，授權伺服器可�
 
 ### PKI 模式（`tls_client_auth`，RFC 8705 §2.1）
 
-PKI（Public Key Infrastructure）模式透過傳統的 X.509 憑證鏈信任模型驗證用戶端憑證（[RFC 8705 §2.1](https://www.rfc-editor.org/rfc/rfc8705#section-2.1)）。授權伺服器須先依 [RFC 5280](https://www.rfc-editor.org/rfc/rfc5280) 驗證憑證鏈與有效期間，確認憑證由受信任的憑證機構（CA）簽發，再比對憑證中**單一**預期的主體識別資訊；至於是否及如何檢查憑證撤銷狀態，[RFC 8705 §2.1](https://www.rfc-editor.org/rfc/rfc8705#section-2.1) 明確指出這屬於部署決策，由授權伺服器依自身政策決定。
+PKI（Public Key Infrastructure）模式透過傳統的 X.509 憑證鏈信任模型驗證用戶端憑證（[RFC 8705 §2.1](https://www.rfc-editor.org/rfc/rfc8705#section-2.1)）。授權伺服器須先依 [RFC 5280 §6](https://www.rfc-editor.org/rfc/rfc5280#section-6) 驗證憑證鏈與有效期間，確認憑證由受信任的憑證機構（CA）簽發，再比對憑證中**單一**預期的主體識別資訊；至於是否及如何檢查憑證撤銷狀態，[RFC 8705 §2.1](https://www.rfc-editor.org/rfc/rfc8705#section-2.1) 明確指出這屬於部署決策，由授權伺服器依自身政策決定。
 
 若以[動態用戶端註冊（RFC 7591）](/discovery/dynamic-client-registration/)或後台設定指定 `token_endpoint_auth_method` 為 `tls_client_auth`，用戶端在註冊中繼資料中<strong>必須（MUST）</strong>從以下五個主體屬性中**恰選一個**（[RFC 8705 §2.1.2](https://www.rfc-editor.org/rfc/rfc8705#section-2.1.2)）：
 
@@ -127,7 +127,7 @@ sequenceDiagram
   RS-->>C: (4) 相符回 200 OK；<br/>不符回 401 invalid_token
 ```
 
-資源伺服器收到請求時，<strong>必須（MUST）</strong>從自身的 TLS 實作層取得該連線使用的用戶端憑證，並驗證它與存取權杖綁定的憑證一致；若兩者不符，資源伺服器<strong>必須（MUST）</strong>依 [RFC 6750](https://www.rfc-editor.org/rfc/rfc6750) 以 HTTP `401 Unauthorized` 與 `invalid_token` 錯誤拒絕請求（[RFC 8705 §3](https://www.rfc-editor.org/rfc/rfc8705#section-3)）；實務上若連線未提供任何用戶端憑證，亦會比照辦理拒絕存取。
+資源伺服器收到請求時，<strong>必須（MUST）</strong>從自身的 TLS 實作層取得該連線使用的用戶端憑證，並驗證它與存取權杖綁定的憑證一致；若兩者不符，資源伺服器<strong>必須（MUST）</strong>依 [RFC 6750 §3.1](https://www.rfc-editor.org/rfc/rfc6750#section-3.1) 以 HTTP `401 Unauthorized` 與 `invalid_token` 錯誤拒絕請求（[RFC 8705 §3](https://www.rfc-editor.org/rfc/rfc8705#section-3)）；實務上若連線未提供任何用戶端憑證，亦會比照辦理拒絕存取。
 
 在設計資源伺服器時有兩項重要的實作特性：
 
@@ -175,7 +175,7 @@ sequenceDiagram
 ### 公開用戶端、更新權杖綁定與不支援的流程
 
 - **公開用戶端與憑證綁定更新權杖（[RFC 8705 §4](https://www.rfc-editor.org/rfc/rfc8705#section-4)）**：沒有預先註冊認證憑據的[公開用戶端](/getting-started/client-types/)（例如原生行動 App 的個別安裝實例），可以各自產生一把金鑰與自簽憑證，於連線授權伺服器與資源伺服器時建立 mTLS。授權伺服器不驗證 CA 憑證鏈，也不將該憑證用於 OAuth 用戶端認證，但仍將核發的存取權杖綁定到這張自簽憑證；若同時核發[更新權杖（Refresh Token）](/tokens/refresh-tokens/)，授權伺服器<strong>應該（SHOULD）</strong>一併將更新權杖綁定至同一張憑證，並在後續換發存取權杖時檢查綁定關係。對採用 mTLS 認證的機密用戶端而言，更新權杖則已透過用戶端認證間接綁定於該用戶端憑證（[RFC 8705 §7.1](https://www.rfc-editor.org/rfc/rfc8705#section-7.1)）。
-- **不支援 Implicit 流程（[RFC 8705 §6.4](https://www.rfc-editor.org/rfc/rfc8705#section-6.4)）**：[Implicit 流程](/grant-types/implicit/)直接由瀏覽器經由授權端點取得存取權杖，缺乏權杖端點互動且瀏覽器管理用戶端憑證的體驗與維運成本高昂，因此 RFC 8705 明確排除 Implicit 流程（[RFC 9700](/security/oauth-best-practice/) 亦已不建議使用）。請改用[授權碼流程](/grant-types/authorization-code/)等透過權杖端點換取權杖的授權類型。
+- **不支援 Implicit 流程（[RFC 8705 §6.4](https://www.rfc-editor.org/rfc/rfc8705#section-6.4)）**：[Implicit 流程](/grant-types/implicit/)直接由瀏覽器經由授權端點取得存取權杖，缺乏權杖端點互動且瀏覽器管理用戶端憑證的體驗與維運成本高昂，因此 RFC 8705 明確排除 Implicit 流程（[RFC 9700](/security/oauth-best-practice/) 亦已不建議使用，[§2.1.2](https://www.rfc-editor.org/rfc/rfc9700#section-2.1.2)）。請改用[授權碼流程](/grant-types/authorization-code/)等透過權杖端點換取權杖的授權類型。
 
 ## 授權伺服器中繼資料：`mtls_endpoint_aliases` 與支援宣告
 
@@ -242,7 +242,7 @@ TLS 雙向認證是由**伺服器**主動向用戶端發送 `CertificateRequest`
 
 ### TLS 1.3 的隱私保護優勢
 
-[RFC 8705 §8](https://www.rfc-editor.org/rfc/rfc8705#section-8) 提醒：在 TLS 1.3 之前的版本（如 TLS 1.2，[RFC 5246](https://www.rfc-editor.org/rfc/rfc5246)）中，用戶端憑證於初始交握階段是以明文傳送的，網路竊聽者可藉此跨連線追蹤特定用戶端或單一使用者裝置（如行動 App）；而在 **TLS 1.3**（[RFC 8446](https://www.rfc-editor.org/rfc/rfc8446)）中，用戶端憑證訊息已被加密。依 [RFC 8705 §7.3](https://www.rfc-editor.org/rfc/rfc8705#section-7.3) 與 [§8](https://www.rfc-editor.org/rfc/rfc8705#section-8) 的建議，部署時應遵循 [BCP 195](https://www.rfc-editor.org/info/bcp195) 優先啟用 TLS 1.3，並留意憑證內容避免包含不必要的可識別資訊。
+[RFC 8705 §8](https://www.rfc-editor.org/rfc/rfc8705#section-8) 提醒：在 TLS 1.3 之前的版本（如 TLS 1.2，[RFC 5246](https://www.rfc-editor.org/rfc/rfc5246)）中，用戶端憑證於初始交握階段是以明文傳送的，網路竊聽者可藉此跨連線追蹤特定用戶端或單一使用者裝置（如行動 App）；而在 **TLS 1.3**（[RFC 8446](https://www.rfc-editor.org/rfc/rfc8446)）中，用戶端憑證訊息已被加密。TLS 版本與組態方面，[RFC 8705 §7.3](https://www.rfc-editor.org/rfc/rfc8705#section-7.3) 指向 [BCP 195](https://www.rfc-editor.org/info/bcp195)；[§8](https://www.rfc-editor.org/rfc/rfc8705#section-8) 則建議代表單一使用者的用戶端（如行動 App）盡可能使用 TLS 1.3，否則應評估舊版 TLS 上使用 mTLS 的隱私影響。本站另建議留意憑證內容，避免包含不必要的可識別資訊。
 
 ### 瀏覽器限制與 DPoP（RFC 9449）的取捨
 

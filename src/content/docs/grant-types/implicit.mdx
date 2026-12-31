@@ -44,7 +44,7 @@ sidebar:
 與用完即丟、且需要搭配 `code_verifier` 才能兌換的授權碼不同，存取權杖只要外洩，攻擊者就能立刻拿去呼叫資源伺服器 API：
 
 - **暴露於瀏覽器歷史紀錄（[RFC 9700 §4.3.2](https://www.rfc-editor.org/rfc/rfc9700#section-4.3.2)）**：在用戶端 JavaScript 來得及透過 History API 清除網址列的 `#access_token=...` 之前，完整的 URL 就已經被寫入瀏覽器的歷史紀錄（Browser History）中。
-- **重新導向與 Fragment 重新附加攻擊（[RFC 9700 §4.1.2](https://www.rfc-editor.org/rfc/rfc9700#section-4.1.2)）**：如果攻擊者能利用不嚴格的 `redirect_uri` 驗證或用戶端伺服器上的開放重新導向器（Open Redirector），現代瀏覽器在處理 HTTP 3xx 重新導向時，會自動把原本 URL 上的 `#access_token=...` fragment <strong>重新附加（re-attach）</strong>到最終導向的目標網址上，讓攻擊者的伺服器透過腳本直接取得存取權杖。
+- **重新導向與 Fragment 重新附加攻擊（[RFC 9700 §4.1.2](https://www.rfc-editor.org/rfc/rfc9700#section-4.1.2)）**：如果攻擊者能利用不嚴格的 `redirect_uri` 驗證或用戶端伺服器上的[開放重新導向器（Open Redirector）](/security/redirect-uri/)，現代瀏覽器在處理 HTTP 3xx 重新導向時，會自動把原本 URL 上的 `#access_token=...` fragment <strong>重新附加（re-attach）</strong>到最終導向的目標網址上，讓攻擊者的伺服器透過腳本直接取得存取權杖。
 - **頁面第三方腳本與 XSS**：頁面上一旦載入任何第三方追蹤碼或發生 XSS，都能直接從 `location.hash` 讀走權杖。
 
 ### 2. 無法防範存取權杖注入攻擊（Access Token Injection，RFC 9700 §4.6）
@@ -60,8 +60,8 @@ sidebar:
   §10.1](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-18#section-10.1)
   說明，移除 Implicit
   流程的目的是「不再於授權回應中核發存取權杖（`response_type=token`）」。這項移除**不影響**其他不回傳存取權杖的擴充回應類型（例如
-  OpenID Connect 定義的 `response_type=id_token`，只要不含 `token`
-  即不在禁止之列）。
+  [OpenID Connect](/oidc/core/) 定義的 `response_type=id_token`，只要不含
+  `token` 即不在禁止之列）。
 </Aside>
 
 ## 應該改用什麼？

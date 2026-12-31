@@ -7,7 +7,7 @@ sidebar:
 
 > 本文依據 `draft-ietf-oauth-client-id-metadata-document-03`、RFC 7591、RFC 8414、RFC 9207 與 RFC 9700，內容查證於 2026 年 12 月。本規格目前仍處於 IETF 草案階段，內容可能隨後續版本變動。
 
-在傳統的 OAuth 2.0 流程中，[用戶端（Client）](/getting-started/what-is-oauth/)必須先向[授權伺服器（Authorization Server）](/getting-started/what-is-oauth/)註冊，取得 `client_id` 並登記重新導向 URI（Redirect URI）與應用程式名稱等 metadata。但當一個用戶端（例如 AI 代理、MCP 用戶端或分散式社群應用）需要連接彼此沒有事先合作關係的多個授權伺服器時，人工註冊完全不可行。
+在傳統的 OAuth 2.0 流程中，[用戶端（Client）](/getting-started/what-is-oauth/)必須先向[授權伺服器（Authorization Server）](/getting-started/what-is-oauth/)註冊，取得 `client_id` 並登記重新導向 URI（Redirect URI）與應用程式名稱等 metadata。但當一個用戶端（例如 AI 代理、[MCP](/ai/mcp/) 用戶端或分散式社群應用）需要連接彼此沒有事先合作關係的多個授權伺服器時，人工註冊完全不可行。
 
 <strong>Client ID Metadata Document（簡稱 CIMD）</strong>
 定義了一種無需事前註冊的識別機制：用戶端直接使用自己控管的 HTTPS URL 作為
@@ -68,15 +68,15 @@ sequenceDiagram
 
 ### 字串比對、正規化與 URL 穩定性
 
-- **簡單字串比對**：比對 Client Identifier URL 時<strong>必須（MUST）</strong>採用 [RFC 3986 §6.2.1](https://www.rfc-editor.org/rfc/rfc3986#section-6.2.1) 的簡單字串比對，授權伺服器<strong>絕對不能（MUST NOT）</strong>自行做 URL 正規化。因此 `https://example.com/client` 與 `https://example.com:443/client` 會被視為兩個不同的用戶端，即使 `443` 是 HTTPS 預設埠號。用戶端<strong>應該（SHOULD）</strong>依 [RFC 3986 §6.2.2](https://www.rfc-editor.org/rfc/rfc3986#section-6.2.2) 與 [§6.2.3](https://www.rfc-editor.org/rfc/rfc3986#section-6.2.3) 事先正規化自己的 Client Identifier URL（[§3](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-client-id-metadata-document-03#section-3)）。
-- **簡短且穩定**：規格<strong>建議（RECOMMENDED）</strong>選用簡短且不會頻繁變動的 URL，因為該網址可能顯示於授權同意畫面或管理介面；一旦更換 URL，授權伺服器會將其視為全新的用戶端，既有的權杖、授權與使用者同意都無法自動轉移（[§3](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-client-id-metadata-document-03#section-3)、[§10.4](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-client-id-metadata-document-03#section-10.4)）。
+- **精確字串比對**：比對 Client Identifier URL 時<strong>必須（MUST）</strong>採用 [RFC 3986 §6.2.1](https://www.rfc-editor.org/rfc/rfc3986#section-6.2.1) 的簡單字串比對（Simple String Comparison），授權伺服器<strong>絕對不能（MUST NOT）</strong>自行做 URL 正規化。因此 `https://example.com/client` 與 `https://example.com:443/client` 會被視為兩個不同的用戶端，即使 `443` 是 HTTPS 預設埠號。用戶端<strong>應該（SHOULD）</strong>依 [RFC 3986 §6.2.2](https://www.rfc-editor.org/rfc/rfc3986#section-6.2.2) 與 [§6.2.3](https://www.rfc-editor.org/rfc/rfc3986#section-6.2.3) 事先正規化自己的 Client Identifier URL（[§3](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-client-id-metadata-document-03#section-3)）。
+- **簡短且穩定**：規格<strong>建議（RECOMMENDED）</strong>選用簡短且不會頻繁變動的 URL，因為該網址可能顯示於授權同意畫面或管理介面；一旦更換 URL，授權伺服器會將其視為全新的用戶端，既有的權杖、授權與使用者同意可能無法轉移（[§3](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-client-id-metadata-document-03#section-3)、[§10.4](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-client-id-metadata-document-03#section-10.4)）。
 - **不適用短網址服務**：短網址服務通常仰賴 HTTP 重新導向運作，會與 [§6](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-client-id-metadata-document-03#section-6) 禁止自動跟隨重新導向的要求衝突（[§3](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-client-id-metadata-document-03#section-3)）。
 
 ## Metadata 文件格式與限制
 
 Client ID Metadata Document 是一份 JSON（[RFC 8259](https://www.rfc-editor.org/rfc/rfc8259)）文件，其欄位沿用 [RFC 7591](https://www.rfc-editor.org/rfc/rfc7591) 建立的 IANA [OAuth Dynamic Client Registration Metadata](https://www.iana.org/assignments/oauth-parameters/oauth-parameters.xhtml#client-metadata) 註冊表（[§4](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-client-id-metadata-document-03#section-4)）。
 
-以下是一個透過 `private_key_jwt` 進行用戶端認證的機密用戶端範例：
+以下是一個透過 [`private_key_jwt`](/security/private-key-jwt/) 進行用戶端認證的機密用戶端範例：
 
 ```json
 {
@@ -94,7 +94,7 @@ Client ID Metadata Document 是一份 JSON（[RFC 8259](https://www.rfc-editor.o
 
 ### 核心欄位與安全限制
 
-- **`client_id` 必須完全一致（[§4](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-client-id-metadata-document-03#section-4)）**：文件<strong>必須（MUST）</strong>包含 `client_id` 屬性，其值<strong>必須（MUST）</strong>同時與授權請求中的 Client Identifier URL 及授權伺服器實際抓取的 URL 完全相符（依 [RFC 3986 §6.2.1](https://www.rfc-editor.org/rfc/rfc3986#section-6.2.1) 簡單字串比對）。
+- **`client_id` 必須完全一致（[§4](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-client-id-metadata-document-03#section-4)）**：文件<strong>必須（MUST）</strong>包含 `client_id` 屬性，其值<strong>必須（MUST）</strong>同時與授權請求中的 Client Identifier URL 及授權伺服器實際抓取的 URL 完全相符（依 [RFC 3986 §6.2.1](https://www.rfc-editor.org/rfc/rfc3986#section-6.2.1) 精確字串比對）。
 - **禁止對稱密鑰與私鑰（[§4.1](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-client-id-metadata-document-03#section-4.1)）**：由於文件公開可讀取：
   - <strong>絕對不能（MUST NOT）</strong>使用 `client_secret` 與
     `client_secret_expires_at` 屬性。
@@ -133,7 +133,7 @@ Client ID Metadata Document 是一份 JSON（[RFC 8259](https://www.rfc-editor.o
 
 ### 宣告支援 CIMD
 
-發佈授權伺服器 Metadata（[RFC 8414](https://www.rfc-editor.org/rfc/rfc8414)）的授權伺服器，若支援本規格<strong>必須（MUST）</strong>在 metadata 中加入布林屬性 `client_id_metadata_document_supported`（[§8](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-client-id-metadata-document-03#section-8)）：
+發佈[授權伺服器 Metadata](/discovery/authorization-server-metadata/)（[RFC 8414](https://www.rfc-editor.org/rfc/rfc8414)）的授權伺服器，若支援本規格<strong>必須（MUST）</strong>在 metadata 中加入布林屬性 `client_id_metadata_document_supported`（[§8](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-client-id-metadata-document-03#section-8)）：
 
 ```json
 {
@@ -153,7 +153,7 @@ Client ID Metadata Document 是一份 JSON（[RFC 8259](https://www.rfc-editor.o
 授權伺服器收到 Client Identifier URL 時（[§6](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-client-id-metadata-document-03#section-6)、[§7](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-client-id-metadata-document-03#section-7)）：
 
 1. **發起 HTTP 請求**：<strong>應該（SHOULD）</strong>帶上 `Accept: application/json` 標頭，並避免附帶 Cookie 或使用者專屬標頭（[§11.1](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-client-id-metadata-document-03#section-11.1)）。
-2. **嚴格檢查 HTTP 回應**：文件<strong>必須（MUST）</strong>以 HTTP `200 OK` 回傳（Content-Type 為 `application/json` 或授權伺服器定義的 `application/<AS-defined>+json`）；其他任何狀態碼都<strong>必須（MUST）</strong>視為錯誤。授權伺服器<strong>絕對不能（MUST NOT）</strong>自動跟隨 HTTP 重新導向。
+2. **嚴格檢查 HTTP 回應**：文件<strong>必須（MUST）</strong>以 HTTP `200 OK` 回傳（[§4](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-client-id-metadata-document-03#section-4)；Content-Type 通常為 `application/json`，也<strong>可以（MAY）</strong>使用符合 `application/<AS-defined>+json` 的更具體型別）；其他任何狀態碼都<strong>必須（MUST）</strong>視為錯誤。授權伺服器<strong>絕對不能（MUST NOT）</strong>自動跟隨 HTTP 重新導向。
 3. **驗證內容與能力交集**：確認 `client_id` 與抓取 URL 字串完全一致，並對 `grant_types` 與 `response_types` 與伺服器自身支援清單取交集；任一交集為空即<strong>必須（MUST）</strong>以 `invalid_client` 拒絕。
 4. **授權回應必帶 `iss`**：授權回應<strong>必須（MUST）</strong>包含[授權伺服器 Issuer 識別](/extensions/issuer-identification/)（[RFC 9207](https://www.rfc-editor.org/rfc/rfc9207)）定義的 `iss` 參數，協助用戶端防範混淆攻擊（Mix-Up Attack，[§7](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-client-id-metadata-document-03#section-7)）。
 
@@ -164,7 +164,7 @@ Client ID Metadata Document 是一份 JSON（[RFC 8259](https://www.rfc-editor.o
 - **暫時性錯誤（Transient Failure）**：如網路異常或連線逾時。這類失敗<strong>不應該（SHOULD NOT）</strong>單獨使既有的信任關係、已核發的[更新權杖](/tokens/refresh-tokens/)或先前快取的有效 metadata 失效。
 - **終結性錯誤（Terminal Failure）**：成功取得回應但文件格式錯誤、驗證不通過或被信任政策拒絕。若因 `client_id` 不一致導致，<strong>應該（SHOULD）</strong>立即撤銷既有的更新權杖；若因伺服器自身信任政策拒絕，<strong>可以（MAY）</strong>立即撤銷。
 
-無論哪一種錯誤，在授權端點無法取得或驗證文件時，授權伺服器<strong>絕對不能（MUST NOT）</strong>將使用者代理重新導向回用戶端（依 [RFC 6749 §4.1.2.1](https://www.rfc-editor.org/rfc/rfc6749#section-4.1.2.1)），而<strong>應該（SHOULD）</strong>直接向使用者呈現錯誤訊息。在權杖端點或 PAR 端點，授權伺服器<strong>必須（MUST）</strong>回傳 `invalid_client`；若為暫時性錯誤，則回傳 `invalid_client` 或 HTTP `503`。
+無論哪一種錯誤，在授權端點無法取得或驗證文件時，授權伺服器<strong>絕對不能（MUST NOT）</strong>將使用者代理重新導向回用戶端（依 [RFC 6749 §4.1.2.1](https://www.rfc-editor.org/rfc/rfc6749#section-4.1.2.1)），而<strong>應該（SHOULD）</strong>直接向使用者呈現錯誤訊息。在權杖端點或 PAR 端點，授權伺服器<strong>必須（MUST）</strong>回傳 `invalid_client`；若為暫時性錯誤，則回傳 HTTP `503`。
 
 ### 快取與更新策略
 
@@ -238,7 +238,7 @@ Client ID Metadata Document 是一份 JSON（[RFC 8259](https://www.rfc-editor.o
 
 ### 該如何選擇？
 
-- **優先考慮 CIMD 的情境**：一個用戶端需要連接眾多沒有預先往來的授權伺服器（例如 AI 代理連接不同服務商的 MCP 伺服器、分散式社群與開放協定生態系），且用戶端本身具備穩定的公開網域。它能大幅減少授權伺服器儲存大量一次性註冊紀錄的負擔，也讓使用者在同意畫面上能直接核對網域名稱。
+- **優先考慮 CIMD 的情境**：一個用戶端需要連接眾多沒有預先往來的授權伺服器（例如 AI 代理連接不同服務商的 [MCP 伺服器](/ai/mcp/)、分散式社群與開放協定生態系），且用戶端本身具備穩定的公開網域。它能大幅減少授權伺服器儲存大量一次性註冊紀錄的負擔，也讓使用者在同意畫面上能直接核對網域名稱。
 - **優先考慮 DCR（RFC 7591）的情境**：[原生應用程式](/app-types/native-apps/)需要為每一個安裝實例動態配發專屬憑證、用戶端無法維持公開 HTTPS 網址，或是授權伺服器位於嚴格禁止對外發起 HTTP 請求的隔離網路環境。
 - **本機開發的折衷方案**：當授權伺服器要求嚴格的 `redirect_uris` 限制（如同源限制）使開發者難以在 `localhost` 測試 CIMD 時，草案附錄 A 建議授權伺服器可提供開發專用的 **CIMD Service**，代為發放測試用 Client Identifier URL，並在信任層級上與正式自管網域的用戶端明確區隔（[§10.13](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-client-id-metadata-document-03#section-10.13)、[附錄 A](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-client-id-metadata-document-03#appendix-A)）。
 - **雙方已有合作關係**：若用戶端數量有限或屬企業內部整合，傳統的預先註冊（或依 [§9.2](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-client-id-metadata-document-03#section-9.2) 預先註冊 Client Identifier URL）仍是可控性最高、攻擊面最小的選擇。

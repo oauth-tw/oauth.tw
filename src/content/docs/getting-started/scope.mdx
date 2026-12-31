@@ -62,7 +62,7 @@ Cache-Control: no-store
 
 OAuth 2.0 與 2.1 核心規格**沒有**定義任何特定的 `scope` 字串值，因為權限的切分高度取決於各個服務內部的 API 架構與業務需求。
 
-唯一的例外是建立在 OAuth 之上的標準擴充規格（Profiles / Extensions）。最常見的是 [OpenID Connect](/getting-started/oauth-vs-oidc/)，它定義了以下標準 `scope` 值：
+唯一的例外是建立在 OAuth 之上的標準擴充規格（Profiles / Extensions）。最常見的是 [OpenID Connect](/getting-started/oauth-vs-oidc/)，它在 [OpenID Connect Core](/oidc/core/) 定義了以下標準 `scope` 值：
 
 - `openid`：啟用 OpenID Connect 流程，要求授權伺服器核發 ID Token。
 - `profile`、`email`、`address`、`phone`：請求存取使用者對應的基本個人資料欄位（Claims）。

@@ -93,8 +93,8 @@ grant_type=urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Atoken-exchange
 | `requested_token_type` | **REQUIRED**    | <strong>必須（MUST）</strong>設為 `urn:ietf:params:oauth:token-type:txn_token`（於 [§16.1](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-transaction-tokens-11#section-16.1) 註冊） |
 | `subject_token`        | **REQUIRED**    | <strong>必須（MUST）</strong>包含代表交易主體的權杖或資料（外部存取權杖、自簽 JWT、未簽章 JSON 物件或其他 TTS 支援格式）                                                                     |
 | `subject_token_type`   | **REQUIRED**    | <strong>必須（MUST）</strong>為符合 [RFC 3986](https://www.rfc-editor.org/rfc/rfc3986) 的 URI，指明 `subject_token` 類型                                                                     |
-| `request_context`      | **RECOMMENDED** | 描述交易環境脈絡的 JSON 物件（如來源 IP、驗證方法、傳輸協定）；TTS <strong>應該（SHOULD）</strong>評估，並<strong>可以（MAY）</strong>據以產生 `rctx` 聲明                                   |
-| `request_details`      | **RECOMMENDED** | 攜帶 API 參數或授權條件的 JSON 物件；TTS <strong>應該（SHOULD）</strong>評估，並<strong>可以（MAY）</strong>結合自身資料據以產生不可變的 `tctx` 聲明                                         |
+| `request_context`      | **RECOMMENDED** | 描述交易環境脈絡的 JSON 物件（如來源 IP、驗證方法、傳輸協定）；TTS <strong>應該（SHOULD）</strong>評估，並可據以產生 `rctx` 聲明                                                             |
+| `request_details`      | **RECOMMENDED** | 攜帶 API 參數或授權條件的 JSON 物件；TTS <strong>應該（SHOULD）</strong>評估，並可結合自身資料據以產生不可變的 `tctx` 聲明                                                                   |
 
 #### 支援的 `subject_token_type` 與例外禁止
 
@@ -107,7 +107,7 @@ grant_type=urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Atoken-exchange
 
 #### 雙向認證與 TTS 回應
 
-工作負載與 TTS 之間<strong>必須（MUST）</strong>執行雙向認證（[§11.5](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-transaction-tokens-11#section-11.5)）：工作負載<strong>必須（MUST）</strong>驗證 TTS 身分（避免把敏感存取權杖送往偽冒的 TTS，[§13.9](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-transaction-tokens-11#section-13.9)），<strong>應該（SHOULD）</strong>使用 `https` 保護通道與驗證 TTS，且使用 `https` 時<strong>必須（MUST）</strong>依 [RFC 9110 §4.3.4](https://www.rfc-editor.org/rfc/rfc9110#section-4.3.4) 檢查 TLS 憑證（規格亦指出撰寫時最新版本為 TLS 1.3，[RFC 8446](https://www.rfc-editor.org/rfc/rfc8446)）；TTS 亦<strong>必須（MUST）</strong>驗證工作負載身分並確認其具備申請權限（[§11.3](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-transaction-tokens-11#section-11.3)），建議採非對稱公鑰方法（如 mTLS，[RFC 8705](https://www.rfc-editor.org/rfc/rfc8705)）或依 [RFC 7523](https://www.rfc-editor.org/rfc/rfc7523) 簽章的用戶端認證 JWT。
+工作負載與 TTS 之間<strong>必須（MUST）</strong>執行雙向認證（[§11.5](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-transaction-tokens-11#section-11.5)）：工作負載<strong>必須（MUST）</strong>驗證 TTS 身分（避免把敏感存取權杖送往偽冒的 TTS，[§13.9](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-transaction-tokens-11#section-13.9)），<strong>應該（SHOULD）</strong>使用 `https` 保護通道與驗證 TTS，且使用 `https` 時<strong>必須（MUST）</strong>依 [RFC 9110 §4.3.4](https://www.rfc-editor.org/rfc/rfc9110#section-4.3.4) 檢查 TLS 憑證（規格亦指出撰寫時最新版本為 TLS 1.3，[RFC 8446](https://www.rfc-editor.org/rfc/rfc8446)）；TTS 亦<strong>必須（MUST）</strong>驗證工作負載身分並確認其具備申請權限（[§11.3](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-transaction-tokens-11#section-11.3)），建議採非對稱公鑰方法（如 [mTLS](/security/mtls/)，[RFC 8705](https://www.rfc-editor.org/rfc/rfc8705)）或依 [RFC 7523](https://www.rfc-editor.org/rfc/rfc7523) 簽章的用戶端認證 JWT。
 
 TTS 核發成功後回傳以下結構（[§11.4](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-transaction-tokens-11#section-11.4)）：`token_type` <strong>必須（MUST）</strong>設為 `N_A`（表示回傳的並非 OAuth 存取權杖，遵循 [RFC 8693 §2.2.1](https://www.rfc-editor.org/rfc/rfc8693#section-2.2.1)）、`issued_token_type` <strong>必須（MUST）</strong>設為 `urn:ietf:params:oauth:token-type:txn_token`、`access_token` <strong>必須（MUST）</strong>放入 Txn-Token JWT，且回應<strong>絕對不能（MUST NOT）</strong>包含 `refresh_token`；錯誤時則依 [RFC 6749 §5.2](https://www.rfc-editor.org/rfc/rfc6749#section-5.2) 回應。
 

@@ -70,7 +70,7 @@ CLI 向授權伺服器取得 `user_code` 與 `verification_uri`，印在終端�
 
 要留意的風險：
 
-- **遠端釣魚**：攻擊者可以先在自己的機器上啟動 CLI，再誘騙受害者輸入代碼（[RFC 8628 §5.4](https://www.rfc-editor.org/rfc/rfc8628#section-5.4)）。授權伺服器應提醒使用者「你正在授權一台裝置」，並讓使用者確認這台裝置在自己手上。這是授權伺服器端的責任，但 CLI 開發者也應該只在使用者主動執行登入指令時才發起請求（RFC 8628 §3.1：`the client SHOULD only commence a device authorization request when prompted by the user and not automatically`）。
+- **[遠端釣魚](/security/cross-device-security/)**：攻擊者可以先在自己的機器上啟動 CLI，再誘騙受害者輸入代碼（[RFC 8628 §5.4](https://www.rfc-editor.org/rfc/rfc8628#section-5.4)）。授權伺服器應提醒使用者「你正在授權一台裝置」，並讓使用者確認這台裝置在自己手上。這是授權伺服器端的責任，但 CLI 開發者也應該只在使用者主動執行登入指令時才發起請求（RFC 8628 §3.1：`the client SHOULD only commence a device authorization request when prompted by the user and not automatically`）。
 - **沒有 PKCE**：RFC 8628 沒有定義 PKCE 參數，防護重點在使用者代碼的熵、速率限制與使用者比對。
 - **CLI 也是公開用戶端**：RFC 8628 §5.6 指出，使用者持有裝置就可以逆向取出憑證，除非另有措施，應視為公開用戶端。
 

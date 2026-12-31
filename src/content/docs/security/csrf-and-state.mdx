@@ -5,11 +5,11 @@ sidebar:
   order: 3
 ---
 
-> 本文依據 RFC 6749 §4.1.1、§4.1.2、§4.1.2.1、§10.10、§10.12、RFC 6819 §4.4.1.8、§5.3.5、RFC 7636、RFC 8414、RFC 9700 §2.1、§2.1.1、§4.2、§4.5.3.2、§4.7.1、`draft-ietf-oauth-v2-1-18` §2.3.3、§4.1.1、§7.10、`draft-ietf-oauth-security-topics-update-03` §2.3 與 OpenID Connect Core 1.0 §3.1.2.1、§15.5.2，內容查證於 2026 年 12 月。
+> 本文依據 RFC 6749 §4.1.1、§4.1.2、§4.1.2.1、§10.10、§10.12、RFC 6819 §4.4.1.8、§5.3.5、RFC 7636、RFC 8414、RFC 9700 §2.1、§2.1.1、§4.2、§4.5.3.2、§4.7.1、`draft-ietf-oauth-v2-1-18` §2.3.3、§4.1.1、§7.10、`draft-ietf-oauth-security-topics-update-03` §2.3 與 OpenID Connect Core 1.0 §3.1.2.1、§15.5.2，以及 RFC 10027 §4，內容查證於 2026 年 12 月。
 
 在基於瀏覽器重新導向的 OAuth 流程中，用戶端（Client）的重新導向端點（`redirect_uri`）會透過瀏覽器接收授權回應。如果用戶端無法確認這筆回呼請求確實來自「同一個瀏覽器剛才發起的授權請求」，攻擊者就能把自己的授權碼或權杖塞進受害者的瀏覽器工作階段，構成<strong>跨站請求偽造（Cross-Site Request Forgery，CSRF）</strong>攻擊（[RFC 6749 §10.12](https://www.rfc-editor.org/rfc/rfc6749#section-10.12)、[RFC 9700 §2.1](https://www.rfc-editor.org/rfc/rfc9700#section-2.1)）。
 
-本文聚焦於 OAuth 授權回應的 CSRF 攻擊原理、`state`／[PKCE](/grant-types/pkce/)／OIDC `nonce` 三種機制的防護邊界與選用規則，以及安全產生、綁定與驗證 `state` 的實務做法（整體安全規範見 [OAuth 安全最佳實務](/security/oauth-best-practice/)）。
+本文聚焦於 OAuth 授權回應的 CSRF 攻擊原理、`state`／[PKCE](/grant-types/pkce/)／OIDC `nonce` 三種機制的防護邊界與選用規則，以及安全產生、綁定與驗證 `state` 的實務做法（整體安全規範見 [OAuth 安全最佳實務](/security/oauth-best-practice/)，原始威脅模型見[威脅模型與安全考量](/security/security-considerations/)）。
 
 ## 授權回應的 CSRF 攻擊流程與影響
 
@@ -77,7 +77,7 @@ sequenceDiagram
 
 ### 為什麼 `state` 仍然常用，以及防竄改要求
 
-即使已啟用 PKCE，實務上多數用戶端依然會搭配使用 `state`：一方面可在呼叫權杖端點前就在回呼端點快速擋下無效請求，另一方面 `state` 也是 OAuth 標準用來在請求與回呼之間**承載應用程式狀態**的欄位（例如使用者登入前造訪的站內路徑、表單步驟或多租戶上下文），避免為了攜帶動態參數而變動 `redirect_uri`（[OpenID Connect Core 1.0 §3.1.2.1](https://openid.net/specs/openid-connect-core-1_0.html#AuthRequest)、[`draft-ietf-oauth-v2-1-18` §4.1.1](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-18#section-4.1.1)）。
+即使已啟用 PKCE，實務上多數用戶端依然會搭配使用 `state`：一方面可在呼叫權杖端點前就在回呼端點快速擋下無效請求，另一方面 `state` 也是 OAuth 標準用來在請求與回呼之間**承載應用程式狀態**的欄位（例如使用者登入前造訪的站內路徑、表單步驟或多租戶上下文），避免為了攜帶動態參數而變動 [`redirect_uri`](/security/redirect-uri/)（[OpenID Connect Core 1.0 §3.1.2.1](https://openid.net/specs/openid-connect-core-1_0.html#AuthRequest)、[`draft-ietf-oauth-v2-1-18` §4.1.1](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-18#section-4.1.1)）。
 
 使用 `state` 承載應用程式狀態時，有兩項關鍵安全規則：
 
@@ -171,12 +171,13 @@ console.log("驗證偽造回呼:", verifyOAuthState("forged-state", cookieSecret
 - **將未驗證的轉導目標塞進 `state`**：攻擊者可自行構造或竄改 `state` 中的 `return_to` 網址進行釣魚；若需回跳站內路徑，應僅接受相對路徑白名單（例如確認以單一 `/` 開頭且非 `//`），並對 `state` 進行工作階段綁定或簽章保護。
 - **未確認伺服器支援 PKCE 就省略 `state`**：若對接的舊式授權伺服器忽略 `code_challenge`，省略 `state` 將使整個授權回呼完全暴露於 CSRF（[RFC 9700 §4.7.1](https://www.rfc-editor.org/rfc/rfc9700#section-4.7.1)）。
 - **未將 `state` 一次性作廢**：重用固定或長效 `state` 會讓經由 `Referer` 或日誌外洩的值長期可被重放（[RFC 9700 §4.2.4](https://www.rfc-editor.org/rfc/rfc9700#section-4.2.4)）。
-- **跨使用者代理流程忽略發起者綁定**：在原生 App 搭配 BFF 或跨裝置授權場景中，切勿將未綁定原始使用者工作階段的授權交易識別碼編進可分享的預授權連結，否則即使啟用 PKCE 仍可能遭受跨使用者 OAuth 工作階段固定（Cross-user OAuth Session Fixation）攻擊（[`draft-ietf-oauth-security-topics-update-03` §2.3](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-security-topics-update-03#section-2.3)，另見 [OAuth 安全最佳實務](/security/oauth-best-practice/)）。
+- **跨使用者代理流程忽略發起者綁定**：在原生 App 搭配 BFF 等跨使用者代理的場景中，切勿將未綁定原始使用者工作階段的授權交易識別碼編進可分享的預授權連結，否則即使啟用 PKCE 仍可能遭受跨使用者 OAuth 工作階段固定（Cross-user OAuth Session Fixation）攻擊（[`draft-ietf-oauth-security-topics-update-03` §2.3](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-security-topics-update-03#section-2.3)，另見 [OAuth 安全最佳實務](/security/oauth-best-practice/)）。跨裝置流程中的類似攻擊不在該節範圍，請見 [RFC 10027 §4](https://www.rfc-editor.org/rfc/rfc10027#section-4) 與[跨裝置流程的安全性](/security/cross-device-security/)。
 
 ## 參考資料
 
 - [RFC 6749: The OAuth 2.0 Authorization Framework §4.1.1, §4.1.2, §4.1.2.1, §10.10 & §10.12](https://www.rfc-editor.org/rfc/rfc6749#section-10.12)
 - [RFC 6819: OAuth 2.0 Threat Model and Security Considerations §4.4.1.8 & §5.3.5](https://www.rfc-editor.org/rfc/rfc6819#section-4.4.1.8)
+- [RFC 10027: Best Current Practice for Security of Cross-Device Flows §4](https://www.rfc-editor.org/rfc/rfc10027#section-4)
 - [RFC 7636: Proof Key for Code Exchange by OAuth Public Clients](https://www.rfc-editor.org/rfc/rfc7636)
 - [RFC 8414: OAuth 2.0 Authorization Server Metadata](https://www.rfc-editor.org/rfc/rfc8414)
 - [RFC 9700: Best Current Practice for OAuth 2.0 Security §2.1, §2.1.1, §4.2, §4.5.3.2 & §4.7.1](https://www.rfc-editor.org/rfc/rfc9700#section-4.7)

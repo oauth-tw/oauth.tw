@@ -82,7 +82,7 @@ sequenceDiagram
 
 ### 成功授權回應範例（RFC 9207 §2.1）
 
-假設誠實授權伺服器的簽發者識別碼為 `https://honest.as.example`（為方便閱讀將查詢參數分行，實際傳輸為單行 URL）：
+依 [RFC 9207 §2.1](https://www.rfc-editor.org/rfc/rfc9207#section-2.1)，假設誠實授權伺服器的簽發者識別碼為 `https://honest.as.example`（為方便閱讀將查詢參數分行，實際傳輸為單行 URL）：
 
 ```http
 HTTP/1.1 302 Found
@@ -94,7 +94,7 @@ Location: https://client.example/cb?
 
 ### 錯誤授權回應範例（RFC 9207 §2.2）
 
-當授權端點將錯誤導回用戶端（例如使用者拒絕授權）時，同樣<strong>必須（MUST）</strong>附上 `iss`：
+當授權端點將錯誤導回用戶端（例如使用者拒絕授權）時，同樣<strong>必須（MUST）</strong>附上 `iss`（[RFC 9207 §2.2](https://www.rfc-editor.org/rfc/rfc9207#section-2.2)）：
 
 ```http
 HTTP/1.1 302 Found
@@ -150,7 +150,7 @@ Content-Type: application/json
 根據 [RFC 9207 §2.4](https://www.rfc-editor.org/rfc/rfc9207#section-2.4)，支援本規格的用戶端收到授權回應時<strong>必須（MUST）</strong>依序執行下列檢查：
 
 1. **擷取並解碼 `iss`**：若回應包含 `iss` 參數，<strong>必須（MUST）</strong>取出其值，並依 [RFC 6749 Appendix B](https://www.rfc-editor.org/rfc/rfc6749#appendix-B) 從 `application/x-www-form-urlencoded` 格式解碼。
-2. **以簡單字串比對（Simple String Comparison）核對**：將解碼結果與當次授權請求記錄的預期簽發者識別碼比對（若使用 [RFC 8414](https://www.rfc-editor.org/rfc/rfc8414)，<strong>必須（MUST）</strong>比對該伺服器 metadata 文件的 `issuer` 欄位；未使用 metadata 時則<strong>必須（MUST）</strong>比對部署專屬的靜態預期值）。此比對<strong>必須（MUST）</strong>採用 [RFC 3986 §6.2.1](https://www.rfc-editor.org/rfc/rfc3986#section-6.2.1) 的簡單字串比對——逐字元精確比對、區分大小寫、**不做任何 URI 正規化**（例如 `https://honest.as.example` 與 `https://honest.as.example/` 或 `https://HONEST.as.example` 均視為不符）。
+2. **以精確字串比對（Exact String Matching）核對**：將解碼結果與當次授權請求記錄的預期簽發者識別碼比對（若使用 [RFC 8414](https://www.rfc-editor.org/rfc/rfc8414)，<strong>必須（MUST）</strong>比對該伺服器 metadata 文件的 `issuer` 欄位；未使用 metadata 時則<strong>必須（MUST）</strong>比對部署專屬的靜態預期值）。此比對<strong>必須（MUST）</strong>採用 [RFC 3986 §6.2.1](https://www.rfc-editor.org/rfc/rfc3986#section-6.2.1) 的簡單字串比對（Simple String Comparison）——逐字元精確比對、區分大小寫、**不做任何 URI 正規化**（例如 `https://honest.as.example` 與 `https://honest.as.example/` 或 `https://HONEST.as.example` 均視為不符）。
 3. **不符即拒絕，錯誤回應亦同**：只要 `iss` 與預期值不符，用戶端<strong>必須（MUST）</strong>拒絕該授權回應，且<strong>絕對不能（MUST NOT）</strong>繼續後續授權流程（絕不可將 `code` 送往權杖端點）。若是錯誤回應，用戶端<strong>絕對不能（MUST NOT）</strong>假設該錯誤來自預期的授權伺服器。
 4. **多處簽發者聲明須一致**：若授權回應同時包含多個簽發者識別碼（例如在 [OpenID Connect Core 1.0](https://openid.net/specs/openid-connect-core-1_0.html) 中於授權端點回傳 ID Token），`iss` 參數值<strong>必須（MUST）</strong>與 ID Token 的 `iss` 聲明完全相同；只要多處簽發者識別碼彼此不一致，用戶端<strong>必須（MUST）</strong>拒絕該回應（[RFC 9207 §2.4](https://www.rfc-editor.org/rfc/rfc9207#section-2.4)、[§4](https://www.rfc-editor.org/rfc/rfc9207#section-4)）。
 

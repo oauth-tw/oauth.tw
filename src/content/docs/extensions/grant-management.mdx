@@ -181,13 +181,13 @@ Authorization: Bearer 2YotnFZFEjr1zCsicMWpAA
 - **區分並存授權與覆寫授權**：透過 `create` 為不同帳務任務建立各自獨立、可分別撤銷的授權；需要調整範圍時則明確以 `merge` 疊加新權限，或以 `replace` 縮減為全新權限集合，不必猜測授權伺服器的隱含累加行為。
 - **子元件定址考量（[§8.2](https://openid.net/specs/oauth-v2-grant-management.html#section-8.2)）**：當 `authorization_details` 包含多個同類型結構化物件時，生態系或實作可考慮自行定義物件內識別碼（如 RAR 內含 `id`）或比對演算法，讓 `merge` 與元件級別更新有更明確的語意。
 
-## 探索中繼資料與安全、隱私考量
+## 探索 Metadata 與安全、隱私考量
 
-### 授權伺服器中繼資料（[§7.1](https://openid.net/specs/oauth-v2-grant-management.html#section-7.1)）
+### 授權伺服器 Metadata（[§7.1](https://openid.net/specs/oauth-v2-grant-management.html#section-7.1)）
 
 授權伺服器透過 [Authorization Server Metadata（RFC 8414）](/discovery/authorization-server-metadata/)宣告三個選用欄位：
 
-| 中繼資料欄位                         | 型別     | 說明                                                                                                   |
+| Metadata 欄位                        | 型別     | 說明                                                                                                   |
 | ------------------------------------ | -------- | ------------------------------------------------------------------------------------------------------ |
 | `grant_management_actions_supported` | 字串陣列 | 伺服器支援的動作清單，允許值為 `query`、`revoke`、`merge`、`replace`、`create`；省略表示不支援任何動作 |
 | `grant_management_endpoint`          | URL 字串 | Grant Management API 的端點基礎 URL                                                                    |

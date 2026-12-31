@@ -72,14 +72,14 @@ grant_type=authorization_code
 
 ### 防範 CSRF 攻擊
 
-根據 [RFC 9700 §2.1](https://www.rfc-editor.org/rfc/rfc9700#section-2.1)，用戶端<strong>必須（MUST）</strong>防範跨站請求偽造（CSRF）：
+根據 [RFC 9700 §2.1](https://www.rfc-editor.org/rfc/rfc9700#section-2.1)，用戶端<strong>必須（MUST）</strong>防範[跨站請求偽造（CSRF）](/security/csrf-and-state/)：
 
 - 若用戶端已確認授權伺服器支援並強制驗證 PKCE，用戶端<strong>可以（MAY）</strong>依賴 PKCE 提供的 CSRF 防護（前提是 `code_verifier` 必須安全綁定至該瀏覽器 Session）。
 - 否則，<strong>必須（MUST）</strong>在 `state` 參數中攜帶安全綁定至瀏覽器（User Agent）的單次使用 CSRF 權杖，並在收到授權回呼時嚴格核對。
 
 ### 重新導向 URI 與防範混淆攻擊（Mix-Up）
 
-- **精確比對**：授權伺服器比對 `redirect_uri` 時<strong>必須（MUST）</strong>採用精確字串比對；用戶端與授權伺服器都<strong>絕對不能（MUST NOT）</strong>暴露會將瀏覽器轉發至任意網址參數的開放重新導向器（Open Redirector，[RFC 9700 §2.1](https://www.rfc-editor.org/rfc/rfc9700#section-2.1)）。
+- **精確比對**：授權伺服器比對 [`redirect_uri`](/security/redirect-uri/) 時<strong>必須（MUST）</strong>採用精確字串比對；用戶端與授權伺服器都<strong>絕對不能（MUST NOT）</strong>暴露會將瀏覽器轉發至任意網址參數的開放重新導向器（Open Redirector，[RFC 9700 §2.1](https://www.rfc-editor.org/rfc/rfc9700#section-2.1)）。
 - **多授權伺服器的混淆防護**：若 Web 後端同時支援多個授權伺服器（例如同時整合多家第三方登入），<strong>必須（REQUIRED）</strong>實作混淆攻擊（Mix-Up Attack）防禦（[RFC 9700 §2.1](https://www.rfc-editor.org/rfc/rfc9700#section-2.1)、[§4.4](https://www.rfc-editor.org/rfc/rfc9700#section-4.4)），例如驗證授權回應中的 `iss` 參數（見[授權伺服器 Issuer 識別](/extensions/issuer-identification/)，在 [`draft-ietf-oauth-v2-1-18` §4.1.2](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-18#section-4.1.2) 中為 **REQUIRED**）是否與發起請求時記錄的授權伺服器一致，或為每個授權伺服器使用各自獨立的 `redirect_uri`。
 
 ### 更新權杖與後端 Session 管理
@@ -103,11 +103,11 @@ RFC 6749 與 RFC 9700 並未規定一般伺服器端 Web 應用程式的 Session
 不過，即便在單一應用中，導入 OAuth 與 OpenID Connect 伺服器仍有實際好處（[RFC 10017 §7.1](https://www.rfc-editor.org/rfc/rfc10017#section-7.1)）：
 
 - 保留未來的彈性：日後系統加入新的網域時，不必重新設計架構。
-- 可以直接使用既有的函式庫，不必自己寫整合程式碼。
+- 可以直接使用[既有的函式庫](/specs/code/)，不必自己寫整合程式碼。
 - 登入、多因素驗證、帳號管理與帳號復原集中在授權伺服器處理，不必放進應用程式邏輯。
 - 把「驗證使用者」與「提供資源」的責任分開。
 
-RFC 10017 §7.1 也提到，即使不用 OAuth 管理前後端之間的存取，仍可用 OpenID Connect 把使用者驗證交給專門的身分提供者。
+RFC 10017 §7.1 也提到，即使不用 OAuth 管理前後端之間的存取，仍可用 [OpenID Connect 登入](/oidc/sign-in/)把使用者驗證交給專門的身分提供者。
 
 ## 參考資料
 

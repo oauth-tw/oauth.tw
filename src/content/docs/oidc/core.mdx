@@ -80,23 +80,23 @@ Host: op.example.com
 - **`scope`（REQUIRED）**：<strong>必須（MUST）</strong>包含 `openid` 值，這是識別一筆請求屬於 OpenID Connect 的唯一信號；若缺少 `openid`，規格將行為定為未定義（OP 可將它視為純 OAuth 2.0 請求，但不會視為 OIDC 驗證請求）。OP 無法理解的額外 `scope` 值<strong>應該（SHOULD）</strong>被忽略。
 - **`response_type`（REQUIRED）**：使用授權碼流程時為 `code`。
 - **`redirect_uri`（REQUIRED）**：與 RFC 6749 將 `redirect_uri` 列為選用不同，OIDC Core 要求必填，且<strong>必須（MUST）</strong>以精確字串比對（Simple String Comparison，[RFC 3986 §6.2.1](https://www.rfc-editor.org/rfc/rfc3986#section-6.2.1)）符合預先註冊的重新導向 URI。
-- **`state`（RECOMMENDED）**：維持請求與回呼間狀態的不透明值，常與瀏覽器 Cookie 綁定以防範 CSRF。
+- **`state`（RECOMMENDED）**：維持請求與回呼間狀態的不透明值，常與瀏覽器 Cookie 綁定以防範 [CSRF](/security/csrf-and-state/)。
 
 #### OIDC 擴充請求參數
 
 除 OAuth 2.0 既有參數外，[§3.1.2.1](https://openid.net/specs/openid-connect-core-1_0.html#AuthRequest) 另定義了數個選用參數來控制驗證行為：
 
-| 參數            | 狀態                                                                                         | 說明                                                                                                                                                                                             |
-| --------------- | -------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `nonce`         | Authorization Code Flow 為 OPTIONAL；Implicit 與含 `id_token` 的 Hybrid Flow 為 **REQUIRED** | 將用戶端工作階段綁定至 ID Token、防範重放攻擊的隨機字串                                                                                                                                          |
-| `prompt`        | OPTIONAL                                                                                     | 以空白分隔的互動控制：`none`（不得顯示任何 UI，未登入或未同意即回傳錯誤）、`login`（強制重新驗證）、`consent`（強制顯示同意畫面）、`select_account`（讓使用者選擇帳號）。`none` 不可與其他值並用 |
-| `max_age`       | OPTIONAL                                                                                     | 允許距離上次主動驗證經過的最大秒數；超過時 OP <strong>必須（MUST）</strong>重新驗證，且回傳的 ID Token <strong>必須（MUST）</strong>包含 `auth_time` 聲明。`max_age=0` 等同 `prompt=login`       |
-| `id_token_hint` | OPTIONAL                                                                                     | 先前由該 OP 核發的 ID Token，提示目前或先前登入的使用者；搭配 `prompt=none` 時<strong>應該（SHOULD）</strong>提供                                                                                |
-| `login_hint`    | OPTIONAL                                                                                     | 提示 OP 使用者可能用來登入的識別字串（例如 Email 或電話號碼），減少重複輸入                                                                                                                      |
-| `acr_values`    | OPTIONAL                                                                                     | 以空白分隔、依偏好排序的驗證強度類別參考值（Authentication Context Class Reference），請求 OP 以對應強度的驗證方式處理                                                                           |
-| `ui_locales`    | OPTIONAL                                                                                     | 以空白分隔的 BCP 47 語言標籤（如 `zh-TW en`），指定驗證與同意畫面的偏好語言                                                                                                                      |
-| `display`       | OPTIONAL                                                                                     | 指定 UI 顯示模式（`page`、`popup`、`touch`、`wap`）；未指定時預設為 `page`                                                                                                                       |
-| `response_mode` | OPTIONAL                                                                                     | 指定授權回應參數的傳遞方式（例如 `query`、`fragment`、`form_post`）；與該 `response_type` 的預設模式相同時<strong>不建議（NOT RECOMMENDED）</strong>額外指定                                     |
+| 參數            | 狀態                                                                                         | 說明                                                                                                                                                                                                                                                   |
+| --------------- | -------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `nonce`         | Authorization Code Flow 為 OPTIONAL；Implicit 與含 `id_token` 的 Hybrid Flow 為 **REQUIRED** | 將用戶端工作階段綁定至 ID Token、防範重放攻擊的隨機字串                                                                                                                                                                                                |
+| `prompt`        | OPTIONAL                                                                                     | 以空白分隔的互動控制：`none`（不得顯示任何 UI，未登入或未同意即回傳錯誤）、`login`（強制重新驗證）、`consent`（OP <strong>應該（SHOULD）</strong>向使用者徵求同意，無法取得時回傳錯誤）、`select_account`（讓使用者選擇帳號）。`none` 不可與其他值並用 |
+| `max_age`       | OPTIONAL                                                                                     | 允許距離上次主動驗證經過的最大秒數；超過時 OP <strong>必須（MUST）</strong>嘗試主動重新驗證，且回傳的 ID Token <strong>必須（MUST）</strong>包含 `auth_time` 聲明。`max_age=0` 等同 `prompt=login`                                                     |
+| `id_token_hint` | OPTIONAL                                                                                     | 先前由該 OP 核發的 ID Token，提示目前或先前登入的使用者；搭配 `prompt=none` 時<strong>應該（SHOULD）</strong>提供                                                                                                                                      |
+| `login_hint`    | OPTIONAL                                                                                     | 提示 OP 使用者可能用來登入的識別字串（例如 Email 或電話號碼），減少重複輸入                                                                                                                                                                            |
+| `acr_values`    | OPTIONAL                                                                                     | 以空白分隔、依偏好排序的驗證脈絡類別參考值（Authentication Context Class Reference），請求 OP 以對應強度的驗證方式處理                                                                                                                                 |
+| `ui_locales`    | OPTIONAL                                                                                     | 以空白分隔的 BCP 47 語言標籤（如 `zh-TW en`），指定驗證與同意畫面的偏好語言                                                                                                                                                                            |
+| `display`       | OPTIONAL                                                                                     | 指定 UI 顯示模式（`page`、`popup`、`touch`、`wap`）；未指定時預設為 `page`                                                                                                                                                                             |
+| `response_mode` | OPTIONAL                                                                                     | 指定授權回應參數的傳遞方式（例如 `query`、`fragment`、`form_post`）；與該 `response_type` 的預設模式相同時<strong>不建議（NOT RECOMMENDED）</strong>額外指定                                                                                           |
 
 #### OIDC 專屬授權錯誤碼
 
@@ -113,12 +113,12 @@ Host: op.example.com
 
 1. 用戶端在發起驗證請求前產生具備足夠熵（Entropy）且不可猜測的隨機值，將它與目前瀏覽器的工作階段綁定（[§15.5.2](https://openid.net/specs/openid-connect-core-1_0.html#NonceNotes) 舉例：伺服器端 Web 應用可將密碼學隨機值存入 `HttpOnly` Session Cookie，並將其雜湊值送作 `nonce` 參數）。
 2. OP 收到請求後，<strong>必須（MUST）</strong>將相同的 `nonce` 值原封不動寫入簽發的 ID Token 的 `nonce` 聲明中（[§2](https://openid.net/specs/openid-connect-core-1_0.html#IDToken)）。
-3. 用戶端在驗證 ID Token 時，<strong>必須（MUST）</strong>比對 ID Token 內的 `nonce` 與原本綁定在工作階段中的值是否完全相同，藉此防範 ID Token 重放攻擊（[§3.1.3.7](https://openid.net/specs/openid-connect-core-1_0.html#IDTokenValidation)）。
+3. 用戶端在[驗證 ID Token](/oidc/id-token/) 時，<strong>必須（MUST）</strong>比對 ID Token 內的 `nonce` 與原本綁定在工作階段中的值是否完全相同，藉此防範 ID Token 重放攻擊（[§3.1.3.7](https://openid.net/specs/openid-connect-core-1_0.html#IDTokenValidation)）。
 
 在授權碼流程中，`nonce` 與 [PKCE](/grant-types/pkce/) 的防護邊界並不完全重疊（[RFC 9700 §2.1.1](https://www.rfc-editor.org/rfc/rfc9700#section-2.1.1)、[§4.5.3.2](https://www.rfc-editor.org/rfc/rfc9700#section-4.5.3.2)、[§4.7.1](https://www.rfc-editor.org/rfc/rfc9700#section-4.7.1)）：
 
 - **對[機密用戶端](/getting-started/client-types/)**：正確實作 `nonce` 可防範授權碼注入（Authorization Code Injection，[§4.5.3.2](https://www.rfc-editor.org/rfc/rfc9700#section-4.5.3.2)）與 CSRF（[§4.7.1](https://www.rfc-editor.org/rfc/rfc9700#section-4.7.1)），前提是用戶端<strong>必須（MUST）</strong>驗證從**權杖端點**取得的 ID Token 中的 `nonce`，且在驗證通過前<strong>必須（MUST）</strong>忽略所有權杖（包含 ID Token 與存取權杖），不得用於任何其他用途。
-- **對[公開用戶端](/getting-started/client-types/)**：`nonce` **無法保護公開用戶端的授權碼**。攻擊者若截獲公開用戶端的授權碼，根本不需要將授權碼注入受害者的瀏覽器工作階段，直接向權杖端點兌換就能拿到存取權杖。因此公開用戶端<strong>必須（MUST）</strong>使用 PKCE。
+- **對[公開用戶端](/getting-started/client-types/)**：`nonce` **無法保護公開用戶端的授權碼**。攻擊者若截獲公開用戶端的授權碼，根本不需要將授權碼注入自己在合法用戶端的工作階段，直接向權杖端點兌換就能拿到存取權杖。因此公開用戶端<strong>必須（MUST）</strong>使用 PKCE。
 - **現行建議**：[RFC 9700 §2.1.1](https://www.rfc-editor.org/rfc/rfc9700#section-2.1.1) 建議機密用戶端也一律使用 PKCE；[`draft-ietf-oauth-v2-1-18` §7.5.1.1](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-18#section-7.5.1.1) 則強制所有用戶端使用 PKCE（僅在機密用戶端且授權伺服器能合理確認其已正確實作 OIDC `nonce` 時允許例外）。實務上，在 OIDC 授權碼流程中**同時使用 PKCE（`S256`）與 `nonce`** 是最穩妥的做法。
 
 ### 權杖請求與回應

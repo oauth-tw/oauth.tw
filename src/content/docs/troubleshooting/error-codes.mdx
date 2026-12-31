@@ -6,7 +6,7 @@ sidebar:
   label: 常見錯誤碼
 ---
 
-> 本文依據 RFC 6749（§2.3.1、§4.1.2、§4.1.2.1、§4.1.3、§4.2.2.1、§5.2）、RFC 6750（§3、§3.1）、RFC 7636（§4.4.1、§4.6）、RFC 8628（§3.5）、RFC 9700（§4.11.2）與 OpenID Connect Core 1.0（incorporating errata set 2，§3.1.2.6、§6.1），內容查證於 2026 年 12 月。
+> 本文依據 RFC 6749（§2.3.1、§4.1.2、§4.1.2.1、§4.1.3、§4.2.2.1、§5.2、§6）、RFC 6750（§3、§3.1）、RFC 7636（§4.4.1、§4.6）、RFC 8628（§3.5）、RFC 9700（§4.11.2）與 OpenID Connect Core 1.0（incorporating errata set 2，§3.1.2.6、§6.1），內容查證於 2026 年 12 月。
 
 實作 OAuth 2.0 與 OpenID Connect（OIDC）時，同一個問題在不同階段會呈現完全不同的錯誤形式：瀏覽器跳轉失敗、後端收到 JSON `400`、API 回傳 `401` 挑戰標頭，或是在授權伺服器（Authorization Server）網頁上直接卡住。排查的第一步，是先辨認**錯誤由哪個端點回傳**，再對照對應規格的標準錯誤碼逐項檢查。
 
@@ -25,13 +25,13 @@ OAuth 依請求發生的位置，將錯誤分成三種不同的傳遞通道：
 三種格式共用同一組欄位名稱，但各欄位的強制程度依端點略有差異：
 
 - **`error`**：單一 ASCII 錯誤碼。在授權端點與權杖端點為 **REQUIRED**（[RFC 6749 §4.1.2.1](https://www.rfc-editor.org/rfc/rfc6749#section-4.1.2.1)、[§5.2](https://www.rfc-editor.org/rfc/rfc6749#section-5.2)）；在資源伺服器若請求有帶權杖但驗證失敗則為<strong>應該（SHOULD）</strong>包含，若完全未帶認證資訊則<strong>不應該（SHOULD NOT）</strong>包含（[RFC 6750 §3](https://www.rfc-editor.org/rfc/rfc6750#section-3)、[§3.1](https://www.rfc-editor.org/rfc/rfc6750#section-3.1)）。值<strong>絕對不能（MUST NOT）</strong>包含 `%x20-21 / %x23-5B / %x5D-7E` 以外的字元（即排除雙引號與反斜線）。
-- **`error_description`（OPTIONAL）**：給開發者閱讀的 ASCII 錯誤說明。規格明確指出此欄位僅供開發與除錯參考，不應直接呈現給終端使用者。
+- **`error_description`（OPTIONAL）**：給開發者閱讀的 ASCII 錯誤說明。授權端點與權杖端點的這個欄位用於協助用戶端開發者理解錯誤（[RFC 6749 §4.1.2.1](https://www.rfc-editor.org/rfc/rfc6749#section-4.1.2.1)、[§5.2](https://www.rfc-editor.org/rfc/rfc6749#section-5.2)）；資源伺服器回傳的值則明定不是要顯示給終端使用者的（[RFC 6750 §3](https://www.rfc-editor.org/rfc/rfc6750#section-3)）。
 - **`error_uri`（OPTIONAL）**：指向人類可讀說明網頁的 URI，提供更詳細的錯誤資訊。
 - **`state`（僅授權端點）**：只要用戶端在授權請求中帶了 `state`，授權端點在錯誤回應中就<strong>必須（MUST）</strong>原封不動回傳相同的 `state` 值（[RFC 6749 §4.1.2.1](https://www.rfc-editor.org/rfc/rfc6749#section-4.1.2.1)）。用戶端處理錯誤回呼時同樣應核對 `state` 以防範 CSRF（詳見 [CSRF 與 state 參數](/security/csrf-and-state/)）。
 
 ## 授權端點錯誤碼（RFC 6749 §4.1.2.1）
 
-在[授權碼流程](/grant-types/authorization-code/)中，若資源擁有者（Resource Owner）拒絕授權，或請求因其他原因失敗（且 `client_id` 與 `redirect_uri` 有效），授權伺服器會將錯誤參數以 `application/x-www-form-urlencoded` 編碼附加到 `redirect_uri` 的查詢字串（Query Component）並以 HTTP `302` 重新導向回用戶端（換行僅為便於閱讀）：
+在[授權碼流程](/grant-types/authorization-code/)中，若資源擁有者（Resource Owner）拒絕授權，或請求因其他原因失敗（且 `client_id` 與 `redirect_uri` 有效），授權伺服器會將錯誤參數以 `application/x-www-form-urlencoded` 編碼附加到 `redirect_uri` 的查詢字串（Query Component）並重新導向回用戶端（規格範例使用 HTTP `302`）（換行僅為便於閱讀）：
 
 ```http
 HTTP/1.1 302 Found
@@ -79,7 +79,7 @@ Location: https://client.example.com/cb?
 | `invalid_request_object`     | `request` 參數內含無效的 Request Object                                 | 驗證簽章、`iss`／`aud` 與效期，且不得內含 `request`／`request_uri`；若含 `client_id`／`response_type`，須與外層參數一致（[OIDC Core §6.1](https://openid.net/specs/openid-connect-core-1_0.html#RequestObject)） |
 | `request_not_supported`      | OP 不支援 `request` 參數                                                | 查詢 OP Discovery 文件，改用一般查詢參數或改用 OP 支援的機制                                                                                                                                                     |
 | `request_uri_not_supported`  | OP 不支援 OIDC 的 `request_uri` 參數                                    | 查詢 OP Discovery 文件的 `request_uri_parameter_supported` 欄位，不支援時改傳一般請求參數（註：PAR 為另一套透過 `pushed_authorization_request_endpoint` 的機制，與此欄位不同）                                   |
-| `registration_not_supported` | OP 不支援以 `registration` 參數動態提供註冊資訊                         | 改採預先註冊或標準動態用戶端註冊流程                                                                                                                                                                             |
+| `registration_not_supported` | OP 不支援以 `registration` 參數動態提供註冊資訊                         | 改採預先註冊或標準[動態用戶端註冊](/discovery/dynamic-client-registration/)流程                                                                                                                                  |
 
 此外，[OIDC Core §3.1.2.6](https://openid.net/specs/openid-connect-core-1_0.html#AuthError) 另規定：若授權請求帶了 OP 不支援的 `response_mode`，因為 OP 無法得知該如何編碼回傳錯誤參數，會直接回傳 HTTP `400 Bad Request`（不帶 Error Response 參數）。
 
@@ -151,10 +151,10 @@ Cache-Control: no-store
 
 ### 深度排查：其餘四個權杖端點錯誤碼
 
-- **`invalid_request`**：最常見原因是 `POST /token` 誤送 `Content-Type: application/json`（RFC 6749 規定權杖端點使用 `application/x-www-form-urlencoded`）、漏帶 `grant_type` 或 `code`、同一參數送了兩次，或同時以多種方式傳送用戶端憑證。
+- **`invalid_request`**：最常見原因是 `POST /token` 誤送 `Content-Type: application/json`（[RFC 6749 §4.1.3](https://www.rfc-editor.org/rfc/rfc6749#section-4.1.3) 規定授權碼兌換請求使用 `application/x-www-form-urlencoded`）、漏帶 `grant_type` 或 `code`、同一參數送了兩次，或同時以多種方式傳送用戶端憑證。
 - **`unauthorized_client`**：用戶端認證本身成功，但該用戶端在授權伺服器上未被授權使用所要求的 `grant_type`（例如試圖用僅開放 Authorization Code 的用戶端呼叫 `client_credentials` 或 `refresh_token`）。
 - **`unsupported_grant_type`**：`grant_type` 值拼寫錯誤（如誤寫成 `authorization-code` 而非 `authorization_code`，或裝置流程 URN `urn:ietf:params:oauth:grant-type:device_code` 漏字），或授權伺服器本身不支援該授權類型（例如多數現代伺服器已停用 `password`）。
-- **`invalid_scope`**：請求的 `scope` 未註冊、拼錯，或在 `refresh_token` 請求中要求了**超出**原本使用者核准範圍的 `scope`（更新權杖只能維持或縮減 `scope`，不能擴大）。
+- **`invalid_scope`**：請求的 `scope` 未註冊、拼錯，或在 `refresh_token` 請求中要求了**超出**原本使用者核准範圍的 `scope`（更新權杖只能維持或縮減 `scope`，不能擴大，[RFC 6749 §6](https://www.rfc-editor.org/rfc/rfc6749#section-6)）。
 
 ## 資源伺服器錯誤碼（RFC 6750 §3.1）
 
@@ -226,7 +226,7 @@ WWW-Authenticate: Bearer realm="api.example.com",
 
 ## 參考資料
 
-- [RFC 6749: The OAuth 2.0 Authorization Framework（§2.3.1、§4.1.2、§4.1.2.1、§4.1.3、§4.2.2.1、§5.2）](https://www.rfc-editor.org/rfc/rfc6749#section-4.1.2.1)
+- [RFC 6749: The OAuth 2.0 Authorization Framework（§2.3.1、§4.1.2、§4.1.2.1、§4.1.3、§4.2.2.1、§5.2、§6）](https://www.rfc-editor.org/rfc/rfc6749#section-4.1.2.1)
 - [RFC 6750: The OAuth 2.0 Authorization Framework: Bearer Token Usage（§3、§3.1）](https://www.rfc-editor.org/rfc/rfc6750#section-3.1)
 - [RFC 7636: Proof Key for Code Exchange by OAuth Public Clients（§4.4.1、§4.6）](https://www.rfc-editor.org/rfc/rfc7636#section-4.4.1)
 - [RFC 8628: OAuth 2.0 Device Authorization Grant（§3.5）](https://www.rfc-editor.org/rfc/rfc8628#section-3.5)

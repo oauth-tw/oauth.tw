@@ -6,7 +6,7 @@ sidebar:
   label: OAuth 參數註冊表
 ---
 
-> 本文主要依據 RFC 6749 §8 與 §11 及 IANA OAuth Parameters 註冊表，另引用 RFC 6755、RFC 7009、RFC 7591、RFC 7636、RFC 7662、RFC 8126、RFC 8414 與 RFC 9728，內容查證於 2026 年 12 月。
+> 本文主要依據 RFC 6749 §8 與 §11 及 IANA OAuth Parameters 註冊表，另引用 RFC 6755、RFC 7009、RFC 7591、RFC 7636、RFC 7662、RFC 8126、RFC 8414、RFC 8707 與 RFC 9728，內容查證於 2026 年 12 月。
 
 OAuth 2.0 刻意保留高度擴充性，讓後續規格能持續加入新的端點參數、錯誤碼、驗證方法與 Metadata 欄位。如果各標準組織或廠商各自命名，不同規格很容易撞名或彼此覆寫語意。
 
@@ -45,7 +45,7 @@ OAuth 2.0 刻意保留高度擴充性，讓後續規格能持續加入新的端�
 - **端點請求／回應參數（[§8.2](https://www.rfc-editor.org/rfc/rfc6749#section-8.2)）**：
   - 公開擴充參數須註冊於 `OAuth Parameters`，名稱<strong>必須（MUST）</strong>符合 `param-name` ABNF（僅限英文字母、數字與 `-`、`.`、`_`），且參數值語法<strong>必須（MUST）</strong>明確定義。
   - 僅適用特定授權伺服器、不具普遍性的未註冊供應商參數，<strong>應該（SHOULD）</strong>加上不易與已註冊值衝突的供應商前綴（例如 `companyname_tenant`）。
-  - 切勿修改標準參數既有語意。依 [RFC 6749 §3.1](https://www.rfc-editor.org/rfc/rfc6749#section-3.1) 與 [§3.2](https://www.rfc-editor.org/rfc/rfc6749#section-3.2)，授權伺服器<strong>必須（MUST）</strong>忽略不認識的請求參數、不帶值的參數<strong>必須（MUST）</strong>視同省略，且請求與回應參數都<strong>絕對不能（MUST NOT）</strong>重複出現超過一次。
+  - 切勿修改標準參數既有語意。依 [RFC 6749 §3.1](https://www.rfc-editor.org/rfc/rfc6749#section-3.1) 與 [§3.2](https://www.rfc-editor.org/rfc/rfc6749#section-3.2)，授權伺服器<strong>必須（MUST）</strong>忽略不認識的請求參數、不帶值的參數<strong>必須（MUST）</strong>視同省略，且請求與回應參數都<strong>絕對不能（MUST NOT）</strong>重複出現超過一次（個別擴充規格另有明文者例外，例如 [RFC 8707 §2](https://www.rfc-editor.org/rfc/rfc8707#section-2) 允許多個 [`resource`](/extensions/resource-indicators/) 參數）。
 - **擴充錯誤碼（[§8.5](https://www.rfc-editor.org/rfc/rfc6749#section-8.5)）**：
   - 若錯誤碼搭配「已註冊的存取權杖類型、已註冊的端點參數或擴充授權類型」使用，<strong>必須（MUST）</strong>註冊於 `OAuth Extensions Error Registry`；搭配未註冊私有擴充的錯誤碼則<strong>可以（MAY）</strong>註冊。
   - 錯誤碼<strong>必須（MUST）</strong>符合 `error` ABNF（ASCII `%x20-21 / %x23-5B / %x5D-7E`，即排除 `"` 與 `\`），且在可行時<strong>應該（SHOULD）</strong>以識別名稱作為前綴（例如針對擴充參數 `example` 的錯誤可命名為 `example_invalid`）。實務上私有錯誤碼也建議保留前綴並使用 `snake_case`，降低未來與新標準撞名風險。
@@ -73,4 +73,5 @@ OAuth 2.0 刻意保留高度擴充性，讓後續規格能持續加入新的端�
 - [RFC 7662: OAuth 2.0 Token Introspection](https://www.rfc-editor.org/rfc/rfc7662)
 - [RFC 8126: Guidelines for Writing an IANA Considerations Section in RFCs（BCP 26）](https://www.rfc-editor.org/rfc/rfc8126)
 - [RFC 8414: OAuth 2.0 Authorization Server Metadata](https://www.rfc-editor.org/rfc/rfc8414)
+- [RFC 8707: Resource Indicators for OAuth 2.0](https://www.rfc-editor.org/rfc/rfc8707)
 - [RFC 9728: OAuth 2.0 Protected Resource Metadata](https://www.rfc-editor.org/rfc/rfc9728)

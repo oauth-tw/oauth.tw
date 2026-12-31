@@ -54,8 +54,8 @@ sidebar:
 在送往授權端點（Authorization Endpoint）的請求中，`resource` 指明本次授權流程要存取的受保護資源集合（[RFC 8707 §2.1](https://www.rfc-editor.org/rfc/rfc8707#section-2.1)）：
 
 - **授權碼流程（[RFC 6749 §4.1](https://www.rfc-editor.org/rfc/rfc6749#section-4.1)）**：請求的 `resource` 適用於**整筆授權許可（Authorization Grant）**，會連同授權碼與後續核發的[更新權杖（Refresh Token）](/tokens/refresh-tokens/)一併關聯。授權伺服器可藉此在同意（Consent）畫面明確告知使用者有哪些資源將被存取、先套用資源存取政策，並限定後續權杖請求可用的資源清單。
-- **Implicit 流程（[RFC 6749 §4.2](https://www.rfc-editor.org/rfc/rfc6749#section-4.2)，已不建議使用）**：因直接由授權端點回傳存取權杖，請求的 `resource` 即套用於該存取權杖。現代實作依 [RFC 9700](/security/oauth-best-practice/) 與 [OAuth 2.1](/getting-started/oauth-2-1/)（`draft-ietf-oauth-v2-1-18`）應改用[授權碼流程](/grant-types/authorization-code/)搭配 [PKCE](/grant-types/pkce/)。
-- **以 JWT 傳遞授權請求（JAR，[RFC 9101](https://www.rfc-editor.org/rfc/rfc9101)）**：若授權請求封裝在 JWT 中（RFC 8707 §2.1 原文引用草案 `draft-ietf-oauth-jwsreq-20`），單一 `resource` 值以 JSON 字串表示，多個值則以 JSON 字串陣列表示（例如 `"resource": ["https://cal.example.com/", "https://contacts.example.com/"]`）。
+- **Implicit 流程（[RFC 6749 §4.2](https://www.rfc-editor.org/rfc/rfc6749#section-4.2)，已不建議使用）**：因直接由授權端點回傳存取權杖，請求的 `resource` 即套用於該存取權杖。現代實作依 [RFC 9700](/security/oauth-best-practice/) 與 [OAuth 2.1](/getting-started/oauth-2-1/)（`draft-ietf-oauth-v2-1-18`）應改用[授權碼流程](/grant-types/authorization-code/)搭配 [PKCE](/grant-types/pkce/)（[RFC 9700 §2.1.2](https://www.rfc-editor.org/rfc/rfc9700#section-2.1.2)）。
+- **以 JWT 傳遞授權請求（[JAR](/security/pushed-authorization-requests/)，[RFC 9101](https://www.rfc-editor.org/rfc/rfc9101)）**：若授權請求封裝在 JWT 中（RFC 8707 §2.1 原文引用草案 `draft-ietf-oauth-jwsreq-20`），單一 `resource` 值以 JSON 字串表示，多個值則以 JSON 字串陣列表示（例如 `"resource": ["https://cal.example.com/", "https://contacts.example.com/"]`）。
 - **省略 `resource` 的處理**：若用戶端未帶 `resource`，授權伺服器<strong>可以（MAY）</strong>在無特定資源下處理或套用預設資源；或者<strong>可以（MAY）</strong>要求必帶，並對省略此參數的請求以 `invalid_target` 拒絕。
 - **解析失敗或資源不被接受**：若授權伺服器無法解析參數值或不接受該資源，應以 `error=invalid_target` 回傳錯誤回應，並可於 `error_description` 補充原因。
 
@@ -109,7 +109,7 @@ Cache-Control: no-store
 
 ## 受眾限制與多資源縮減流程
 
-在多資源情境下，最推薦的實作模式是「**授權時一次取得多個資源的同意，換取權杖時逐一縮減為單一受眾**」。以下序列圖展示 [RFC 8707 §2.1–§2.2](https://www.rfc-editor.org/rfc/rfc8707#section-2.2) 範例的完整互動流程：
+在多資源情境下，最推薦的實作模式是「**授權時一次取得多個資源的同意，換取權杖時逐一縮減為單一受眾**」。以下序列圖展示 [RFC 8707 §2.1](https://www.rfc-editor.org/rfc/rfc8707#section-2.1)–[§2.2](https://www.rfc-editor.org/rfc/rfc8707#section-2.2) 範例的完整互動流程：
 
 ```mermaid
 sequenceDiagram
@@ -193,7 +193,7 @@ Cache-Control: no-store
 
 <Aside type="tip" title="需要更精細的「資源 × 權限」配對時">
 
-若單次請求需要表達「對資源 A 僅讀取帳單、對資源 B 僅建立訂單」這類無法以笛卡兒積描述的結構化授權需求，可評估搭配 Rich Authorization Requests（[RFC 9396](https://www.rfc-editor.org/rfc/rfc9396)）的 `authorization_details` 參數。
+若單次請求需要表達「對資源 A 僅讀取帳單、對資源 B 僅建立訂單」這類無法以笛卡兒積描述的結構化授權需求，可評估搭配 [Rich Authorization Requests](/extensions/rich-authorization-requests/)（[RFC 9396](https://www.rfc-editor.org/rfc/rfc9396)）的 `authorization_details` 參數。
 
 </Aside>
 
@@ -219,7 +219,7 @@ Cache-Control: no-store
 
 - **[受保護資源 Metadata（RFC 9728）](/discovery/protected-resource-metadata/)**：用戶端先從資源伺服器取得 metadata 中的 `resource` 識別碼（[RFC 9728 §1.2](https://www.rfc-editor.org/rfc/rfc9728#section-1.2) 要求用於 metadata 探索的識別碼採 `https` scheme），再於後續授權與權杖請求中將該識別碼放入 RFC 8707 的 `resource` 參數。[RFC 9728 §7.4](https://www.rfc-editor.org/rfc/rfc9728#section-7.4) 明確<strong>建議（RECOMMENDED）</strong>使用受保護資源 Metadata 時一併採用 RFC 8707 與受眾受限存取權杖，防止惡意資源伺服器誘導用戶端申請可跨站重放的權杖。
 - **[MCP 授權](/ai/mcp/)**：[Model Context Protocol `2026-07-28` Authorization 規格](https://modelcontextprotocol.io/specification/2026-07-28/basic/authorization)強制要求 MCP 用戶端在授權請求與權杖請求都帶上目標 MCP 伺服器的規範 URI 作為 `resource`，並規定 MCP 伺服器必須驗證權杖受眾為自己、嚴格禁止權杖透傳（Token Passthrough）。
-- **[權杖交換（RFC 8693）](/tokens/token-exchange/)**：[RFC 8693 §2.1](https://www.rfc-editor.org/rfc/rfc8693#section-2.1) 同樣支援可重複的 `resource` 參數（絕對 URI、不得含 fragment），並另提供代表邏輯服務名稱的 `audience` 參數；無法核發目標權杖時同樣回傳 `invalid_target` 錯誤碼（[RFC 8693 §2.2.2](https://www.rfc-editor.org/rfc/rfc8693#section-2.2.2)）。
+- **[權杖交換（RFC 8693）](/tokens/token-exchange/)**：[RFC 8693 §2.1](https://www.rfc-editor.org/rfc/rfc8693#section-2.1) 同樣支援可重複的 `resource` 參數（絕對 URI、不得含 fragment），並另提供代表邏輯服務名稱的 `audience` 參數；無法核發目標權杖時同樣<strong>應該（SHOULD）</strong>使用 `invalid_target` 錯誤碼（[RFC 8693 §2.2.2](https://www.rfc-editor.org/rfc/rfc8693#section-2.2.2)）。
 
 ## 安全與隱私考量（RFC 8707 §3–§4）
 

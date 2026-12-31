@@ -105,7 +105,7 @@ Host: as.example.com
 
 ### 授權回應與 `unmet_authentication_requirements`（RFC 9470 §5）
 
-在傳統 [OpenID Connect Core 1.0 §5.5.1.1](https://openid.net/specs/openid-connect-core-1_0.html#IndividualClaimsRequests) 中，`acr_values` 被視為自願性質（voluntary）：授權伺服器<strong>可以（MAY）</strong>嘗試滿足，若無法達到則<strong>應該（SHOULD）</strong>在 ID Token 的 `acr` 聲明填入目前工作階段的實際驗證等級並繼續核發；而依 [§3.1.2.1](https://openid.net/specs/openid-connect-core-1_0.html#AuthRequest)，只要請求包含 `max_age`，授權伺服器<strong>必須（MUST）</strong>在核發的 ID Token 帶入 `auth_time` 聲明。
+在傳統 [OpenID Connect Core 1.0 §5.5.1.1](https://openid.net/specs/openid-connect-core-1_0.html#acrSemantics) 中，`acr_values` 被視為自願性質（voluntary）：授權伺服器<strong>可以（MAY）</strong>嘗試滿足，若無法達到則<strong>應該（SHOULD）</strong>在 ID Token 的 `acr` 聲明填入目前工作階段的實際驗證等級並繼續核發；而依 [§3.1.2.1](https://openid.net/specs/openid-connect-core-1_0.html#AuthRequest)，只要請求包含 `max_age`，授權伺服器<strong>必須（MUST）</strong>在核發的 ID Token 帶入 `auth_time` 聲明。
 
 然而在 [RFC 9470 §5](https://www.rfc-editor.org/rfc/rfc9470#section-5) 的存取權杖場景下，若授權伺服器對無法滿足的 `acr_values` 仍然「勉為其難核發低等級存取權杖」，用戶端拿去呼叫資源伺服器後只會再次收到 `401` 挑戰，陷入無限迴圈。因此 RFC 9470 §5 明確建議：
 
@@ -182,7 +182,7 @@ Content-Type: application/json
 
 ### 授權伺服器 Metadata 宣告（RFC 9470 §7）
 
-授權伺服器可在 [RFC 8414](https://www.rfc-editor.org/rfc/rfc8414) 的[授權伺服器 Metadata](/discovery/authorization-server-metadata/) 中加入 `acr_values_supported`（原定義於 [OpenID Connect Discovery 1.0 §3](https://openid.net/specs/openid-connect-discovery-1_0.html#ProviderMetadata)）。該欄位存在即表示授權伺服器理解並會處理授權請求中的 `acr_values` 與 `max_age` 參數（[RFC 9470 §7](https://www.rfc-editor.org/rfc/rfc9470#section-7)）。
+授權伺服器可在 [RFC 8414](https://www.rfc-editor.org/rfc/rfc8414) 的[授權伺服器 Metadata](/discovery/authorization-server-metadata/) 中加入 `acr_values_supported`（原定義於 [OpenID Connect Discovery](/oidc/discovery/) 1.0 [§3](https://openid.net/specs/openid-connect-discovery-1_0.html#ProviderMetadata)）。該欄位存在即表示授權伺服器理解並會處理授權請求中的 `acr_values` 與 `max_age` 參數（[RFC 9470 §7](https://www.rfc-editor.org/rfc/rfc9470#section-7)）。
 
 ## 安全、隱私與實作考量（RFC 9470 §2、§8–§9）
 
@@ -193,7 +193,7 @@ Content-Type: application/json
   - 資源伺服器在挑戰中回傳的 `acr_values` 可能無意間暴露敏感資訊——例如僅對高權限帳號要求高保證等級的 `acr`，可能讓攻擊者藉此鎖定高價值魚叉式釣魚目標。實作者應審慎評估何時、對誰揭露何種 `acr_values`。
   - 檢查邏輯可在常規權杖驗證（如驗簽或內省）之前或之後執行；資源伺服器<strong>可以（MAY）</strong>在尚未驗證用戶端是否出示有效權杖的情況下就回傳挑戰，但這麼做會向尚未證明能取得權杖的對象洩漏受保護資源所需的權杖屬性。
 - **防範惡意資源伺服器濫用使用者互動（[§9](https://www.rfc-editor.org/rfc/rfc9470#section-9)）**：因本協定允許資源伺服器主動觸發瀏覽器重新導向與使用者驗證互動，用戶端與授權伺服器應考量惡意資源伺服器藉此反覆騷擾使用者（如 MFA 疲勞攻擊或釣魚誘導）的風險。
-- **防止無限挑戰迴圈（[§5](https://www.rfc-editor.org/rfc/rfc9470#section-5)、[§8](https://www.rfc-editor.org/rfc/rfc9470#section-8)）**：除授權伺服器應在無法滿足 `acr_values` 時回傳 `unmet_authentication_requirements` 外，用戶端本身也應對同一次操作設下有限的重試上限與終止錯誤處理，避免因 RS 與 AS 政策不一致（例如 RS 要求了 AS 不認識的 `acr` 或 `max_age` 過短、時鐘偏移）造成瀏覽器無限重導。
+- **防止無限挑戰迴圈（[§5](https://www.rfc-editor.org/rfc/rfc9470#section-5)、[§8](https://www.rfc-editor.org/rfc/rfc9470#section-8)）**：除授權伺服器應在無法滿足 `acr_values` 時回傳 `unmet_authentication_requirements` 外，本站另建議（非 RFC 9470 的要求）用戶端對同一次操作設下有限的重試上限與終止錯誤處理，避免因 RS 與 AS 政策不一致（例如 RS 要求了 AS 不認識的 `acr` 或 `max_age` 過短、時鐘偏移）造成瀏覽器無限重導。
 - **用戶端不得解析存取權杖與權杖快取策略（[§2](https://www.rfc-editor.org/rfc/rfc9470#section-2)）**：依 [RFC 6749](https://www.rfc-editor.org/rfc/rfc6749) 與 [RFC 9068 §6](https://www.rfc-editor.org/rfc/rfc9068#section-6)，用戶端<strong>絕對不能（MUST NOT）</strong>嘗試拆解存取權杖內容來查看 `acr` 或 `auth_time`。此外，高驗證強度的權杖可能伴隨較短效期；若用戶端將它全面覆蓋掉一般操作用的權杖，可能導致日常請求頻繁跳出驗證提示，因此可視場景分別保存一般權杖與高驗證等級權杖，或僅為單次敏感呼叫使用新權杖（[§2](https://www.rfc-editor.org/rfc/rfc9470#section-2)）。
 
 <Aside type="tip" title="對齊 RS 與 AS 的 ACR 詞彙表與時鐘">
