@@ -28,9 +28,9 @@ OAuth 處理授權（讓應用程式能做什麼），OpenID 處理身分驗證�
 
 ## OAuth 2.0
 
-OAuth 1.0 要求每個請求都附上簽章參數（[RFC 5849 §3.4](https://www.rfc-editor.org/rfc/rfc5849#section-3.4)）。2009 年 11 月，Microsoft、Google 與 Yahoo! 的工程師[提出 OAuth WRAP](https://groups.google.com/g/oauth-wrap-wg/c/NG9kBLT8ke8)（Web Resource Authorization Profiles），Facebook 也[表態支持](https://developers.facebook.com/blog/post/335/)。
+OAuth 1.0 要求每個請求都附上簽章參數（[RFC 5849 §3.1](https://www.rfc-editor.org/rfc/rfc5849#section-3.1)）。2009 年 11 月，Microsoft、Google 與 Yahoo! 的工程師[提出 OAuth WRAP](https://groups.google.com/g/oauth-wrap-wg/c/NG9kBLT8ke8)（Web Resource Authorization Profiles），Facebook 也[表態支持](https://developers.facebook.com/blog/post/335/)。
 
-另一方面，IETF 的 OAuth 工作小組已在 [2009 年 5 月成立](https://datatracker.ietf.org/wg/oauth/history/)。2010 年 4 月的[第一版工作小組草案](https://www.ietf.org/archive/id/draft-ietf-oauth-v2-00.txt)結合了 WRAP 與 OAuth 1.0a。之後兩年多的制定過程並不平順：擔任主要編輯多年的 Eran Hammer 在 2012 年 6 月辭去工作、撤下名字並退出工作小組，隨後[撰文批評](https://web.archive.org/web/20140414024722/http://hueniverse.com/2012/07/26/oauth-2-0-and-the-road-to-hell/) OAuth 2.0 比 1.0 更複雜、互通性更差、也更不安全。這是他個人的觀點。
+另一方面，IETF 的 OAuth 工作小組已在 [2009 年 5 月成立](https://datatracker.ietf.org/wg/oauth/history/)。2010 年 4 月的[第一版工作小組草案](https://www.ietf.org/archive/id/draft-ietf-oauth-v2-00.txt)結合了 WRAP 與 OAuth 1.0a。之後兩年多的制定過程並不平順：擔任主要編輯多年的 Eran Hammer 在 2012 年 7 月撰文表示，自己已辭去主要作者與編輯職務、撤下名字並退出工作小組，也[批評](https://web.archive.org/web/20140414024722/http://hueniverse.com/2012/07/26/oauth-2-0-and-the-road-to-hell/) OAuth 2.0 比 1.0 更複雜、互通性更差、也更不安全。這是他個人的觀點。
 
 2012 年 10 月，[RFC 6749](https://www.rfc-editor.org/rfc/rfc6749)（授權框架）與 [RFC 6750](https://www.rfc-editor.org/rfc/rfc6750)（Bearer Token 用法）出版，RFC 6749 取代 RFC 5849。兩代協定並不相容，差異見[常見問題](/troubleshooting/faq/)。
 
@@ -44,21 +44,21 @@ LiveJournal 的 Brad Fitzpatrick 在 2005 年 5 月 16 日[公開 Yadis](https:/
 
 ### OpenID Connect
 
-OpenID Foundation [事後的說明](https://openid.net/developers/how-connect-works/)指出，OpenID 2.0 使用 XML 與自訂的訊息簽章方式，開發者不容易做對，有時導致實作之間無法互通。
+OpenID Foundation [事後的說明](https://openid.net/developers/how-connect-works/)指出，OpenID 2.0 使用 XML 與自訂的訊息簽章方式，開發者不容易做對，有時導致實作之間無法互通。就規格本身而言，XML 主要用在探索用的 XRDS 文件，協定訊息則是 HTTP 參數與 Key-Value 格式。
 
 依規格編輯之一 Michael B. Jones 的[回顧簡報](https://self-issued.info/presentations/Identiverse_2024_Panel_Ten_Years_of_OpenID_Connect.pdf)，後來成為 OpenID Connect 的工作始於 2010 年，起點是 OpenID 2.0 的 Artifact Binding。由於開發者偏好 JSON／REST，方向改為建立在 OAuth 2.0 之上的新協定，2011 年 5 月以 OpenID Connect 之名亮相。[2014 年 2 月最終規格通過](https://openid.net/the-openid-foundation-launches-the-openid-connect-standard/)，OpenID Foundation 稱它是第三代 OpenID 技術。
 
-OpenID 2.0 隨之退場：OpenID Foundation 提供了[遷移規格](https://openid.net/specs/openid-connect-migration-1_0.html)，Google 也[要求開發者在 2015 年 4 月 20 日前改用 OpenID Connect](https://openid.net/industry-leaders-lead-google-asks-developers-to-migrate-from-openid-2-0-to-openid-connect/)。OpenID Connect 與舊版 OpenID 是不同的協定。它與 OAuth 的分工見 [OAuth 與 OpenID Connect](/getting-started/oauth-vs-oidc/)。
+OpenID 2.0 之後逐漸由 OpenID Connect 取代：OpenID Foundation 提供了[遷移規格](https://openid.net/specs/openid-connect-migration-1_0.html)，Google 也[要求開發者在 2015 年 4 月 20 日前改用 OpenID Connect](https://openid.net/industry-leaders-lead-google-asks-developers-to-migrate-from-openid-2-0-to-openid-connect/)。OpenID Connect 與舊版 OpenID 是不同的協定。它與 OAuth 的分工見 [OAuth 與 OpenID Connect](/getting-started/oauth-vs-oidc/)。
 
 ## 後續的安全強化
 
 OAuth 2.0 發布後，行動 App 與單頁應用程式普及，新的攻擊手法陸續出現，規格也跟著補強：
 
-- [RFC 6819](https://www.rfc-editor.org/rfc/rfc6819)（2013 年 1 月）：[威脅模型與安全性考量](/security/security-considerations/)。
+- [RFC 6819](https://www.rfc-editor.org/rfc/rfc6819)（2013 年 1 月）：[威脅模型與安全考量](/security/security-considerations/)。
 - [RFC 7636](https://www.rfc-editor.org/rfc/rfc7636)（2015 年 9 月）：[PKCE](/grant-types/pkce/)，防範公開用戶端的授權碼被攔截。
 - [RFC 8252](https://www.rfc-editor.org/rfc/rfc8252)（2017 年 10 月）：[原生應用程式](/app-types/native-apps/)應透過外部瀏覽器授權。
 - [RFC 9700](https://www.rfc-editor.org/rfc/rfc9700)（2025 年 1 月）：[安全最佳實務](/security/oauth-best-practice/)（BCP 240）。公開用戶端必須使用 PKCE，Password 授權類型絕對不能使用，Implicit 授權類型原則上不應該使用。
-- [RFC 10017](https://www.rfc-editor.org/rfc/rfc10017)（2026 年 8 月）：[瀏覽器型應用程式](/app-types/browser-based-apps/)的最佳實務。
+- [RFC 10017](https://www.rfc-editor.org/rfc/rfc10017)（2026 年 8 月）：[瀏覽器應用程式（SPA）](/app-types/browser-based-apps/)的最佳實務。
 
 [OAuth 2.1](/getting-started/oauth-2-1/) 則是把 OAuth 2.0 與多年來的補充整併成一份規格。它目前仍是草案（[`draft-ietf-oauth-v2-1-18`](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-18)），若成為 RFC 將取代 RFC 6749 與 RFC 6750。
 
@@ -68,13 +68,13 @@ OAuth 2.0 發布後，行動 App 與單頁應用程式普及，新的攻擊手�
 
 | 年月    | 事件（連到原始來源）                                                                                                                         | 站內專文                                         |
 | ------- | -------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------ |
-| 2005-05 | [Yadis 公開並改名 OpenID](https://brad.livejournal.com/2120086.html)                                                                         | [OAuth 與 OIDC](/getting-started/oauth-vs-oidc/) |
+| 2005-05 | [Yadis 公開](https://brad.livejournal.com/2119855.html)並[改名 OpenID](https://brad.livejournal.com/2120086.html)                            | [OAuth 與 OIDC](/getting-started/oauth-vs-oidc/) |
 | 2007-12 | [OAuth Core 1.0](https://oauth.net/core/1.0/)                                                                                                | [OAuth 是什麼](/getting-started/what-is-oauth/)  |
 | 2007-12 | [OpenID Authentication 2.0](https://openid.net/specs/openid-authentication-2_0.html)                                                         | [OAuth 與 OIDC](/getting-started/oauth-vs-oidc/) |
 | 2009-06 | [OAuth Core 1.0 Revision A](https://oauth.net/core/1.0a/)                                                                                    | [常見問題](/troubleshooting/faq/)                |
 | 2010-04 | [RFC 5849（OAuth 1.0）](https://www.rfc-editor.org/rfc/rfc5849)                                                                              | [常見問題](/troubleshooting/faq/)                |
 | 2012-10 | [RFC 6749](https://www.rfc-editor.org/rfc/rfc6749)、[RFC 6750](https://www.rfc-editor.org/rfc/rfc6750)（OAuth 2.0）                          | [Bearer Token](/tokens/bearer-tokens/)           |
-| 2013-01 | [RFC 6819（威脅模型）](https://www.rfc-editor.org/rfc/rfc6819)                                                                               | [安全性考量](/security/security-considerations/) |
+| 2013-01 | [RFC 6819（威脅模型）](https://www.rfc-editor.org/rfc/rfc6819)                                                                               | [安全考量](/security/security-considerations/)   |
 | 2014-02 | [OpenID Connect 1.0](https://openid.net/the-openid-foundation-launches-the-openid-connect-standard/)                                         | [OIDC Core](/oidc/core/)                         |
 | 2015-09 | [RFC 7636（PKCE）](https://www.rfc-editor.org/rfc/rfc7636)                                                                                   | [PKCE](/grant-types/pkce/)                       |
 | 2017-10 | [RFC 8252（Native Apps）](https://www.rfc-editor.org/rfc/rfc8252)                                                                            | [原生應用程式](/app-types/native-apps/)          |
@@ -82,7 +82,7 @@ OAuth 2.0 發布後，行動 App 與單頁應用程式普及，新的攻擊手�
 | 2025-01 | [RFC 9700（安全最佳實務）](https://www.rfc-editor.org/rfc/rfc9700)                                                                           | [安全最佳實務](/security/oauth-best-practice/)   |
 | 2025-02 | [FAPI 2.0 Security Profile](https://openid.net/specs/fapi-security-profile-2_0-final.html)                                                   | [FAPI](/related/fapi/)                           |
 | 2025-03 | [MCP 加入授權框架](https://modelcontextprotocol.io/specification/2025-03-26/changelog)                                                       | [MCP](/ai/mcp/)                                  |
-| 2026-08 | [RFC 10017（Browser-Based Apps）](https://www.rfc-editor.org/rfc/rfc10017)                                                                   | [瀏覽器型應用](/app-types/browser-based-apps/)   |
+| 2026-08 | [RFC 10017（Browser-Based Apps）](https://www.rfc-editor.org/rfc/rfc10017)                                                                   | [瀏覽器應用程式](/app-types/browser-based-apps/) |
 | 2026-12 | [OAuth 2.1 草案第 18 版](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-18)（尚未成為 RFC）                                     | [OAuth 2.1](/getting-started/oauth-2-1/)         |
 
 ## 參考資料
