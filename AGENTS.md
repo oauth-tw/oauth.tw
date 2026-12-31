@@ -18,7 +18,7 @@ bun run typecheck    # astro check
 bun run lint         # eslint
 bun run format       # prettier --write (format:check in CI)
 bun run lint:docs    # nimbus-docs lint (frontmatter shape, internal links); lint:docs:fix to autofix
-bun run lint:descriptions  # description presence, uniqueness and weighted width (60–220 error, 90–150 warn)
+bun run lint:descriptions  # description presence, uniqueness, differs from title, weighted width (60–220 error, 90–150 warn)
 bun run lint:text    # autocorrect: CJK/Latin spacing in src/content/; fix:text to autofix
 bun run preview:cf   # build + wrangler dev
 ```
