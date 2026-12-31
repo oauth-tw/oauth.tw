@@ -419,3 +419,66 @@
   display: block;
   margin: 0 auto;
 }
+
+/* Flowchart nodes: clickable links, IETF drafts, and obsoleted RFCs. */
+.docs-content .nb-diagram svg.pele-flowchart .pele-edge-label rect {
+  rx: 0;
+}
+
+.docs-content .nb-diagram svg.pele-flowchart .pele-edge-label text {
+  fill: var(--nb-heading);
+}
+
+.docs-content .nb-diagram svg.pele-flowchart .pele-node.clickable a {
+  cursor: pointer;
+  text-decoration: none;
+}
+
+.docs-content .nb-diagram svg.pele-flowchart .pele-node.clickable rect {
+  fill: var(--nb-card);
+  stroke: var(--nb-info);
+  transition:
+    fill 0.15s ease,
+    stroke 0.15s ease;
+}
+
+.docs-content .nb-diagram svg.pele-flowchart .pele-node.clickable .pele-label {
+  fill: var(--nb-info);
+}
+
+.docs-content .nb-diagram svg.pele-flowchart .pele-node.clickable:hover rect {
+  fill: var(--nb-info-muted);
+}
+
+.docs-content
+  .nb-diagram
+  svg.pele-flowchart
+  .pele-node.clickable
+  a:focus-visible
+  rect {
+  stroke: var(--nb-ring);
+  stroke-width: 2;
+}
+
+.docs-content .nb-diagram svg.pele-flowchart .pele-node.draft rect {
+  stroke: var(--nb-primary);
+  stroke-dasharray: 4 3;
+}
+
+.docs-content .nb-diagram svg.pele-flowchart .pele-node.draft:hover rect {
+  fill: var(--nb-selected);
+}
+
+.docs-content .nb-diagram svg.pele-flowchart .pele-node.obsolete rect {
+  fill: var(--nb-muted);
+  stroke: var(--nb-muted-foreground);
+  stroke-dasharray: 2 2;
+}
+
+.docs-content .nb-diagram svg.pele-flowchart .pele-node.obsolete .pele-label {
+  fill: var(--nb-muted-foreground);
+}
+
+.docs-content .nb-diagram svg.pele-flowchart .pele-node.obsolete:hover rect {
+  fill: var(--nb-selected);
+}
