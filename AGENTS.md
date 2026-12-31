@@ -18,11 +18,12 @@ bun run typecheck    # astro check
 bun run lint         # eslint
 bun run format       # prettier --write (format:check in CI)
 bun run lint:docs    # nimbus-docs lint (frontmatter shape, internal links); lint:docs:fix to autofix
+bun run lint:descriptions  # description presence, uniqueness and weighted width (60–220 error, 90–150 warn)
 bun run lint:text    # autocorrect: CJK/Latin spacing in src/content/; fix:text to autofix
 bun run preview:cf   # build + wrangler dev
 ```
 
-Bun is the package manager (version pinned by `packageManager` in `package.json`); Astro and wrangler still run on Node (24 in CI). There are no unit tests. CI (`.github/workflows/ci.yml`, on PRs) runs `lint:text`, `lint`, `format:check`, then `typecheck`, `build` and `lint:docs` (it needs `.nimbus/routes.json` written by the build). Run these before pushing.
+Bun is the package manager (version pinned by `packageManager` in `package.json`); Astro and wrangler still run on Node (24 in CI). There are no unit tests. CI (`.github/workflows/ci.yml`, on PRs) runs `lint:text`, `lint:descriptions`, `lint`, `format:check`, then `typecheck`, `build` and `lint:docs` (it needs `.nimbus/routes.json` written by the build). Run these before pushing.
 
 The Nimbus CLI is `bunx @cloudflare/nimbus-docs <command>` (uses the installed version; the scoped name avoids an unrelated `nimbus-docs` package).
 
@@ -35,6 +36,7 @@ wrangler.jsonc           # Worker "oauth-tw", custom domain oauth.tw, assets fro
 .autocorrectrc           # only the CJK/Latin space-word rule is enabled
 public/<32-hex>.txt      # IndexNow key file (deploy.yml notifies search engines of changed pages)
 public/fonts/sarasa-mono-tc/   # self-hosted Sarasa Mono TC (unicode-range splits)
+scripts/                 # check-descriptions.mjs (`lint:descriptions`)
 src/
 ├── assets/fonts/        # OG-only font subset
 ├── components.ts        # MDX globals: Aside, Card, CardGrid, PackageManagers, Render, Steps/Step, Tabs/TabItem
@@ -75,7 +77,7 @@ The split follows the OAuth 2.0 page on oauth.net (`public/2/index.php` in aaron
 ## Writing content
 
 - The file path is the URL: `grant-types/authorization-code.mdx` → `/grant-types/authorization-code/`. Once published, don't rename or move files without adding redirects.
-- Frontmatter: `title` (required; it renders as the H1, so don't repeat it in the body), `description`, `sidebar.order`, `sidebar.label` (shorter sidebar text). There is no central nav file.
+- Frontmatter: `title` (required; it renders as the H1, so don't repeat it in the body), `description` (required; `lint:descriptions` checks that it is unique across pages, differs from `title`, and has a weighted width — non-ASCII = 2, ASCII = 1 — of 60–220, with 90–150 recommended; put the key point first), `sidebar.order`, `sidebar.label` (shorter sidebar text). There is no central nav file.
 - Write in 台灣正體中文 with Taiwan terminology (e.g. 伺服器、用戶端、預設、程式碼、資訊安全; not 服务器、客户端、默认、代码). Put a space between CJK and Latin/digits (`bun run fix:text` applies it).
 - **Terminology** (provisional). Keep protocol identifiers in English and in code: `grant_type`, `response_type`, `code_verifier`, `redirect_uri`, error codes, header and parameter names. For concepts, give the Chinese term with the English in parentheses on first use in each article, e.g. 授權伺服器（Authorization Server）, then use either consistently. The term list in `getting-started/glossary.mdx` is the source of truth; add new terms there instead of inventing per-article translations. Baseline choices:
   - Authorization Server → 授權伺服器; Resource Server → 資源伺服器; Client → 用戶端; Resource Owner → 資源擁有者
