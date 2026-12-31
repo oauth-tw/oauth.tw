@@ -122,6 +122,7 @@ sidebar:
 | DPoP                                                | DPoP                                | 不翻譯；Demonstrating Proof of Possession，透過每筆 HTTP 請求附加簽章 JWT 證明持有私鑰的應用層綁定發送者機制，RFC 9449                                   |
 | DPoP Proof                                          | DPoP 證明                           | 用戶端以私鑰簽章並透過 `DPoP` HTTP 標頭傳送、證明持有對應金鑰的短效 JWT（`typ: dpop+jwt`），RFC 9449 §4                                                  |
 | JWK Thumbprint                                      | JWK 指紋                            | 對 JWK 必要成員的正規化 JSON 計算雜湊並以無填充 Base64url 編碼的摘要值，DPoP 對應 `cnf.jkt` 與 `dpop_jkt`，RFC 7638                                      |
+| JWK Thumbprint URI                                  | JWK 指紋 URI                        | 以 `urn:ietf:params:oauth:jwk-thumbprint:<hash-alg>:<thumbprint>` URN 格式表示 JWK 指紋（強制實作 `sha-256`），RFC 9278                                  |
 | Cross-Device Flow                                   | 跨裝置流程                          | 使用者在一台裝置發起、並在另一台裝置完成授權或承接工作階段的協定流程，RFC 10027                                                                          |
 | Consumption Device                                  | 消費裝置                            | 跨裝置流程中最終取得授權或承接工作階段、用來存取受保護資源的裝置（如智慧電視、白板或 Kiosk），RFC 10027 §1.1–§1.2                                        |
 | Authorization Device                                | 授權裝置                            | 跨裝置流程中由使用者個人信任、負責驗證身分並核准授權或發起工作階段轉移的裝置（如手機），RFC 10027 §1.1–§1.2                                              |
@@ -132,7 +133,7 @@ sidebar:
 | OpenID for Verifiable Credentials (OpenID4VC)       | OpenID4VC                           | OpenID Foundation 涵蓋憑證簽發（OpenID4VCI）與憑證出示（OpenID4VP）的可驗證憑證協定家族                                                                  |
 | Digital Credentials Query Language (DCQL)           | DCQL                                | OpenID4VP 1.0 定義的 JSON 查詢語法，供驗證者於 `dcql_query` 指定所需憑證與聲明條件                                                                       |
 | IPSIE                                               | IPSIE                               | OpenID Foundation 企業安全身分互通設定檔工作小組（Interoperability Profiling for Secure Identity in the Enterprise）                                     |
-| Shared Signals Framework (SSF)                      | Shared Signals Framework（SSF）     | OpenID Foundation 定義跨系統交換安全與風險事件訊號（如 CAEP）的標準框架                                                                                  |
+| Shared Signals Framework (SSF)                      | Shared Signals Framework（SSF）     | OpenID Foundation 定義跨系統交換安全與風險事件訊號（如 CAEP、RISC）的標準框架                                                                            |
 | System for Cross-domain Identity Management (SCIM)  | SCIM                                | 跨網域身分管理標準，定義使用者與群組資料結構及自動化佈建與停權 API，RFC 7643／RFC 7644                                                                   |
 | User-Managed Access (UMA 2.0)                       | UMA 2.0                             | Kantara Initiative 制定的 OAuth 2.0 擴充標準，支援跨主體委託、非同步政策驅動授權與跨資源伺服器聯邦保護                                                   |
 | Requesting Party (RqP)                              | 請求方                              | UMA 2.0 中透過用戶端尋求存取受保護資源的自然人或法人，可與資源擁有者為不同主體                                                                           |

@@ -5,7 +5,7 @@ sidebar:
   order: 7
 ---
 
-> 本文依據 RFC 7009，內容查證於 2026 年 11 月。
+> 本文依據 RFC 7009（另參考 RFC 6749、RFC 10100、OpenID Shared Signals Framework Specification 1.0 與 OpenID Continuous Access Evaluation Profile 1.0），內容查證於 2026 年 12 月。
 
 權杖有到期時間，但有時不能等它自己過期：使用者登出、用戶端不再需要存取、或懷疑權杖外洩。<strong>權杖撤銷（Token Revocation）</strong>定義於 [RFC 7009](https://www.rfc-editor.org/rfc/rfc7009)，讓用戶端向授權伺服器的撤銷端點（revocation endpoint）提出請求，要求讓某個權杖立即失效。
 
@@ -106,4 +106,8 @@ RFC 7009 §2.1 規定，撤銷**立即**生效：
 ## 參考資料
 
 - [RFC 7009: OAuth 2.0 Token Revocation](https://www.rfc-editor.org/rfc/rfc7009)
+- [RFC 6749: The OAuth 2.0 Authorization Framework](https://www.rfc-editor.org/rfc/rfc6749)
+- [RFC 10100: Token Status List (TSL)](https://www.rfc-editor.org/rfc/rfc10100)
+- [OpenID Shared Signals Framework Specification 1.0](https://openid.net/specs/openid-sharedsignals-framework-1_0-final.html)
+- [OpenID Continuous Access Evaluation Profile 1.0](https://openid.net/specs/openid-caep-1_0-final.html)
 - [OAuth.net: Token Revocation](https://oauth.net/2/token-revocation/)

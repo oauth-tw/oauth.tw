@@ -6,7 +6,7 @@ sidebar:
   label: FAPI 2.0
 ---
 
-> 本文依據 OpenID Foundation **FAPI 2.0 Security Profile**（Final，2025 年 2 月 22 日）、**FAPI 2.0 Attacker Model**（Final，2025 年 2 月 22 日）與 **FAPI 2.0 Message Signing**（Final，2025 年 9 月 25 日），並參考 OpenID Connect Core 1.0、OpenID Connect Discovery 1.0、JARM（Final，2022 年 11 月 9 日）、FAPI 1.0（Part 1 Baseline／Part 2 Advanced）、FAPI 2.0 Http Signatures（Draft，2026 年 6 月 26 日）、ISO/IEC Directives, Part 2、`draft-ietf-oauth-v2-1-18`、BCP 195、RFC 6749、RFC 6750、RFC 6797、RFC 7523、RFC 7591、RFC 7592、RFC 7636、RFC 7662、RFC 8252、RFC 8414、RFC 8659、RFC 8705、RFC 8725、RFC 9101、RFC 9126、RFC 9207、RFC 9396、RFC 9421、RFC 9449、RFC 9525、RFC 9700、RFC 9701 與 RFC 9864，內容查證於 2026 年 12 月。
+> 本文依據 OpenID Foundation **FAPI 2.0 Security Profile**（Final，2025 年 2 月 22 日）、**FAPI 2.0 Attacker Model**（Final，2025 年 2 月 22 日）與 **FAPI 2.0 Message Signing**（Final，2025 年 9 月 25 日），並參考 OpenID Connect Core 1.0、OpenID Connect Discovery 1.0、JARM（Final，2022 年 11 月 9 日）、Grant Management for OAuth 2.0（Implementer's Draft 1，2023 年 5 月 9 日）、FAPI 1.0（Part 1 Baseline／Part 2 Advanced）、FAPI 2.0 Http Signatures（Draft，2026 年 6 月 26 日）、ISO/IEC Directives, Part 2、`draft-ietf-oauth-v2-1-18`、BCP 195、RFC 6749、RFC 6750、RFC 6797、RFC 7523、RFC 7591、RFC 7592、RFC 7636、RFC 7662、RFC 8252、RFC 8414、RFC 8659、RFC 8705、RFC 8725、RFC 9101、RFC 9126、RFC 9207、RFC 9396、RFC 9421、RFC 9449、RFC 9525、RFC 9700、RFC 9701 與 RFC 9864，內容查證於 2026 年 12 月。
 
 **FAPI 2.0**（Financial-grade API 2.0）是由 OpenID Foundation FAPI 工作小組制定的高安全性 OAuth 2.0 API 安全設定檔（Security Profile）。這套設定檔最初為金融與開放銀行（Open Banking）場景設計，現已定位為通用的高價值 API 防護標準，同樣適用於醫療保健（e-Health）、電子化政府（e-Government）與高敏個人資料交換等場景（[FAPI 2.0 Security Profile Introduction](https://openid.net/specs/fapi-security-profile-2_0-final.html#section-note.2)）。
 
@@ -75,7 +75,7 @@ FAPI 2.0 核心規範分為三份皆已進入 **Final** 狀態的文件：
 - 授權伺服器<strong>必須（shall）</strong>拒絕未經 PAR 送出的授權請求，也<strong>必須（shall）</strong>拒絕未通過用戶端認證的 PAR 請求。
 - PAR 請求<strong>必須（shall）</strong>包含 `redirect_uri`；核發的 `request_uri` 其 `expires_in` <strong>必須（shall）</strong>小於 **600 秒**。
 - 導向授權端點時，用戶端<strong>必須（shall）</strong>只傳送 `client_id` 與 `request_uri` 兩個參數，其餘所有授權參數皆留在 PAR 請求中。
-- 當扁平的 `scope` 不足以表達用戶端想取得的細粒度授權時，[§5.3.2.2 Note 5](https://openid.net/specs/fapi-security-profile-2_0-final.html#section-5.3.2.2) 建議搭配 [Rich Authorization Requests（RAR，RFC 9396）](/extensions/rich-authorization-requests/)；在金融場景中常用於描述轉帳金額或收款帳戶等結構化交易條件。在開放銀行等需主動查詢、合併或撤銷細粒度授權的場景，亦常搭配由 FAPI 工作小組制定的 [Grant Management for OAuth 2.0](/extensions/grant-management/)。
+- 當扁平的 `scope` 不足以表達用戶端想取得的細粒度授權時，[§5.3.2.2 Note 5](https://openid.net/specs/fapi-security-profile-2_0-final.html#section-5.3.2.2) 建議搭配 [Rich Authorization Requests（RAR，RFC 9396）](/extensions/rich-authorization-requests/)；在金融場景中常用於描述轉帳金額或收款帳戶等結構化交易條件。在開放銀行等需對細粒度同意（常結合 RAR）進行主動查詢、合併或整筆撤銷的場景，亦常搭配由 FAPI 工作小組制定的 [Grant Management for OAuth 2.0](/extensions/grant-management/)，於授權請求傳入 `grant_management_action`（`create`、`merge` 或 `replace`）並透過 `grant_id` 管理整個授權生命週期（[§5.2](https://openid.net/specs/oauth-v2-grant-management.html#name-authorization-request)）。
 
 ### 3. 強用戶端認證：`private_key_jwt` 或 Mutual TLS
 
@@ -198,6 +198,7 @@ FAPI 2.0 Message Signing 完全建構於 FAPI 2.0 Security Profile 之上，並�
 - [OpenID Foundation: FAPI 2.0 Message Signing (Final, 25 September 2025)](https://openid.net/specs/fapi-message-signing-2_0-final.html)
 - [OpenID Foundation: FAPI 2.0 Http Signatures (Draft, 26 June 2026)](https://openid.bitbucket.io/fapi/fapi-2_0-http-signatures.html)
 - [OpenID Foundation: JWT Secured Authorization Response Mode for OAuth 2.0 (JARM, Final, 9 November 2022)](https://openid.net/specs/oauth-v2-jarm-final.html)
+- [OpenID Foundation: Grant Management for OAuth 2.0 (Implementer's Draft 1, 9 May 2023)](https://openid.net/specs/oauth-v2-grant-management.html)
 - [OpenID Foundation: Financial-grade API Security Profile (FAPI) 1.0 – Part 1: Baseline](https://openid.net/specs/openid-financial-api-part-1-1_0.html)
 - [OpenID Foundation: Financial-grade API Security Profile (FAPI) 1.0 – Part 2: Advanced](https://openid.net/specs/openid-financial-api-part-2-1_0.html)
 - [OpenID Connect Core 1.0](https://openid.net/specs/openid-connect-core-1_0.html)
