@@ -96,7 +96,7 @@ RFC 9068 §4 與 [RFC 8725 §3.1](https://www.rfc-editor.org/rfc/rfc8725#section
 
 ### 金鑰從哪來
 
-授權伺服器<strong>應該（SHOULD）</strong>用[授權伺服器 Metadata（RFC 8414）](/discovery/authorization-server-metadata/)，透過 `jwks_uri` 公布簽章金鑰，並用 `issuer` 公布預期的 `iss` 值。若同時支援 OpenID Connect Discovery，兩邊的值<strong>必須（MUST）</strong>一致（§4）。
+授權伺服器<strong>應該（SHOULD）</strong>用[授權伺服器 Metadata（RFC 8414）](/discovery/authorization-server-metadata/)，透過 `jwks_uri` 公布簽章金鑰，並用 `issuer` 公布預期的 `iss` 值。若同時支援 [OpenID Connect Discovery](/oidc/discovery/)，兩邊的值<strong>必須（MUST）</strong>一致（§4）。
 
 ## 安全考量
 
@@ -111,7 +111,7 @@ JWT 存取權杖把資訊放在權杖裡，未加密時用戶端與使用者都�
 
 > The client MUST NOT inspect the content of the access token: the authorization server and the resource server might decide to change the token format at any time (for example, by switching from this profile to opaque tokens); hence, any logic in the client relying on the ability to read the access token content would break without recourse.
 
-**用戶端不得（MUST NOT）解析存取權杖**。要使用者資訊請用 ID Token 或 UserInfo 端點。
+**用戶端不得（MUST NOT）解析存取權杖**。要使用者資訊請用 ID Token 或 [UserInfo 端點](/oidc/userinfo/)。
 
 RFC 9068 §6 列出的緩解方式：加密整個權杖、加密敏感聲明、省略敏感聲明，或乾脆改用不透明權杖。`sub` 也要依隱私評估設計：要防止多個資源伺服器串通追蹤同一個使用者時，可以對不同資源伺服器核發不同的 `sub`；甚至每張權杖都不同，不過用戶端就得每次呼叫都重新取得權杖。
 

@@ -95,7 +95,7 @@ Cache-Control: no-store
 
 - **舊更新權杖的替換**：一旦授權伺服器在回應中核發了新的 `refresh_token`，用戶端<strong>必須（MUST）</strong>立即丟棄舊的更新權杖，並在下次更新時改用新的更新權杖。
 - **新更新權杖的 `scope`**：即使本次請求透過 `scope` 參數縮減了新**存取權杖**的權限，新核發的**更新權杖**其 `scope` <strong>必須（MUST）</strong>維持與請求中所帶舊更新權杖的 `scope` 相同（除非該授權本身的範圍已被撤銷縮減，見 [RFC 6749 §6](https://www.rfc-editor.org/rfc/rfc6749#section-6) 與 [`draft-ietf-oauth-v2-1-18` §4.3.3](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-18#section-4.3.3)），如此用戶端下次仍能換發完整範圍內的存取權杖。
-- **常見錯誤碼**：若更新權杖已過期、被使用者撤銷、因輪替而作廢，或屬於其他用戶端，授權伺服器會回傳 HTTP 400 與 `"error": "invalid_grant"`。
+- **常見錯誤碼**：若更新權杖已過期、被使用者撤銷、因輪替而作廢，或屬於其他用戶端，授權伺服器會回傳 HTTP 400 與 `"error": "invalid_grant"`（排查方式見[常見錯誤碼](/troubleshooting/error-codes/)）。
 
 ## 公開用戶端的強制安全防護（RFC 9700 & OAuth 2.1）
 

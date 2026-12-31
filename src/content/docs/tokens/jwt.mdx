@@ -75,7 +75,7 @@ eyJpc3MiOiJodHRwczovL2FzLmV4YW1wbGUuY29tLyIsInN1YiI6InVzZXItMTIzNCIsImF1ZCI6Imh0
 
 ### 第一層：格式與密碼學
 
-[RFC 7519 §7.2](https://www.rfc-editor.org/rfc/rfc7519#section-7.2) 定義解析步驟：切割、base64url 解碼、確認標頭與聲明是合法的 UTF-8 JSON、依 JWS 或 JWE 驗證。任一步失敗就<strong>必須（MUST）</strong>拒絕。用成熟的程式庫處理，不要自己寫。
+[RFC 7519 §7.2](https://www.rfc-editor.org/rfc/rfc7519#section-7.2) 定義解析步驟：切割、base64url 解碼、確認標頭與聲明是合法的 UTF-8 JSON、依 JWS 或 JWE 驗證。任一步失敗就<strong>必須（MUST）</strong>拒絕。用[成熟的程式庫](/specs/code/)處理，不要自己寫。
 
 ### 第二層：聲明與應用規則
 

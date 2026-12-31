@@ -45,7 +45,7 @@ Host: op.example.com
 Authorization: Bearer SlAV32hkKG
 ```
 
-若用戶端因環境限制改用 HTTP `POST`，可依 [RFC 6750 §2.2](https://www.rfc-editor.org/rfc/rfc6750#section-2.2) 將存取權杖放在表單主體中（仍建議優先使用 `Authorization` 標頭）：
+若用戶端因環境限制改用 HTTP `POST`，可依 [RFC 6750 §2.2](https://www.rfc-editor.org/rfc/rfc6750#section-2.2) 將存取權杖放在表單主體中（除非是參與的瀏覽器無法存取 `Authorization` 標頭的應用情境，否則<strong>不應該（SHOULD NOT）</strong>使用此方式）：
 
 ```http
 POST /userinfo HTTP/1.1
@@ -56,8 +56,9 @@ access_token=SlAV32hkKG
 ```
 
 <Aside type="warning" title="切勿將存取權杖放在 URL 查詢參數">
-  雖然 RFC 6750 §2.3 原本定義了 `?access_token=...` 的查詢參數傳遞方式，但現行
-  [RFC 9700 §4.3.2](https://www.rfc-editor.org/rfc/rfc9700#section-4.3.2)
+  雖然 [RFC 6750 §2.3](https://www.rfc-editor.org/rfc/rfc6750#section-2.3)
+  原本定義了 `?access_token=...` 的查詢參數傳遞方式，但現行 [RFC 9700
+  §4.3.2](https://www.rfc-editor.org/rfc/rfc9700#section-4.3.2)
   已明確規定：用戶端<strong>絕對不能（MUST NOT）</strong>以 URI
   查詢參數傳遞存取權杖，以免權杖留存在瀏覽器歷史紀錄、伺服器存取日誌與 `Referer`
   標頭中（詳見 [Bearer 權杖](/tokens/bearer-tokens/)）。
@@ -120,7 +121,7 @@ Content-Type: application/json
 
 1. **TLS 伺服器憑證驗證（MUST，§5.3.4）**：依 [RFC 6125](https://www.rfc-editor.org/rfc/rfc6125) 執行 TLS 伺服器憑證檢查，確認回應確實來自預期的 OP，而非中間人或冒用主機。
 2. **解密 JWE（若註冊時有設定，MUST，§5.3.4）**：若用戶端於註冊時提供了 `userinfo_encrypted_response_alg`，<strong>必須（MUST）</strong>以註冊時指定的金鑰（非對稱加密為與所註冊公鑰配對的私鑰，對稱加密則由 `client_secret` 衍生）解密回應；若無法解密則捨棄。
-3. **驗證 JWS 簽章（若回應有簽章，SHOULD，§5.3.4）**：若回應經過簽章，用戶端<strong>應該（SHOULD）</strong>依 [JWS（RFC 7515）](https://www.rfc-editor.org/rfc/rfc7515) 驗證簽章（非對稱簽章使用 OP 的 `jwks_uri` 公鑰，HMAC 則使用 `client_secret`），並確認 `iss` 為預期的 OP、`aud` 包含自身 `client_id`（雖然規範考量到已做 TLS 伺服器驗證而列為 SHOULD，實務上只要啟用了簽章回應，一律應驗證簽章）。
+3. **驗證 JWS 簽章（若回應有簽章，SHOULD，§5.3.4）**：若回應經過簽章，用戶端<strong>應該（SHOULD）</strong>依 [JWS（RFC 7515）](https://www.rfc-editor.org/rfc/rfc7515) 驗證簽章（非對稱簽章使用 OP 的 `jwks_uri` 公鑰，HMAC 則使用 `client_secret`），並確認 `iss` 為預期的 OP、`aud` 包含自身 `client_id`（規範列為 SHOULD；本站建議只要啟用了簽章回應，一律驗證簽章）。
 4. **比對 `sub`（MUST，§5.3.2）**：確認 UserInfo 回應的 `sub` 與對應 ID Token 的 `sub` 完全相同；有任何不符或缺少 `sub` 時，立即捨棄整份回應。
 
 ## 錯誤回應

@@ -114,7 +114,7 @@ grant_type=urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Ajwt-bearer
 關於請求參數與回應的核心規定（[§5](https://datatracker.ietf.org/doc/html/draft-carleton-workload-authz-grant-02#section-5)）：
 
 - **`grant_type` 與 `assertion`**：`grant_type` 固定為 `urn:ietf:params:oauth:grant-type:jwt-bearer`，`assertion` 攜帶單一 WAG JWT（[RFC 7523 §2.1](https://www.rfc-editor.org/rfc/rfc7523#section-2.1)）。
-- **`resource` 參數（[RFC 8707](https://www.rfc-editor.org/rfc/rfc8707)）**：<strong>建議（RECOMMENDED）</strong>帶上目標資源伺服器 URI。授權伺服器<strong>應該（SHOULD）</strong>將核發的存取權杖受眾（Audience）限制在該資源，且<strong>可以（MAY）</strong>對缺少 `resource` 的請求回傳 `invalid_target` 拒絕（[RFC 8707 §2](https://www.rfc-editor.org/rfc/rfc8707#section-2)）。
+- **`resource` 參數（[Resource Indicators](/extensions/resource-indicators/)，[RFC 8707](https://www.rfc-editor.org/rfc/rfc8707)）**：<strong>建議（RECOMMENDED）</strong>帶上目標資源伺服器 URI。授權伺服器<strong>應該（SHOULD）</strong>將核發的存取權杖受眾（Audience）限制在該資源，且<strong>可以（MAY）</strong>對缺少 `resource` 的請求回傳 `invalid_target` 拒絕（[RFC 8707 §2](https://www.rfc-editor.org/rfc/rfc8707#section-2)）。
 - **無須用戶端認證**：Agent <strong>可以（MAY）</strong>在不提供[用戶端認證](/getting-started/client-authentication/)的情況下發送權杖請求（[RFC 7523 §3.1](https://www.rfc-editor.org/rfc/rfc7523#section-3.1)）；WAG 不賦予 `client_id` 任何語意，授權伺服器<strong>絕對不能（MUST NOT）</strong>要求為每個 Agent 註冊用戶端。（不過依 [RFC 7523 §3.1](https://www.rfc-editor.org/rfc/rfc7523#section-3.1)，若請求中仍附帶用戶端憑證，授權伺服器仍<strong>必須（MUST）</strong>加以驗證。）
 - **短效期與禁止更新權杖**：斷言本身<strong>應該（SHOULD）</strong>是短效期的；授權伺服器對此授權類型<strong>絕對不能（MUST NOT）</strong>核發[更新權杖（Refresh Token）](/tokens/refresh-tokens/)，且<strong>不應該（SHOULD NOT）</strong>核發有效期限大幅長於斷言本身效期的存取權杖（[RFC 7521 §4.1](https://www.rfc-editor.org/rfc/rfc7521#section-4.1)）。
 
@@ -165,7 +165,7 @@ Cache-Control: no-store
 
 1. 直接輸入一組 JWK Set（[RFC 7517](https://www.rfc-editor.org/rfc/rfc7517)）。
 2. 提供 JWK Set URL，由授權伺服器透過 HTTPS 抓取（依 [RFC 9525](https://www.rfc-editor.org/rfc/rfc9525) 驗證 TLS 服務身分）。
-3. 透過該簽發者識別碼發佈的[授權伺服器 Metadata（RFC 8414 §3）](/discovery/authorization-server-metadata/)或 [OpenID Connect Discovery 1.0](https://openid.net/specs/openid-connect-discovery-1_0.html) 中的 `jwks_uri` 取得；若採用此方式，授權伺服器<strong>絕對不能（MUST NOT）</strong>使用文件內 `issuer` 欄位與註冊紀錄簽發者識別碼不完全相同的 metadata 文件（[RFC 8414 §3.3](https://www.rfc-editor.org/rfc/rfc8414#section-3.3)）。
+3. 透過該簽發者識別碼發佈的[授權伺服器 Metadata（RFC 8414 §3）](/discovery/authorization-server-metadata/)或 [OpenID Connect Discovery 1.0](/oidc/discovery/) 中的 `jwks_uri` 取得；若採用此方式，授權伺服器<strong>絕對不能（MUST NOT）</strong>使用文件內 `issuer` 欄位與註冊紀錄簽發者識別碼不完全相同的 metadata 文件（[RFC 8414 §3.3](https://www.rfc-editor.org/rfc/rfc8414#section-3.3)）。
 
 草案建議工作負載身分提供者<strong>應該（SHOULD）</strong>以 URL 發佈公鑰，以便金鑰輪替時無須管理員手動介入。
 
@@ -228,7 +228,7 @@ Cache-Control: no-store
 
 ## 與 Client Credentials、Cross-App Access（XAA）的差異比較
 
-實務上容易將 WAG 與 [Client Credentials](/grant-types/client-credentials/) 及 **Cross-App Access（XAA）**（即 [`draft-ietf-oauth-identity-assertion-authz-grant-06`](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-identity-assertion-authz-grant-06) 定義的 Identity Assertion JWT Authorization Grant，簡稱 ID-JAG，建構於 [RFC 10092](https://www.rfc-editor.org/rfc/rfc10092) 跨網域鏈結模式之上）混淆。三者解決的問題本質截然不同：
+實務上容易將 WAG 與 [Client Credentials](/grant-types/client-credentials/) 及 [**Cross-App Access（XAA）**](/ai/cross-app-access/)（即 [`draft-ietf-oauth-identity-assertion-authz-grant-06`](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-identity-assertion-authz-grant-06) 定義的 Identity Assertion JWT Authorization Grant，簡稱 ID-JAG，建構於 [RFC 10092](https://www.rfc-editor.org/rfc/rfc10092) 跨網域鏈結模式之上）混淆。三者解決的問題本質截然不同：
 
 | 比較面向         | [Client Credentials](/grant-types/client-credentials/)（RFC 6749 §4.4）                           | Workload Authorization Grant（WAG）                                                                            | Cross-App Access（XAA／ID-JAG）                                                                                                                                                                      |
 | ---------------- | ------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

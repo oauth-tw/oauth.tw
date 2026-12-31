@@ -29,7 +29,7 @@ OAuth 2.1 草案另外要求權杖字串<strong>必須（MUST）</strong>符合 
 
 > The client MUST NOT expect to be able to parse the access token value.
 
-授權伺服器可以隨時改變格式，只要資源伺服器看得懂就好。用戶端需要知道的 scope、壽命等資訊，從權杖回應取得；需要知道使用者是誰，請用 [ID Token](/tokens/id-tokens-vs-access-tokens/) 或 UserInfo 端點。
+授權伺服器可以隨時改變格式，只要資源伺服器看得懂就好。用戶端需要知道的 scope、壽命等資訊，從權杖回應取得；需要知道使用者是誰，請用 [ID Token](/tokens/id-tokens-vs-access-tokens/) 或 [UserInfo 端點](/oidc/userinfo/)。
 
 ## 權杖回應
 
@@ -64,7 +64,7 @@ Cache-Control: no-store
 存取權杖的權限<strong>應該（SHOULD）</strong>限縮到用途所需的最小範圍（[RFC 9700 §2.3](https://www.rfc-editor.org/rfc/rfc9700#section-2.3)）。限制有兩個面向：
 
 - **受眾（Audience）**：權杖<strong>應該（SHOULD）</strong>限定給特定的資源伺服器，做不到時限定給少數幾個。有這種限制時，資源伺服器要在每次請求確認權杖是給自己的，不是的話<strong>必須（MUST）</strong>拒絕。這能避免某個 API 收到的權杖被拿去呼叫另一個 API（例如 [MCP 授權](/ai/mcp/)即強制以 `resource` 參數綁定受眾並禁止權杖透傳）。
-- **scope 與資源**：限定可以對哪些資源做哪些動作。用戶端可以用 `scope`、`resource`（[RFC 8707](/extensions/resource-indicators/)）或 `authorization_details`（[RFC 9396](https://www.rfc-editor.org/rfc/rfc9396)）表達需求。
+- **scope 與資源**：限定可以對哪些資源做哪些動作。用戶端可以用 `scope`、`resource`（[RFC 8707](/extensions/resource-indicators/)）或 `authorization_details`（[Rich Authorization Requests](/extensions/rich-authorization-requests/)，[RFC 9396](https://www.rfc-editor.org/rfc/rfc9396)）表達需求。
 
 權杖帶有足夠的 scope，不代表請求一定要放行。除了 scope，資源伺服器還要套用自己的其他政策（見下文[資源伺服器要檢查什麼](#資源伺服器要檢查什麼)），例如使用者本身是否有這項操作的權限（本站舉例）。
 

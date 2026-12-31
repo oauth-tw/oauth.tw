@@ -5,11 +5,11 @@ sidebar:
   order: 2
 ---
 
-> 本文依據 RFC 7636、RFC 9700 §2.1.1 與 `draft-ietf-oauth-v2-1-18` §4.1、§7.5，內容查證於 2026 年 12 月。
+> 本文依據 RFC 7636、RFC 9700 §2.1.1、§4.8 與 `draft-ietf-oauth-v2-1-18` §4.1、§7.5，內容查證於 2026 年 12 月。
 
 **PKCE**（**Proof Key for Code Exchange**，發音同 "pixy"，定義於 [RFC 7636](https://www.rfc-editor.org/rfc/rfc7636)）是[授權碼流程（Authorization Code Grant）](/grant-types/authorization-code/)的安全擴充機制，並在 [OAuth 2.1](/getting-started/oauth-2-1/) 中直接整併為授權碼流程的核心步驟。
 
-PKCE 透過在每次授權請求動態產生一組單次使用的密碼學隨機密鑰（`code_verifier`）與雜湊挑戰（`code_challenge`），確保<strong>「拿著授權碼到權杖端點換取權杖的用戶端」與「當初發起授權請求的用戶端」是同一個實例</strong>，藉此防範授權碼攔截、授權碼注入與跨站請求偽造（CSRF）攻擊。
+PKCE 透過在每次授權請求動態產生一組單次使用的密碼學隨機密鑰（`code_verifier`）與雜湊挑戰（`code_challenge`），確保<strong>「拿著授權碼到權杖端點換取權杖的用戶端」與「當初發起授權請求的用戶端」是同一個實例</strong>，藉此防範授權碼攔截、授權碼注入與[跨站請求偽造（CSRF）](/security/csrf-and-state/)攻擊。
 
 <Aside type="caution" title="PKCE 不是用戶端認證">
   PKCE
@@ -138,7 +138,7 @@ printf "code_verifier:  %s\ncode_challenge: %s\n" "$VERIFIER" "$CHALLENGE"
 1. **強制支援與執行 PKCE**：授權伺服器<strong>必須（MUST）</strong>支援 PKCE。當公開用戶端（以及 OAuth 2.1 中的所有用戶端，除符合特定 OIDC `nonce` 例外的機密用戶端外）發起授權請求卻未帶 `code_challenge`，或不支援所請求的 `code_challenge_method` 時，授權端點<strong>必須（MUST）</strong>回傳 `invalid_request` 錯誤拒絕請求。
 2. **防範 PKCE 降級攻擊（PKCE Downgrade Attack）**：
    - 若授權請求中有包含有效的 `code_challenge`，權杖端點<strong>必須（MUST）</strong>強制要求並驗證 `code_verifier`。
-   - 反之，若當初的授權請求**沒有**包含 `code_challenge`，但權杖請求卻帶了 `code_verifier` 參數，授權伺服器<strong>必須（MUST）</strong>拒絕該權杖請求（OAuth 2.1 §3.2.4 將此情況歸類為 `invalid_request`）。否則攻擊者可以在受害者的授權請求中拿掉 `code_challenge`，取得一張沒有綁定挑戰值的授權碼再注入用戶端；用戶端照常送出 `code_verifier` 時，不檢查這種情況的授權伺服器會照樣核發權杖（[RFC 9700 §4.8](https://www.rfc-editor.org/rfc/rfc9700#section-4.8)）。
+   - 反之，若當初的授權請求**沒有**包含 `code_challenge`，但權杖請求卻帶了 `code_verifier` 參數，授權伺服器<strong>必須（MUST）</strong>拒絕該權杖請求（OAuth 2.1 §3.2.4 將此情況歸類為 `invalid_request`）。否則當用戶端未使用或未正確檢查 `state` 時，攻擊者可以在自己的裝置上對該用戶端發起授權流程，拿掉自己授權請求中的 `code_challenge`，取得一張沒有綁定挑戰值、指向攻擊者自身資源的授權碼，再讓受害者的瀏覽器帶著這張授權碼回到用戶端；用戶端照常送出受害者那次流程的 `code_verifier` 時，不檢查這種情況的授權伺服器會照樣核發權杖（[RFC 9700 §4.8.1](https://www.rfc-editor.org/rfc/rfc9700#section-4.8.1)、[§4.8.2](https://www.rfc-editor.org/rfc/rfc9700#section-4.8.2)）。
 3. **公布支援狀態**：授權伺服器<strong>必須（MUST）</strong>提供偵測其是否支援 PKCE 的方式，<strong>建議（RECOMMENDED）</strong>在[授權伺服器 Metadata（RFC 8414）](/discovery/authorization-server-metadata/)中發布 `code_challenge_methods_supported` 欄位（例如 `["S256"]`）。
 
 <Aside type="note" title="PKCE 的安全邊界">

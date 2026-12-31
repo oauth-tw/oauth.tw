@@ -29,7 +29,7 @@ sidebar:
   7033](https://www.rfc-editor.org/rfc/rfc7033)）動態探索）屬於 [RFC 8414
   §1](https://www.rfc-editor.org/rfc/rfc8414#section-1)
   明確劃在範疇外的項目；若要由資源伺服器主動告知對應的授權伺服器，則是後續
-  Protected Resource Metadata（[RFC
+  [Protected Resource Metadata](/discovery/protected-resource-metadata/)（[RFC
   9728](https://www.rfc-editor.org/rfc/rfc9728)）處理的問題（例如 [MCP
   授權](/ai/mcp/)即結合 RFC 9728 與 RFC 8414／OIDC Discovery 完成兩段式探索）。
 </Aside>
@@ -64,7 +64,7 @@ sequenceDiagram
 | `https://as.example.com/t1/v2/`  | `oauth-authorization-server` | `/.well-known/oauth-authorization-server/t1/v2`   |
 | `https://as.example.com/tenant1` | `openid-configuration`       | `/.well-known/openid-configuration/tenant1`（註） |
 
-（註：以上最後一列為 RFC 8414 §3 的插入規則；OpenID Connect Discovery 1.0 §4.1 的組法則不同，詳見下方「與 OpenID Connect Discovery 的差異」。）
+（註：以上最後一列為 RFC 8414 §3 的插入規則；[OpenID Connect Discovery 1.0 §4.1](https://openid.net/specs/openid-connect-discovery-1_0.html#ProviderConfigurationRequest) 的組法則不同，詳見下方「與 OpenID Connect Discovery 的差異」。）
 
 在簽發者識別碼中加入路徑元件，能讓同一台主機在多租戶（multi-tenant）架構下託管多個彼此獨立的授權伺服器。
 
@@ -182,12 +182,12 @@ Cache-Control: public, max-age=3600
 - **`op_policy_uri`** 與 **`op_tos_uri`**（OPTIONAL）：分別指向資料使用規範與服務條款 URL；若伺服器有提供，用戶端註冊流程<strong>應該（SHOULD）</strong>將其顯示給註冊者。雖然名稱以 `op_` 開頭（沿襲自 OpenID Connect），但 RFC 8414 §2 與 §5 明確指出它們屬於通用 OAuth 2.0 欄位。
 - **`signed_metadata`**（OPTIONAL，[RFC 8414 §2.1](https://www.rfc-editor.org/rfc/rfc8414#section-2.1)）：一份以 JWS Compact Serialization（[§1.1](https://www.rfc-editor.org/rfc/rfc8414#section-1.1)）簽章或 MAC 的 [JWT](/tokens/jwt/)，內含授權伺服器 metadata 聲明，並<strong>必須（MUST）</strong>包含 `iss` 聲明以標示背書方。不支援此功能的用戶端<strong>可以（MAY）</strong>忽略它；若支援，則 `signed_metadata` 內的欄位值<strong>必須（MUST）</strong>優先於外層純 JSON 的同名欄位。JWT 內部<strong>不應該（SHOULD NOT）</strong>再包含 `signed_metadata` 聲明。
 
-除了上述核心欄位之外，RFC 8414 §7.1 建立了 IANA「[OAuth Authorization Server Metadata](https://www.iana.org/assignments/oauth-parameters/oauth-parameters.xhtml#authorization-server-metadata)」註冊表（屬於 [IANA OAuth Parameters 註冊表](/extensions/extension-parameters/)的子表之一），其他 OAuth 擴充規格都會在這裡註冊自己的欄位，例如：
+除了上述核心欄位之外，[RFC 8414 §7.1](https://www.rfc-editor.org/rfc/rfc8414#section-7.1) 建立了 IANA「[OAuth Authorization Server Metadata](https://www.iana.org/assignments/oauth-parameters/oauth-parameters.xhtml#authorization-server-metadata)」註冊表（屬於 [IANA OAuth Parameters 註冊表](/extensions/extension-parameters/)的子表之一），其他 OAuth 擴充規格都會在這裡註冊自己的欄位，例如：
 
 - [裝置授權流程（RFC 8628）](/grant-types/device-code/)：`device_authorization_endpoint`
 - [Pushed Authorization Requests（RFC 9126）](/security/pushed-authorization-requests/)：`pushed_authorization_request_endpoint`、`require_pushed_authorization_requests`
 - [授權伺服器 Issuer 識別](/extensions/issuer-identification/)（[RFC 9207](https://www.rfc-editor.org/rfc/rfc9207)）：`authorization_response_iss_parameter_supported`
-- DPoP（[RFC 9449](https://www.rfc-editor.org/rfc/rfc9449)）：`dpop_signing_alg_values_supported`
+- [DPoP](/security/dpop/)（[RFC 9449](https://www.rfc-editor.org/rfc/rfc9449)）：`dpop_signing_alg_values_supported`
 
 ## `issuer` 驗證、安全考量與快取
 
@@ -214,7 +214,7 @@ metadata 文件直接決定用戶端要把使用者導去哪裡登入、要把�
 
 根據 [RFC 8414 §6.1](https://www.rfc-editor.org/rfc/rfc8414#section-6.1) 與 [§6.2](https://www.rfc-editor.org/rfc/rfc8414#section-6.2)：
 
-- 授權伺服器<strong>必須（MUST）</strong>支援 TLS（§6.1 要求至少 TLS 1.2，並參考 BCP 195 採取安全的 TLS 組態），且<strong>必須（MUST）</strong>使用同時提供機密性與完整性的加密套件，防止 metadata 在傳輸過程遭竊聽或竄改。
+- 授權伺服器<strong>必須（MUST）</strong>支援 TLS（§6.1 規定必須支援 TLS 1.2，也可以支援其他符合安全需求的 TLS 機制；並參考 BCP 195 採取安全的 TLS 組態），且<strong>必須（MUST）</strong>使用同時提供機密性與完整性的加密套件，防止 metadata 在傳輸過程遭竊聽或竄改。
 - 用戶端發起 metadata 請求時，<strong>必須（MUST）</strong>依 [RFC 6125](https://www.rfc-editor.org/rfc/rfc6125) 執行 TLS 伺服器憑證驗證，確認憑證對簽發者識別碼的主機有效，防止中間人（MitM）與 DNS 劫持攻擊。
 
 此外，[RFC 8414 §6.3](https://www.rfc-editor.org/rfc/rfc8414#section-6.3) 提醒，以標準格式公開伺服器資訊會同時降低合法用戶端與攻擊者的存取門檻，不論是否採用標準格式發布 metadata，都應套用相同的安全防禦。實務上，既有的端點防護（例如嚴格比對 `redirect_uri`、強制 PKCE 與速率限制）都不可因此省略。
@@ -225,11 +225,11 @@ RFC 8414 沒有規定固定的快取秒數，但 metadata 透過標準 HTTP `GET
 
 - **不要每次請求都重抓**：用戶端應快取驗證通過後的 metadata，遵循伺服器回傳的 `Cache-Control`（如 `max-age`）或搭配 `ETag`／`Last-Modified` 進行條件式請求，沒有標頭時則套用合理的本機 TTL（例如數小時至一天），避免增加授權流程延遲或壓垮授權伺服器。
 - **妥善處理 `jwks_uri` 的金鑰輪替**：授權伺服器輪替簽章金鑰時，用戶端若遇到快取中找不到對應 `kid` 的 JWT，應允許觸發一次<strong>有速率限制（rate-limited）</strong>的 JWKS 重新抓取，既能平滑切換金鑰，也能避免攻擊者送入隨機 `kid` 造成大量重複抓取（cache busting）。
-- **重抓時必須重新驗證**：每次快取到期重新取得 metadata 時，都<strong>必須（MUST）</strong>重新執行 TLS 憑證檢查與 `issuer` 精確比對；若新回應驗證失敗或連線異常，不可寫入快取。
+- **重抓時必須重新驗證**：每次快取到期重新取得 metadata 時，都<strong>必須（MUST）</strong>重新執行 TLS 憑證檢查與 `issuer` 精確比對（[§3.3](https://www.rfc-editor.org/rfc/rfc8414#section-3.3)、[§6.2](https://www.rfc-editor.org/rfc/rfc8414#section-6.2)）；若新回應驗證失敗或連線異常，不可寫入快取。
 
 ## 與 OpenID Connect Discovery 的差異
 
-RFC 8414 與 [OpenID Connect Discovery](/oidc/discovery/)（OIDC Discovery 1.0）設計上高度相容，但有幾項關鍵差異在實作與整合時特別容易踩坑（[RFC 8414 §5](https://www.rfc-editor.org/rfc/rfc8414#section-5)、[OpenID Connect Discovery 1.0 §3–§4](https://openid.net/specs/openid-connect-discovery-1_0.html)）：
+RFC 8414 與 [OpenID Connect Discovery](/oidc/discovery/)（OIDC Discovery 1.0）設計上高度相容，但有幾項關鍵差異在實作與整合時特別容易踩坑（[RFC 8414 §5](https://www.rfc-editor.org/rfc/rfc8414#section-5)、OpenID Connect Discovery 1.0 [§3](https://openid.net/specs/openid-connect-discovery-1_0.html#ProviderMetadata)、[§4](https://openid.net/specs/openid-connect-discovery-1_0.html#ProviderConfig)）：
 
 | 比較項目                    | OAuth 2.0 Authorization Server Metadata（RFC 8414）                                                   | OpenID Connect Discovery 1.0                                                                                                                  |
 | --------------------------- | ----------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -241,7 +241,7 @@ RFC 8414 與 [OpenID Connect Discovery](/oidc/discovery/)（OIDC Discovery 1.0�
 
 ### 含路徑簽發者的相容與過渡做法
 
-當簽發者識別碼不含路徑元件時，RFC 8414 與 OIDC Discovery 1.0 的網址組法結構完全一致（僅後綴不同）。一旦簽發者識別碼含有路徑元件（例如 `https://as.example.com/issuer1`），兩者的 well-known 位置就會不同：
+當簽發者識別碼不含路徑元件時，RFC 8414 與 OIDC Discovery 1.0 的網址組法結構完全一致（僅後綴不同）。一旦簽發者識別碼含有路徑元件（例如 `https://as.example.com/issuer1`），兩者的 well-known 位置就會不同（[RFC 8414 §3.1](https://www.rfc-editor.org/rfc/rfc8414#section-3.1)、[OpenID Connect Discovery 1.0 §4.1](https://openid.net/specs/openid-connect-discovery-1_0.html#ProviderConfigurationRequest)）：
 
 ```text
 簽發者識別碼：https://as.example.com/issuer1

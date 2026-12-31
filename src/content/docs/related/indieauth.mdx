@@ -26,7 +26,7 @@ IndieAuth 統一使用標準 URL 辨識參與者，並訂出嚴格格式限制�
 - **使用者個人檔案 URL（User Profile URL，`me`，[§3.2](https://indieauth.spec.indieweb.org/#user-profile-url)）**：<strong>必須（MUST）</strong>使用 `https` 或 `http` scheme、包含路徑元件（根路徑 `/` 合法），且主機<strong>必須（MUST）</strong>為網域名稱（不可為 IPv4／IPv6 位址）；<strong>絕對不能（MUST NOT）</strong>包含單點／雙點路徑（`.`／`..`）、片段（`#`）、`userinfo`（`user:pass@`）或埠號。
 - **用戶端識別碼（Client Identifier，`client_id`，[§3.3](https://indieauth.spec.indieweb.org/#client-identifier)、[§4.2](https://indieauth.spec.indieweb.org/#client-information-discovery)）**：同樣為 `https` 或 `http` URL，但允許指定埠號以及 Loopback 位址（`127.0.0.1` 或 `[::1]`）。用戶端<strong>應該（SHOULD）</strong>在 `client_id` 網址提供沿用 [RFC 7591](https://www.rfc-editor.org/rfc/rfc7591) 欄位的 JSON metadata 文件（包含 `client_id`、`client_uri` 與選用的 `client_name`、`logo_uri`、`redirect_uris`），供授權伺服器於登入畫面顯示應用資訊與驗證 `redirect_uri`。
 
-這套以 URL 託管用戶端 metadata 的設計，是 IETF 工作小組草案 [Client ID Metadata Document（`draft-ietf-oauth-client-id-metadata-document-03`）](/ai/client-id-metadata-document/)的重要實踐來源之一；現行 IndieAuth 規範（[§4.2.1](https://indieauth.spec.indieweb.org/#client-metadata)）實際引用其前身個人草案 [`draft-parecki-oauth-client-id-metadata-document-03`](https://datatracker.ietf.org/doc/html/draft-parecki-oauth-client-id-metadata-document-03) 作為規範依據（該草案後續已由 IETF OAuth 工作小組收編為 `draft-ietf-oauth-client-id-metadata-document`）。若 `redirect_uri` 與 `client_id` 的 scheme、host 或 port 不同，授權伺服器<strong>必須（MUST）</strong>比對 `redirect_uris` 清單（或向使用者明確顯示網址供手動確認，[§4.2.2](https://indieauth.spec.indieweb.org/#redirect-url)、[§10.1](https://indieauth.spec.indieweb.org/#preventing-phishing-and-redirect-attacks)）。
+這套以 URL 託管用戶端 metadata 的設計，是 IETF 工作小組草案 [Client ID Metadata Document（`draft-ietf-oauth-client-id-metadata-document-03`）](/ai/client-id-metadata-document/)的重要實踐來源之一；現行 IndieAuth 規範（[§4.2.1](https://indieauth.spec.indieweb.org/#client-metadata)）實際引用其前身個人草案 [`draft-parecki-oauth-client-id-metadata-document`](https://datatracker.ietf.org/doc/html/draft-parecki-oauth-client-id-metadata-document)（參考文獻未指定版本）作為規範依據（該草案後續已由 IETF OAuth 工作小組收編為 `draft-ietf-oauth-client-id-metadata-document`）。若 `redirect_uri` 與 `client_id` 的 scheme、host 或 port 不同，授權伺服器<strong>必須（MUST）</strong>比對 `redirect_uris` 清單（或向使用者明確顯示網址供手動確認，[§4.2.2](https://indieauth.spec.indieweb.org/#redirect-url)、[§10.1](https://indieauth.spec.indieweb.org/#preventing-phishing-and-redirect-attacks)）。
 
 ### 2. 透過 `indieauth-metadata` 自動探索端點
 
@@ -118,14 +118,14 @@ sequenceDiagram
 
 ## 與 OAuth 2.0 及 OpenID Connect 的比較
 
-| 比較面向     | OAuth 2.0（RFC 6749）          | [OpenID Connect Core 1.0](/oidc/core/)           | IndieAuth                                            |
-| ------------ | ------------------------------ | ------------------------------------------------ | ---------------------------------------------------- |
-| 核心定位     | 委託 API 授權                  | 聯邦身分驗證（建於 OAuth 2.0 之上）              | 去中心化 Web 登入與個人資源 API 授權                 |
-| 使用者識別碼 | 規格未定義                     | `(iss, sub)` 組合                                | 使用者自管的個人檔案 URL（`me`）                     |
-| 身分回傳方式 | 無標準身分回應                 | 簽章 JWT（[ID Token](/oidc/id-token/)）          | 透過 TLS 直接回傳 JSON（`me`）並反向探索確認所有權   |
-| 用戶端註冊   | 事前註冊或動態註冊（RFC 7591） | 事前註冊或動態註冊                               | 無須事前註冊，以可解析 `client_id` URL 提供 metadata |
-| 伺服器探索   | RFC 8414 well-known URI        | [OpenID Connect Discovery 1.0](/oidc/discovery/) | 由個人網址透過 `rel="indieauth-metadata"` 動態探索   |
-| 典型應用場景 | 第三方整合特定平台 API         | 企業 SSO、SaaS 社群登入                          | 個人網站、網誌、Micropub 與 IndieWeb 開放社群應用    |
+| 比較面向     | OAuth 2.0（RFC 6749）                                                     | [OpenID Connect Core 1.0](/oidc/core/)           | IndieAuth                                            |
+| ------------ | ------------------------------------------------------------------------- | ------------------------------------------------ | ---------------------------------------------------- |
+| 核心定位     | 委託 API 授權                                                             | 聯邦身分驗證（建於 OAuth 2.0 之上）              | 去中心化 Web 登入與個人資源 API 授權                 |
+| 使用者識別碼 | 規格未定義                                                                | `(iss, sub)` 組合                                | 使用者自管的個人檔案 URL（`me`）                     |
+| 身分回傳方式 | 無標準身分回應                                                            | 簽章 JWT（[ID Token](/oidc/id-token/)）          | 透過 TLS 直接回傳 JSON（`me`）並反向探索確認所有權   |
+| 用戶端註冊   | 事前註冊或[動態註冊](/discovery/dynamic-client-registration/)（RFC 7591） | 事前註冊或動態註冊                               | 無須事前註冊，以可解析 `client_id` URL 提供 metadata |
+| 伺服器探索   | RFC 8414 well-known URI                                                   | [OpenID Connect Discovery 1.0](/oidc/discovery/) | 由個人網址透過 `rel="indieauth-metadata"` 動態探索   |
+| 典型應用場景 | 第三方整合特定平台 API                                                    | 企業 SSO、SaaS 社群登入                          | 個人網站、網誌、Micropub 與 IndieWeb 開放社群應用    |
 
 總結而言，若系統面向企業單一登入或需要由中心化 OpenID Provider 簽發可離線驗章的身分**聲明（Claim）**，應選擇 [OpenID Connect](/oidc/core/)；若目標是讓使用者完全自主掌控個人網域身分、並與任意開放網站免註冊互通，IndieAuth 提供了一套極為精簡且與現代 OAuth 安全模型（PKCE、`iss` 驗證、URL 用戶端 metadata）高度契合的標準。
 

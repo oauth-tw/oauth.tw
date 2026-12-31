@@ -50,7 +50,7 @@ OAuth 2.0（RFC 6749）於 2012 年 10 月發布。在隨後的十多年間，We
 ### 3. 移除 Implicit 與 Password 授權類型
 
 - **移除 Implicit Grant（`response_type=token`）**：過去用於瀏覽器端應用，直接將存取權杖放在重新導向 URL 的 fragment（`#access_token=...`）中回傳。因為這會使權杖暴露在瀏覽器歷史紀錄、頁面腳本中，且無法防範權杖注入攻擊，也無法綁定發送者，因此在 OAuth 2.1 中被徹底移除（[`draft-ietf-oauth-v2-1-18` §10.1](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-18#section-10.1)）。瀏覽器端應用現在應改用搭配 PKCE 的授權碼流程（或 BFF 架構，見 [RFC 10017](https://www.rfc-editor.org/rfc/rfc10017)）。
-- **移除 Resource Owner Password Credentials Grant（`grant_type=password`）**：這個流程要求使用者直接把帳號密碼輸入到用戶端應用程式中，違背了 OAuth 避免密碼共享的初衷，且無法支援多因素驗證（MFA）與 Passkeys，因此從規範中移除（[RFC 9700 §2.4](https://www.rfc-editor.org/rfc/rfc9700#section-2.4)）。
+- **移除 Resource Owner Password Credentials Grant（`grant_type=password`）**：這個流程要求使用者直接把帳號密碼輸入到用戶端應用程式中，違背了 OAuth 避免密碼共享的初衷，且無法支援多因素驗證（MFA）與 [Passkeys](/related/passkeys/)，因此從規範中移除（[RFC 9700 §2.4](https://www.rfc-editor.org/rfc/rfc9700#section-2.4)）。
 
 ### 4. 禁止在 URL Query String 中傳遞 Bearer 權杖
 
@@ -75,6 +75,8 @@ OAuth 2.1 並非一個不相容的全新協定，而是「套用了所有現行�
 
 - 一個已經遵循 [OAuth 安全最佳實務（RFC 9700）](/security/oauth-best-practice/)的 OAuth 2.0 實作，在安全要求上幾乎已經符合 OAuth 2.1。
 - 協定中沒有版本號參數。授權伺服器可以同時支援 OAuth 2.0 與 OAuth 2.1 的用戶端，並依照個別 `client_id` 的註冊設定逐步將既有應用升級至 OAuth 2.1 的嚴格規則（例如是否強制要求 PKCE、是否仍接受權杖請求中的 `redirect_uri`）。
+
+草案目前的狀態，以及現有 OAuth 2.0 系統是否需要重寫，另見 [OAuth 常見問題（FAQ）](/troubleshooting/faq/)。
 
 ## 參考資料
 

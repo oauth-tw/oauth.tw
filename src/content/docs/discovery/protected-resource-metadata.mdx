@@ -8,10 +8,10 @@ sidebar:
 
 > 本文主要依據 RFC 9728、RFC 8414、RFC 6750、RFC 8707、RFC 8615、RFC 9110、RFC 9111、RFC 9525 與 RFC 9700 §2.3，另引用 RFC 7033、RFC 7591、RFC 8705、RFC 9396、RFC 9449、RFC 9470、BCP 47 與 BCP 195，內容查證於 2026 年 12 月。
 
-在傳統的 OAuth 整合裡，用戶端（Client）開發者通常事前就知道「要呼叫哪個 API，就要去哪台授權伺服器申請權杖」。但在越來越多情境下，同一套用戶端程式必須連線到多個獨立部署的資源伺服器（Resource Server）——例如連線至不同組織自架的郵件伺服器（JMAP）或 Model Context Protocol（MCP）伺服器——用戶端手上只有一個 API 的 URL，根本無從得知該向哪台授權伺服器（Authorization Server）取得[存取權杖](/tokens/access-tokens/)、需要哪些 [`scope`](/getting-started/scope/)，以及權杖該怎麼傳送。
+在傳統的 OAuth 整合裡，用戶端（Client）開發者通常事前就知道「要呼叫哪個 API，就要去哪台授權伺服器申請權杖」。但在越來越多情境下，同一套用戶端程式必須連線到多個獨立部署的資源伺服器（Resource Server）——例如連線至不同組織自架的郵件伺服器（JMAP）或 [Model Context Protocol（MCP）](/ai/mcp/)伺服器——用戶端手上只有一個 API 的 URL，根本無從得知該向哪台授權伺服器（Authorization Server）取得[存取權杖](/tokens/access-tokens/)、需要哪些 [`scope`](/getting-started/scope/)，以及權杖該怎麼傳送。
 
 <strong>受保護資源 Metadata（Protected Resource Metadata）</strong>定義於 [RFC
-9728](https://www.rfc-editor.org/rfc/rfc9728)，在結構上刻意對齊動態用戶端註冊（[RFC
+9728](https://www.rfc-editor.org/rfc/rfc9728)，在結構上刻意對齊[動態用戶端註冊](/discovery/dynamic-client-registration/)（[RFC
 7591](https://www.rfc-editor.org/rfc/rfc7591)）與[授權伺服器 Metadata（RFC
 8414）](/discovery/authorization-server-metadata/)，讓受保護資源（Protected
 Resource）透過標準的 well-known JSON 文件與 `WWW-Authenticate`
@@ -23,8 +23,8 @@ Resource）透過標準的 well-known JSON 文件與 `WWW-Authenticate`
   7033](https://www.rfc-editor.org/rfc/rfc7033)）探索）屬於 [RFC 9728
   §1](https://www.rfc-editor.org/rfc/rfc9728#section-1)
   劃在範疇外的項目；用戶端在探索到授權伺服器之後如何建立
-  `client_id`（例如透過動態用戶端註冊 [RFC
-  7591](https://www.rfc-editor.org/rfc/rfc7591) 或未來的 URL
+  `client_id`（例如透過[動態用戶端註冊](/discovery/dynamic-client-registration/)
+  [RFC 7591](https://www.rfc-editor.org/rfc/rfc7591) 或未來的 URL
   用戶端識別擴充）亦不在本規格範疇內（[RFC 9728
   §5.3](https://www.rfc-editor.org/rfc/rfc9728#section-5.3)）。
 </Aside>
@@ -132,21 +132,23 @@ Cache-Control: public, max-age=3600
 
 ### 核心欄位一覽（RFC 9728 §2）
 
+下表整理 [RFC 9728 §2](https://www.rfc-editor.org/rfc/rfc9728#section-2) 定義的 Metadata 欄位。
+
 | 欄位名稱                                     | 需求程度        | 說明與規範要求                                                                                                                                                                                                                         |
 | -------------------------------------------- | --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `resource`                                   | **REQUIRED**    | 受保護資源的資源識別碼（§1.2），整份規格唯一必填的欄位                                                                                                                                                                                 |
+| `resource`                                   | **REQUIRED**    | 受保護資源的資源識別碼（[§1.2](https://www.rfc-editor.org/rfc/rfc9728#section-1.2)），整份規格唯一必填的欄位                                                                                                                           |
 | `authorization_servers`                      | OPTIONAL        | 可搭配此受保護資源使用的授權伺服器簽發者識別碼（見[授權伺服器 Metadata](/discovery/authorization-server-metadata/)）陣列。受保護資源<strong>可以（MAY）</strong>隱藏部分支援的伺服器；集合無法列舉時不使用此欄                         |
 | `jwks_uri`                                   | OPTIONAL        | 受保護資源的 JWK Set 文件 URL（例如用於驗證資源回應簽章的公鑰），<strong>必須（MUST）</strong>使用 `https`。同時提供簽章與加密金鑰時，JWK Set 內所有金鑰都<strong>必須（REQUIRED）</strong>含 `use` 參數                               |
 | `scopes_supported`                           | **RECOMMENDED** | 申請存取此受保護資源時使用的 [`scope`](/getting-started/scope/) 值陣列；受保護資源<strong>可以（MAY）</strong>選擇不公開部分支援的 scope                                                                                               |
 | `bearer_methods_supported`                   | OPTIONAL        | 支援的 [Bearer 權杖](/tokens/bearer-tokens/)（[RFC 6750](https://www.rfc-editor.org/rfc/rfc6750)）傳遞方式，定義值為 `"header"`、`"body"`、`"query"`。空陣列 `[]` 表示不支援任何 Bearer 傳遞方式；省略時不代表預設支援，也不代表不支援 |
 | `resource_signing_alg_values_supported`      | OPTIONAL        | 受保護資源簽署回應時支援的 JWS `alg` 值陣列。省略時無預設演算法；<strong>絕對不能（MUST NOT）</strong>使用 `"none"`                                                                                                                    |
-| `resource_name`                              | **RECOMMENDED** | 顯示給終端使用者的受保護資源名稱，<strong>可以（MAY）</strong>國際化（§2.1）                                                                                                                                                           |
-| `resource_documentation`                     | OPTIONAL        | 開發者說明文件網頁 URL，<strong>可以（MAY）</strong>國際化（§2.1）                                                                                                                                                                     |
-| `resource_policy_uri`                        | OPTIONAL        | 資料使用規範網頁 URL，<strong>可以（MAY）</strong>國際化（§2.1）                                                                                                                                                                       |
-| `resource_tos_uri`                           | OPTIONAL        | 服務條款網頁 URL，<strong>可以（MAY）</strong>國際化（§2.1）                                                                                                                                                                           |
-| `tls_client_certificate_bound_access_tokens` | OPTIONAL        | 布林值，表示是否支援 mTLS 憑證綁定存取權杖（[RFC 8705](https://www.rfc-editor.org/rfc/rfc8705)）；省略時預設為 `false`                                                                                                                 |
-| `authorization_details_types_supported`      | OPTIONAL        | 支援的 `authorization_details` 類型值陣列（Rich Authorization Requests，[RFC 9396](https://www.rfc-editor.org/rfc/rfc9396)）                                                                                                           |
-| `dpop_signing_alg_values_supported`          | OPTIONAL        | 驗證 DPoP proof JWT（[RFC 9449](https://www.rfc-editor.org/rfc/rfc9449)）時支援的 JWS `alg` 值陣列                                                                                                                                     |
+| `resource_name`                              | **RECOMMENDED** | 顯示給終端使用者的受保護資源名稱，<strong>可以（MAY）</strong>國際化（[§2.1](https://www.rfc-editor.org/rfc/rfc9728#section-2.1)）                                                                                                     |
+| `resource_documentation`                     | OPTIONAL        | 開發者說明文件網頁 URL，<strong>可以（MAY）</strong>國際化（[§2.1](https://www.rfc-editor.org/rfc/rfc9728#section-2.1)）                                                                                                               |
+| `resource_policy_uri`                        | OPTIONAL        | 資料使用規範網頁 URL，<strong>可以（MAY）</strong>國際化（[§2.1](https://www.rfc-editor.org/rfc/rfc9728#section-2.1)）                                                                                                                 |
+| `resource_tos_uri`                           | OPTIONAL        | 服務條款網頁 URL，<strong>可以（MAY）</strong>國際化（[§2.1](https://www.rfc-editor.org/rfc/rfc9728#section-2.1)）                                                                                                                     |
+| `tls_client_certificate_bound_access_tokens` | OPTIONAL        | 布林值，表示是否支援 [mTLS](/security/mtls/) 憑證綁定存取權杖（[RFC 8705](https://www.rfc-editor.org/rfc/rfc8705)）；省略時預設為 `false`                                                                                              |
+| `authorization_details_types_supported`      | OPTIONAL        | 支援的 `authorization_details` 類型值陣列（[Rich Authorization Requests](/extensions/rich-authorization-requests/)，[RFC 9396](https://www.rfc-editor.org/rfc/rfc9396)）                                                               |
+| `dpop_signing_alg_values_supported`          | OPTIONAL        | 驗證 [DPoP](/security/dpop/) proof JWT（[RFC 9449](https://www.rfc-editor.org/rfc/rfc9449)）時支援的 JWS `alg` 值陣列                                                                                                                  |
 | `dpop_bound_access_tokens_required`          | OPTIONAL        | 布林值，表示是否一律要求 DPoP 綁定存取權杖（[RFC 9449](https://www.rfc-editor.org/rfc/rfc9449)）；省略時預設為 `false`                                                                                                                 |
 
 ### 多語系欄位、已簽章 Metadata 與授權伺服器對應欄位

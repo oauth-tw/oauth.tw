@@ -75,7 +75,7 @@ sequenceDiagram
   RS-->>C: (8) 驗證存取權杖並回傳資源
 ```
 
-> 若用戶端事先不知道目標資源授權伺服器與能力（例如 AI 代理首次呼叫外部 SaaS 工具），會在步驟（3）前先以 Protected Resource Metadata（[RFC 9728](https://www.rfc-editor.org/rfc/rfc9728)）與[授權伺服器 Metadata（RFC 8414）](/discovery/authorization-server-metadata/)探索目標端點，確認雙方支援 ID-JAG profile（[`draft-06` 附錄 A.4](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-identity-assertion-authz-grant-06#appendix-A.4)）。
+> 若用戶端事先不知道目標資源授權伺服器與能力（例如 AI 代理首次呼叫外部 SaaS 工具），會在步驟（3）前先以[受保護資源 Metadata](/discovery/protected-resource-metadata/)（[RFC 9728](https://www.rfc-editor.org/rfc/rfc9728)）與[授權伺服器 Metadata（RFC 8414）](/discovery/authorization-server-metadata/)探索目標端點，確認雙方支援 ID-JAG profile（[`draft-06` 附錄 A.4](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-identity-assertion-authz-grant-06#appendix-A.4)）。
 
 ### 前置：使用者 SSO 登入
 
@@ -85,7 +85,7 @@ sequenceDiagram
 
 [權杖交換](/tokens/token-exchange/)的基礎參數與規則請見該篇說明；以下聚焦 XAA 在 [`draft-06` §4.3](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-identity-assertion-authz-grant-06#section-4.3) 針對 ID-JAG 所加上的 profile 規範。
 
-用戶端向 IdP 的權杖端點送出 `POST` 請求（以下以 ID Token 作為 `subject_token`，並以 `private_key_jwt` 完成用戶端認證為例；為利閱讀已將表單參數分行顯示）：
+用戶端向 IdP 的權杖端點送出 `POST` 請求（以下以 ID Token 作為 `subject_token`，並以 [`private_key_jwt`](/security/private-key-jwt/) 完成用戶端認證為例；為利閱讀已將表單參數分行顯示）：
 
 ```http
 POST /oauth2/token HTTP/1.1
@@ -107,11 +107,11 @@ grant_type=urn:ietf:params:oauth:grant-type:token-exchange
 | ----------------------- | ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `requested_token_type`  | REQUIRED    | 固定為 `urn:ietf:params:oauth:token-type:id-jag`                                                                                                                                                                                                                   |
 | `audience`              | REQUIRED    | 目標資源授權伺服器的識別碼，**僅允許單一值**。IdP <strong>必須（MUST）</strong>支援 [RFC 8414 §2](https://www.rfc-editor.org/rfc/rfc8414#section-2) 簽發者識別碼，亦<strong>可以（MAY）</strong>接受預先約定的自訂值（如 URN）並解析為對應的簽發者識別碼寫入 `aud` |
-| `resource`              | RECOMMENDED | 目標受保護資源 URI（[RFC 8707 §2](https://www.rfc-editor.org/rfc/rfc8707#section-2)）；若透過 RFC 9728 探索取得，<strong>必須（MUST）</strong>原封不動帶入 metadata 中的 `resource` 值                                                                             |
+| `resource`              | RECOMMENDED | 目標受保護資源 URI（[Resource Indicators](/extensions/resource-indicators/)，[RFC 8707 §2](https://www.rfc-editor.org/rfc/rfc8707#section-2)）；若透過 RFC 9728 探索取得，<strong>必須（MUST）</strong>原封不動帶入 metadata 中的 `resource` 值                    |
 | `subject_token`         | REQUIRED    | IdP 核發的身分斷言（OIDC ID Token 或 SAML 2.0 斷言），或（若 IdP 支援）先前由該 IdP 核發的更新權杖                                                                                                                                                                 |
 | `subject_token_type`    | REQUIRED    | 依序對應 `urn:ietf:params:oauth:token-type:id_token`、`urn:ietf:params:oauth:token-type:saml2` 或 `urn:ietf:params:oauth:token-type:refresh_token`                                                                                                                 |
 | `scope`                 | OPTIONAL    | 目標資源伺服器的 [scope](/getting-started/scope/)，語意由資源授權伺服器定義——例如 `email` 或 `profile` 在此**並非**請求 OIDC 身分聲明                                                                                                                              |
-| `authorization_details` | OPTIONAL    | [RFC 9396](https://www.rfc-editor.org/rfc/rfc9396) 定義的 RAR JSON 陣列，用於結構化細粒度授權                                                                                                                                                                      |
+| `authorization_details` | OPTIONAL    | [RFC 9396](https://www.rfc-editor.org/rfc/rfc9396) 定義的 [RAR](/extensions/rich-authorization-requests/) JSON 陣列，用於結構化細粒度授權                                                                                                                          |
 | `actor_token`           | OPTIONAL    | `draft-06` 保留 RFC 8693 的行動者權杖參數（附帶時須提供 `actor_token_type`），但尚未定義規範性處理規則，留待後續擴充                                                                                                                                               |
 
 這裡要特別留意 **`audience` 與 `resource` 的明確分工**：在 XAA 中，`audience` 永遠代表「核發存取權杖的**資源授權伺服器**」，而 `resource` 則代表該伺服器管轄下的「**受保護資源**」。當同一個資源授權伺服器管理多個 API（例如 `/files` 與 `/messages`）或多個租戶專屬資源時，這項區分能避免語意混淆（[`draft-06` §4.3](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-identity-assertion-authz-grant-06#section-4.3)）。
@@ -294,7 +294,7 @@ ID-JAG 是一張由 IdP 簽署的 [JWT](/tokens/jwt/)，其標頭的 `typ` <stro
 動態探索目標服務時，任何一環驗證疏漏都可能釀成跨網域憑證中繼攻擊（[`draft-06` §9.5](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-identity-assertion-authz-grant-06#section-9.5)、[§9.6](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-identity-assertion-authz-grant-06#section-9.6)）：
 
 - 用戶端透過 [RFC 8414](/discovery/authorization-server-metadata/) 取得授權伺服器 metadata 時，<strong>必須（MUST）</strong>依 [§3.3](https://www.rfc-editor.org/rfc/rfc8414#section-3.3) 驗證文件內的 `issuer` 與用來組裝 URL 的簽發者識別碼完全一致，不符即<strong>絕對不能（MUST NOT）</strong>使用。
-- 透過 [RFC 9728](https://www.rfc-editor.org/rfc/rfc9728) 探索資源時，<strong>必須（MUST）</strong>依 [§3.3](https://www.rfc-editor.org/rfc/rfc9728#section-3.3) 驗證文件內的 `resource` 與目標資源 URL 一致，並將該 `resource` 原值帶入向 IdP 發起的權杖交換請求。
+- 透過[受保護資源 Metadata](/discovery/protected-resource-metadata/)（[RFC 9728](https://www.rfc-editor.org/rfc/rfc9728)）探索資源時，<strong>必須（MUST）</strong>依 [§3.3](https://www.rfc-editor.org/rfc/rfc9728#section-3.3) 驗證文件內的 `resource` 與目標資源 URL 一致，並將該 `resource` 原值帶入向 IdP 發起的權杖交換請求。
 
 若跳過這兩項核對，惡意資源伺服器就能指向攻擊者控制的授權伺服器 metadata，並假冒合法資源授權伺服器的 `issuer`，誘騙用戶端向 IdP 換出合法目標的 ID-JAG 再連同憑證送往攻擊者的權杖端點。
 
@@ -309,15 +309,19 @@ ID-JAG 是一張由 IdP 簽署的 [JWT](/tokens/jwt/)，其標頭的 `typ` <stro
 
 為防止 ID-JAG 外洩後遭第三方重放，[`draft-06` §9.11](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-identity-assertion-authz-grant-06#section-9.11) 支援兩種綁定發送者機制（透過 [RFC 7800](https://www.rfc-editor.org/rfc/rfc7800) 的 `cnf` 聲明）：
 
-- **DPoP 金鑰綁定（[§9.11.1](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-identity-assertion-authz-grant-06#section-9.11.1)）**：用戶端在向 IdP 權杖交換時附上 `DPoP` 標頭（[RFC 9449](https://www.rfc-editor.org/rfc/rfc9449)），IdP 驗證後在 ID-JAG 寫入 `cnf.jkt`（JWK SHA-256 指紋）；用戶端向資源授權伺服器兌換時須改用 `grant_type=urn:ietf:params:oauth:grant-type:jwt-dpop` 並附上對應的 DPoP 證明，資源端<strong>應該（SHOULD）</strong>核發綁定同一金鑰的 DPoP 存取權杖。
-- **mTLS 憑證綁定（[§9.11.2](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-identity-assertion-authz-grant-06#section-9.11.2)）**：用戶端以 X.509 用戶端憑證建立 mTLS 連線（[RFC 8705](https://www.rfc-editor.org/rfc/rfc8705)），IdP 在 ID-JAG 寫入 `cnf.x5t#S256`；兌換時資源授權伺服器核對 TLS 連線憑證指紋一致後，可核發憑證綁定存取權杖。
+- **DPoP 金鑰綁定（[§9.11.1](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-identity-assertion-authz-grant-06#section-9.11.1)）**：用戶端在向 IdP 權杖交換時附上 [`DPoP`](/security/dpop/) 標頭（[RFC 9449](https://www.rfc-editor.org/rfc/rfc9449)），IdP 驗證後在 ID-JAG 寫入 `cnf.jkt`（JWK SHA-256 指紋）；用戶端向資源授權伺服器兌換時須改用 `grant_type=urn:ietf:params:oauth:grant-type:jwt-dpop` 並附上對應的 DPoP 證明。兌換時的處理依 ID-JAG 是否帶 `cnf`、請求是否附 DPoP 證明而不同（[§9.11.1.2](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-identity-assertion-authz-grant-06#section-9.11.1.2)）：
+  - 有 `cnf`、有證明：資源授權伺服器<strong>必須（MUST）</strong>驗證證明並比對指紋，不符時<strong>必須（MUST）</strong>回傳 `invalid_grant`；相符時<strong>可以（MAY）</strong>依資源伺服器設定核發綁定發送者的存取權杖，核發的權杖<strong>應該（SHOULD）</strong>綁定同一金鑰。
+  - 有 `cnf`、無證明：<strong>必須（MUST）</strong>以 `invalid_grant` 拒絕。
+  - 無 `cnf`、有證明：<strong>必須（MUST）</strong>驗證證明，並<strong>可以（MAY）</strong>依資源伺服器設定核發綁定該金鑰的存取權杖。
+  - 兩者皆無：<strong>可以（MAY）</strong>核發 Bearer 權杖；但若資源伺服器的設定要求綁定發送者的權杖，請求<strong>必須（MUST）</strong>以 `invalid_grant` 失敗。
+- **mTLS 憑證綁定（[§9.11.2](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-identity-assertion-authz-grant-06#section-9.11.2)）**：用戶端以 X.509 用戶端憑證建立 [mTLS](/security/mtls/) 連線（[RFC 8705](https://www.rfc-editor.org/rfc/rfc8705)），IdP 在 ID-JAG 寫入 `cnf.x5t#S256`；兌換時的情況（[§9.11.2.2](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-identity-assertion-authz-grant-06#section-9.11.2.2)）：有 `cnf`、有憑證時<strong>必須（MUST）</strong>驗證憑證並比對指紋，不符即回傳 `invalid_grant`，相符時<strong>可以（MAY）</strong>核發憑證綁定存取權杖；有 `cnf` 但未出示憑證時<strong>必須（MUST）</strong>回傳 `invalid_grant`；無 `cnf` 但出示憑證時<strong>可以（MAY）</strong>驗證憑證並核發憑證綁定存取權杖；兩者皆無時<strong>可以（MAY）</strong>核發 Bearer 權杖，但資源伺服器設定要求綁定發送者的權杖時<strong>必須（MUST）</strong>回傳 `invalid_grant`。
 
-實作綁定時有三項細節須注意：IdP <strong>不應該（SHOULD NOT）</strong>對同一張 ID-JAG 同時綁定 DPoP 與 mTLS；由於權杖交換回應的 `token_type` 固定為 `N_A`，用戶端<strong>應該（SHOULD）</strong>主動檢查回傳的 ID-JAG 是否帶有預期的 `cnf` 聲明以防靜默降級；資源授權伺服器若不支援 `cnf` 內的確認方法，或收到含 `cnf` 的 ID-JAG 卻缺少對應持有證明，<strong>必須（MUST）</strong>回傳 `invalid_grant`。
+實作綁定時有三項細節須注意：IdP <strong>不應該（SHOULD NOT）</strong>對同一張 ID-JAG 同時綁定 DPoP 與 mTLS；由於權杖交換回應的 `token_type` 固定為 `N_A`，用戶端<strong>應該（SHOULD）</strong>主動檢查回傳的 ID-JAG 是否帶有預期的 `cnf` 聲明以防靜默降級；資源授權伺服器若不支援 `cnf` 內的確認方法，<strong>必須（MUST）</strong>回傳 `invalid_grant`。
 
 ### 5. 隱私與主體識別碼信任邊界
 
 - **最小化聲明揭露（[`draft-06` §9.9](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-identity-assertion-authz-grant-06#section-9.9)、[§10](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-identity-assertion-authz-grant-06#section-10)）**：由於用戶端可檢視 ID-JAG 的載荷內容（包括針對資源授權伺服器產生的 Pairwise `sub`、`aud_sub` 或 `sub_id`），IdP <strong>應該（SHOULD）</strong>只放入目標資源授權伺服器主體解析所需的最小聲明集合，避免用戶端跨服務關聯使用者身分。
-- **主體識別碼信任邊界（[§9.8](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-identity-assertion-authz-grant-06#section-9.8)）**：資源授權伺服器<strong>絕對不能（MUST NOT）</strong>憑 `sub_id.issuer` 建立對 ID-JAG 簽發者的信任，必須先完成外層 `iss`、簽章、受眾、有效期限（expiration）與用戶端綁定驗證，且僅在本地設定明確關聯該 SAML 簽發者時才採信 `sub_id`。若以 `email` 或 `aud_sub` 解析主體，亦<strong>應該（SHOULD）</strong>僅在信任該簽發者租戶對這些屬性具權威性（例如已驗證網域的電子郵件）時為之。
+- **主體識別碼信任邊界（[§9.8](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-identity-assertion-authz-grant-06#section-9.8)）**：資源授權伺服器<strong>絕對不能（MUST NOT）</strong>憑 `sub_id.issuer` 建立對 ID-JAG 簽發者的信任，必須先完成外層 `iss`、簽章、受眾、有效期限（expiration）與用戶端綁定驗證，且僅在透過本地設定或受信任的聯邦 metadata 明確關聯該 SAML 簽發者時才採信 `sub_id`。若以 `email` 或 `aud_sub` 解析主體，亦<strong>應該（SHOULD）</strong>僅在信任該簽發者租戶對這些屬性具權威性（例如已驗證網域的電子郵件）時為之。
 - **避免錯誤訊息洩露個資（[§10](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-identity-assertion-authz-grant-06#section-10)）**：`error_description` <strong>不應該（SHOULD NOT）</strong>揭露超出錯誤碼本身的資訊（例如明言使用者是否具備某套軟體授權），且 IdP 應讓使用者或管理員檢視並撤銷既有跨應用授權紀錄。
 
 ## 參考資料

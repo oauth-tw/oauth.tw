@@ -101,7 +101,7 @@ Location: https://app.example.com/callback?code=SplxlOBeZQQYbYS6WxSbIA
 
 ### 授權端點錯誤回應
 
-若授權請求失敗，處理方式取決於失敗原因（[RFC 6749 §4.1.2.1](https://www.rfc-editor.org/rfc/rfc6749#section-4.1.2.1)、[`draft-ietf-oauth-v2-1-18` §4.1.2.1](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-18#section-4.1.2.1)）：
+若授權請求失敗，處理方式取決於失敗原因（各[錯誤碼](/troubleshooting/error-codes/)的排查方式另有整理；[RFC 6749 §4.1.2.1](https://www.rfc-editor.org/rfc/rfc6749#section-4.1.2.1)、[`draft-ietf-oauth-v2-1-18` §4.1.2.1](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-18#section-4.1.2.1)）：
 
 - **`redirect_uri` 或 `client_id` 無效／不符**：授權伺服器<strong>絕對不能（MUST NOT）</strong>自動將瀏覽器重新導向至該無效的 URI（避免被當成開放重新導向器或將錯誤送給攻擊者），而<strong>應該（SHOULD）</strong>直接在授權伺服器頁面上向資源擁有者顯示錯誤訊息（OAuth 2.1 建議使用 HTTP 400 狀態碼）。
 - **其他錯誤（例如使用者拒絕授權）**：授權伺服器會重新導向回 `redirect_uri`，並在 query 參數中帶上 `error`（REQUIRED，常見值包括 `access_denied`、`invalid_request`、`unauthorized_client`、`unsupported_response_type`、`invalid_scope`、`server_error`、`temporarily_unavailable`；OAuth 2.1 草案另新增 `invalid_client`，表示授權伺服器因 `redirect_uri` 無效以外的原因，無法處理該用戶端的請求）、選用的 `error_description`、`error_uri`，以及原請求的 `state`。

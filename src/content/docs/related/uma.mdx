@@ -155,7 +155,7 @@ grant_type=urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Auma-ticket
 
 在實務生態中，UMA 2.0 主要應用於對細粒度資料分享與同意治理有高度要求的領域：
 
-- **醫療與健康資料分享**：OpenID Foundation 的 <strong>HEART（Health Relationship Trust）</strong>工作小組以 UMA 為基礎，設計病人主導電子病歷與健康紀錄分享的互通配置檔。
+- **醫療與健康資料分享**：OpenID Foundation 的 <strong>HEART（Health Relationship Trust）</strong>工作小組（現已封存）曾以 UMA 為基礎，設計病人主導電子病歷與健康紀錄分享的互通配置檔。
 - **開源身分與授權平台**：**Keycloak** 的 Authorization Services 支援 UMA 2.0 的資源註冊、權限票券、RPT 換發與政策引擎等核心機制，讓後端服務能集中管理物件層級的分享規則。
 - **何時不需導入 UMA**：UMA 2.0 增加了資源註冊同步、PAT 生命週期與票券狀態管理等系統複雜度。若系統只涉及使用者授權應用程式存取自身資源，採用標準 [Authorization Code](/grant-types/authorization-code/) 搭配 [PKCE（RFC 7636）](/grant-types/pkce/)，必要時輔以 [Rich Authorization Requests（RAR，RFC 9396）](/extensions/rich-authorization-requests/)通常更精簡好維護。
 

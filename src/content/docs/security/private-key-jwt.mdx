@@ -111,7 +111,7 @@ grant_type=client_credentials
 標頭欄位說明如下：
 
 - `typ`（SHOULD，[RFC 10070 §4](https://www.rfc-editor.org/rfc/rfc10070#section-4)、[§8.1](https://www.rfc-editor.org/rfc/rfc10070#section-8.1)）：明確標示此 JWT 為用戶端認證斷言（已向 IANA 註冊媒體類型 `application/client-authentication+jwt`，依 [RFC 7515 §4.1.9](https://www.rfc-editor.org/rfc/rfc7515#section-4.1.9) 與 [RFC 8725 §3.11](https://www.rfc-editor.org/rfc/rfc8725#section-3.11) 省略 `application/` 前綴），或採用特定子規範定義的更具體明確類型。
-- `alg`（REQUIRED，[RFC 7515](https://www.rfc-editor.org/rfc/rfc7515)）：指定非對稱 JWS 簽章演算法。[RFC 7523 §5](https://www.rfc-editor.org/rfc/rfc7523#section-5) 規定 `RS256`（[RFC 7518](https://www.rfc-editor.org/rfc/rfc7518)）為強制實作演算法；實務上應從授權伺服器中繼資料的 `token_endpoint_auth_signing_alg_values_supported`（[RFC 8414 §2](https://www.rfc-editor.org/rfc/rfc8414#section-2)）選用伺服器支援的演算法（如 `ES256`、`PS256` 或 `RS256`），且<strong>絕對不能（MUST NOT）</strong>使用 `none`。
+- `alg`（REQUIRED，[RFC 7515 §4.1.1](https://www.rfc-editor.org/rfc/rfc7515#section-4.1.1)）：指定非對稱 JWS 簽章演算法。[RFC 7523 §5](https://www.rfc-editor.org/rfc/rfc7523#section-5) 規定 `RS256`（[RFC 7518](https://www.rfc-editor.org/rfc/rfc7518)）為強制實作演算法；實務上應從授權伺服器中繼資料的 `token_endpoint_auth_signing_alg_values_supported`（[RFC 8414 §2](https://www.rfc-editor.org/rfc/rfc8414#section-2)）選用伺服器支援的演算法（如 `ES256`、`PS256` 或 `RS256`），且<strong>絕對不能（MUST NOT）</strong>使用 `none`。
 - `kid`（OPTIONAL，[RFC 7515 §4.1.4](https://www.rfc-editor.org/rfc/rfc7515#section-4.1.4)、[RFC 7517 §4.5](https://www.rfc-editor.org/rfc/rfc7517#section-4.5)）：指出簽章所用的金鑰識別碼，供授權伺服器從用戶端的 JWK Set 精確挑選公鑰；在進行金鑰輪替時幾乎是必備欄位。
 
 ### JWT 聲明集（JWT Claims Set）
@@ -141,7 +141,7 @@ grant_type=client_credentials
 
 ## RFC 10070 更新：為何 `aud` 只能是簽發者識別碼
 
-2015 年版的 RFC 7523 §3 允許將「權杖端點 URL」作為 `aud`，OpenID Connect Core 1.0 §9 甚至建議使用權杖端點 URL；而 2021 年的 RFC 9126 §2 為了相容歷史實作，更要求授權伺服器同時接受簽發者識別碼、權杖端點 URL 或 PAR 端點 URL。
+2015 年版的 [RFC 7523 §3](https://www.rfc-editor.org/rfc/rfc7523#section-3) 允許將「權杖端點 URL」作為 `aud`，[OpenID Connect Core 1.0 §9](https://openid.net/specs/openid-connect-core-1_0.html#ClientAuthentication) 甚至建議使用權杖端點 URL；而 2021 年的 [RFC 9126 §2](https://www.rfc-editor.org/rfc/rfc9126#section-2) 為了相容歷史實作，更要求授權伺服器同時接受簽發者識別碼、權杖端點 URL 或 PAR 端點 URL。
 
 2025 年 1 月，斯圖加特大學研究團隊揭露了這項模糊規則造成的**受眾注入攻擊（Audience Injection Attack）**（[RFC 10070 §1](https://www.rfc-editor.org/rfc/rfc10070#section-1)，另見 [OAuth 安全最佳實務](/security/oauth-best-practice/)）：
 
@@ -151,7 +151,7 @@ grant_type=client_credentials
 
 為了根除這類受眾模糊漏洞，[RFC 10070](https://www.rfc-editor.org/rfc/rfc10070) 做出以下核心更新：
 
-- **強制單一 `aud` 為簽發者識別碼（[§4](https://www.rfc-editor.org/rfc/rfc10070#section-4)、[§5](https://www.rfc-editor.org/rfc/rfc10070#section-5)）**：在 JWT 用戶端認證中，`aud` <strong>必須（MUST）</strong>以授權伺服器的簽發者識別碼（[RFC 8414](https://www.rfc-editor.org/rfc/rfc8414)）作為**唯一值**，權杖端點 URL <strong>絕對不能（MUST NOT）</strong>再被當成 `aud`。授權伺服器<strong>必須（MUST）</strong>具備簽發者識別碼，且<strong>必須（MUST）</strong>拒絕任何未將自身簽發者識別碼作為唯一 `aud` 值的 JWT（包含拒絕多值陣列中夾帶其他目標）。這項強制要求更新了 RFC 7523 §3 與 RFC 9126 §2，亦適用於 `client_secret_jwt`（[§8.2](https://www.rfc-editor.org/rfc/rfc10070#section-8.2)）；另在抽象框架層，[RFC 10070 §2](https://www.rfc-editor.org/rfc/rfc10070#section-2) 也同步將 RFC 7521 §5.1 的受眾說明改為可使用（can be used）簽發者識別碼。
+- **強制單一 `aud` 為簽發者識別碼（[§4](https://www.rfc-editor.org/rfc/rfc10070#section-4)、[§5](https://www.rfc-editor.org/rfc/rfc10070#section-5)）**：在 JWT 用戶端認證中，`aud` <strong>必須（MUST）</strong>以授權伺服器的簽發者識別碼（[RFC 8414](https://www.rfc-editor.org/rfc/rfc8414)）作為**唯一值**，權杖端點 URL <strong>絕對不能（MUST NOT）</strong>再被當成 `aud`。授權伺服器<strong>必須（MUST）</strong>具備簽發者識別碼，且<strong>必須（MUST）</strong>拒絕任何未將自身簽發者識別碼作為唯一 `aud` 值的 JWT（包含拒絕多值陣列中夾帶其他目標）。這項強制要求更新了 RFC 7523 §3 與 RFC 9126 §2，亦適用於 `client_secret_jwt`（[§5](https://www.rfc-editor.org/rfc/rfc10070#section-5)）；另在抽象框架層，[RFC 10070 §2](https://www.rfc-editor.org/rfc/rfc10070#section-2) 也同步將 [RFC 7521 §5.1](https://www.rfc-editor.org/rfc/rfc7521#section-5.1) 的受眾說明改為可使用（can be used）簽發者識別碼。
 - **建議明確標示 `typ`（[§4](https://www.rfc-editor.org/rfc/rfc10070#section-4)、[§5](https://www.rfc-editor.org/rfc/rfc10070#section-5)）**：用戶端認證 JWT <strong>應該（SHOULD）</strong>在標頭加入 `"typ": "client-authentication+jwt"`（或特定子規範定義的更具體明確類型），一方面標示用戶端已升級至新版規範，一方面協助防範跨 JWT 混淆（[RFC 8725 §2.8](https://www.rfc-editor.org/rfc/rfc8725#section-2.8)、[§3.11](https://www.rfc-editor.org/rfc/rfc8725#section-3.11)）。不過 RFC 10070 特別指出，核心安全防護來自收緊 `aud`，因此<strong>不建議（NOT RECOMMENDED）</strong>授權伺服器拒絕缺少明確 `typ`、但已符合新版 `aud` 要求的 JWT，以免造成不必要的互通性中斷。
 
 實務上也建議同步補強同一個授權伺服器內的跨端點重放防護。由於 RFC 10070 讓權杖端點、PAR、撤銷與內省等後端端點共用相同的 `aud`（即該伺服器的簽發者識別碼），若未做單次使用檢查，同一張未過期斷言理論上可能在同伺服器的不同端點間被重放。[RFC 7523 §3](https://www.rfc-editor.org/rfc/rfc7523#section-3) 第 7 項對 `jti` 僅為 **MAY**，[§6](https://www.rfc-editor.org/rfc/rfc7523#section-6) 亦明言重放防護屬選用機制；若部署遵循 [OpenID Connect Core 1.0 §9](https://openid.net/specs/openid-connect-core-1_0.html#ClientAuthentication)，該規範則要求斷言<strong>必須（MUST）</strong>包含 `jti` 且僅使用一次（除非雙方另有協商）。因此建議將 `exp` 保持極短效期，並在授權伺服器的**所有端點之間共用 `jti` 去重快取**（[RFC 7521 §8.2](https://www.rfc-editor.org/rfc/rfc7521#section-8.2)）。
@@ -201,8 +201,9 @@ grant_type=client_credentials
   </Step>
   <Step title="取得用戶端專屬公鑰並驗證簽章">
     只從該 `client_id` 預先註冊的 `jwks_uri` 或 `jwks` 載入公鑰，
-    <strong>絕對不能</strong>盲目跟隨 JWT 標頭中由用戶端帶入的 `jku` 或 `x5u`
-    網址（防止 SSRF），且在以 `kid` 查詢金鑰前須妥善檢查輸入（[RFC 8725
+    <strong>應該（SHOULD）</strong>防範 SSRF，不要盲目跟隨 JWT
+    標頭中由用戶端帶入的 `jku` 或 `x5u` 網址，且在以 `kid`
+    查詢金鑰前須妥善檢查輸入（[RFC 8725
     §3.8](https://www.rfc-editor.org/rfc/rfc8725#section-3.8)、[§3.10](https://www.rfc-editor.org/rfc/rfc8725#section-3.10)）。確認所選公鑰只綁定單一允許演算法並完成
     JWS 簽章驗證；簽章不符<strong>必須（MUST）</strong>拒絕（[RFC 7523
     §3](https://www.rfc-editor.org/rfc/rfc7523#section-3) 第 9 項、[RFC 8725
@@ -334,8 +335,8 @@ Cache-Control: no-store
 
 在實務選型上，有兩組容易混淆的機制值得特別釐清：
 
-- **`private_key_jwt` vs `client_secret_jwt`**：兩者都使用相同的 `client_assertion` 請求參數，且都受 [RFC 10070](https://www.rfc-editor.org/rfc/rfc10070) 的 `aud` 與 `typ` 規則約束（[§8.2](https://www.rfc-editor.org/rfc/rfc10070#section-8.2)）。差別在於 `client_secret_jwt` 是用共享 `client_secret` 的 UTF-8 位元組計算 HMAC（[OpenID Connect Core 1.0 §9](https://openid.net/specs/openid-connect-core-1_0.html#ClientAuthentication)），授權伺服器端仍須保存對稱密鑰，因此不具備非對稱金鑰隔離伺服器外洩風險的優勢。
-- **`private_key_jwt` vs 雙向 TLS（mTLS，[RFC 8705](https://www.rfc-editor.org/rfc/rfc8705)）**：`private_key_jwt` 完全在 HTTP 應用層運作，可以無痛穿過終止 TLS 的反向代理、CDN 與雲端負載平衡器；mTLS 則需要基礎設施層支援用戶端憑證驗證或轉遞，但能一併為核發的存取權杖提供憑證綁定保護（Sender-Constrained Token）。
+- **`private_key_jwt` vs `client_secret_jwt`**：兩者都使用相同的 `client_assertion` 請求參數，且都受 [RFC 10070](https://www.rfc-editor.org/rfc/rfc10070) 的 `aud` 與 `typ` 規則約束（[§4](https://www.rfc-editor.org/rfc/rfc10070#section-4)、[§5](https://www.rfc-editor.org/rfc/rfc10070#section-5)）。差別在於 `client_secret_jwt` 是用共享 `client_secret` 的 UTF-8 位元組計算 HMAC（[OpenID Connect Core 1.0 §9](https://openid.net/specs/openid-connect-core-1_0.html#ClientAuthentication)），授權伺服器端仍須保存對稱密鑰，因此不具備非對稱金鑰隔離伺服器外洩風險的優勢。
+- **`private_key_jwt` vs 雙向 TLS（[mTLS](/security/mtls/)，[RFC 8705](https://www.rfc-editor.org/rfc/rfc8705)）**：`private_key_jwt` 完全在 HTTP 應用層運作，可以無痛穿過終止 TLS 的反向代理、CDN 與雲端負載平衡器；mTLS 則需要基礎設施層支援用戶端憑證驗證或轉遞，但能一併為核發的存取權杖提供憑證綁定保護（Sender-Constrained Token）。
 
 ## 常見錯誤排查
 
