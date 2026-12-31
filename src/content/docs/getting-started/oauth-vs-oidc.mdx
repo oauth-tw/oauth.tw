@@ -5,11 +5,11 @@ sidebar:
   order: 6
 ---
 
-> 本文依據 RFC 6749、OpenID Connect Core 1.0 與 `draft-ietf-oauth-v2-1-18` §1，內容查證於 2026 年 12 月。
+> 本文依據 RFC 6749（含 §10.16）、OpenID Connect Core 1.0 與 `draft-ietf-oauth-v2-1-18` §1，內容查證於 2026 年 12 月。
 
-在開發「使用 Google／LINE／GitHub 帳號登入」功能時，初學者最常遇到的誤解就是把 OAuth 2.0 當成身分驗證（Authentication）協定來用。
+**OAuth 是授權（Authorization）協定，不是身分驗證（Authentication）協定**；要讓使用者登入你的應用程式、確認「目前坐在螢幕前的使用者是誰」，應該使用建立在 OAuth 2.0 之上的 **OpenID Connect（OIDC）**。只需要代表使用者呼叫 API 時，用 OAuth 即可。
 
-事實上，[OAuth 2.0（RFC 6749）](https://www.rfc-editor.org/rfc/rfc6749) 與 [OAuth 2.1（`draft-ietf-oauth-v2-1-18` §1）](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-18#section-1) 都明確指出：**OAuth 是授權（Authorization）協定，不是身分驗證（Authentication）協定**。如果你需要確認「目前坐在螢幕前的使用者是誰」並讓他登入你的應用程式，你應該使用建立在 OAuth 2.0 之上的 **OpenID Connect（OIDC）**。
+在開發「使用 Google／LINE／GitHub 帳號登入」功能時，初學者最常遇到的誤解就是把 OAuth 2.0 當成身分驗證協定來用。[OAuth 2.1（`draft-ietf-oauth-v2-1-18` §1）](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-18#section-1)明確指出 OAuth 並未定義完成使用者身分驗證所需的元件；[OAuth 2.0（RFC 6749 §10.16）](https://www.rfc-editor.org/rfc/rfc6749#section-10.16)也把向用戶端驗證資源擁有者（Resource Owner）身分列為規格範圍之外。
 
 ## 授權（Authorization）vs 身分驗證（Authentication）
 
@@ -108,6 +108,7 @@ ID Token 透過以下標準化聲明（Claims）直接解決了前述的所有�
 
 ## 參考資料
 
+- [RFC 6749: The OAuth 2.0 Authorization Framework §10.16](https://www.rfc-editor.org/rfc/rfc6749#section-10.16)
 - [OpenID Connect Core 1.0 incorporating errata set 2](https://openid.net/specs/openid-connect-core-1_0.html)
 - [The OAuth 2.1 Authorization Framework (`draft-ietf-oauth-v2-1-18`) §1](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-18#section-1)
 - [OAuth.net: End User Authentication with OAuth 2.0](https://oauth.net/articles/authentication/)
