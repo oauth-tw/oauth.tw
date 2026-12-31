@@ -161,3 +161,7 @@ sidebar:
 | Key Binding JWT (KB-JWT)                            | Key Binding JWT（KB-JWT）           | SD-JWT 持有者以對應 `cnf` 公鑰之私密金鑰簽署、透過 `sd_hash` 綁定本次出示內容的防轉傳 JWT（`typ: kb+jwt`），RFC 9901 §4.3                                |
 | Token Status List (TSL)                             | Token Status List（TSL）            | 以 ZLIB／DEFLATE 壓縮位元陣列清單提供可快取自含型權杖撤銷與暫停狀態查詢的標準機制，RFC 10100                                                             |
 | Grant Management                                    | Grant Management                    | OpenID Foundation FAPI 工作小組制定的 OAuth 2.0 擴充，透過 `grant_id`、`grant_management_action` 與 Grant Management Endpoint 讓機密用戶端顯式管理授權   |
+| OpenID Federation                                   | OpenID Federation                   | 不翻譯；以簽章信任鏈、Trust Anchor、Metadata Policy 與 Trust Marks 建立跨組織聯邦信任的標準，OpenID Federation 1.0                                       |
+| Trust Anchor                                        | 信任錨點（Trust Anchor）            | 聯邦中被預先信任的根實體，作為信任鏈的終點與簽章信任根源，OpenID Federation 1.0 §1.2                                                                     |
+| Entity Statement                                    | 實體聲明（Entity Statement）        | 聯邦中以 `entity-statement+jwt` 簽章的 JWT，分為自簽的 Entity Configuration 與上級簽發的 Subordinate Statement，OpenID Federation 1.0 §3                 |
+| Trust Mark                                          | 信任標記（Trust Mark）              | 由認可簽發者核發之 `trust-mark+jwt` 簽章 JWT，用於獨立於層級結構外證明實體符合特定認證或合規標準，OpenID Federation 1.0 §7                               |
