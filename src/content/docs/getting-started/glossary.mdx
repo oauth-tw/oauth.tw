@@ -157,5 +157,8 @@ sidebar:
 | Logout Token                                        | Logout Token                        | 不翻譯；OP 在 Back-Channel Logout 傳給依賴方請求終止工作階段的簽章 JWT（推薦 `typ: logout+jwt`），OpenID Connect Back-Channel Logout 1.0 §2.4            |
 | Logout Endpoint                                     | 登出端點                            | OP 接收 RP-Initiated Logout 請求的端點，對應 Discovery 中的 `end_session_endpoint`，OpenID Connect RP-Initiated Logout 1.0 §1.2                          |
 | Session ID                                          | 工作階段識別碼                      | 識別終端使用者在依賴方工作階段的不透明字串，對應 ID Token 與 Logout Token 中的 `sid` 聲明，OpenID Connect Front-Channel／Back-Channel Logout 1.0         |
+| Selective Disclosure JWT (SD-JWT)                   | SD-JWT                              | 支援持有者選擇性揭露個別聲明並維持簽發者簽章完整性的 JWT 格式，RFC 9901                                                                                  |
+| Key Binding JWT (KB-JWT)                            | Key Binding JWT（KB-JWT）           | SD-JWT 持有者以對應 `cnf` 公鑰之私密金鑰簽署、透過 `sd_hash` 綁定本次出示內容的防轉傳 JWT（`typ: kb+jwt`），RFC 9901 §4.3                                |
+| Token Status List (TSL)                             | Token Status List（TSL）            | 以 ZLIB／DEFLATE 壓縮位元陣列清單提供可快取自含型權杖撤銷與暫停狀態查詢的標準機制，RFC 10100                                                             |
 | Client-Initiated Backchannel Authentication (CIBA)  | CIBA（用戶端發起後端通道驗證）      | OpenID Connect 解耦式後端通道驗證流程，由用戶端直接向 OP 發起並於使用者驗證裝置完成核准，對應 `urn:openid:params:grant-type:ciba`                        |
 | Binding Message                                     | 綁定訊息（`binding_message`）       | CIBA 流程中同時顯示於消費裝置與驗證裝置的人類可讀互鎖字串，供使用者核對交易一致性，CIBA Core 1.0 §7.1                                                    |
