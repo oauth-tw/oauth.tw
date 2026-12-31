@@ -482,3 +482,29 @@
 .docs-content .nb-diagram svg.pele-flowchart .pele-node.obsolete .pele-label {
   fill: var(--nb-foreground);
 }
+
+/* Gantt charts: `done` is the individual-draft phase, `active` the working group
+   phase, `crit` a document that never had a working group draft. */
+.docs-content .nb-diagram svg.pele-gantt .pele-task rect {
+  fill: color-mix(in srgb, var(--nb-info) 18%, var(--nb-card));
+  /* pele fades `active` bars with fill-opacity, which would wash the tint out. */
+  fill-opacity: 1;
+  stroke: var(--nb-info);
+}
+
+.docs-content
+  .nb-diagram
+  svg.pele-gantt
+  .pele-task:is(.pele-done, .pele-crit)
+  rect {
+  fill: var(--nb-primary);
+  stroke: var(--nb-primary);
+}
+
+.docs-content .nb-diagram svg.pele-gantt .pele-task .pele-label {
+  fill: var(--nb-foreground);
+}
+
+.docs-content .nb-diagram svg.pele-gantt .pele-task.pele-done .pele-label {
+  display: none;
+}

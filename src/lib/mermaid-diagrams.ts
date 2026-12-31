@@ -14,6 +14,7 @@ const measurer: NonNullable<RenderOptions["measurer"]> = {
 const DIAGRAM_LABELS: Partial<Record<DiagramType, string>> = {
   sequence: "時序圖",
   flowchart: "流程圖",
+  gantt: "甘特圖",
 };
 
 /** Renders ```mermaid fences to inline SVG with pele. A syntax error fails the build. */
