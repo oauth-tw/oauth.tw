@@ -11,6 +11,7 @@ import {
   stripBase,
   withBase,
 } from "@cloudflare/nimbus-docs/runtime";
+import { sponsor } from "@/lib/sponsor";
 
 interface Props {
   /** Astro collection id for the current page, forwarded from DocsLayout. */
@@ -47,45 +48,57 @@ const resolveSectionHref = (href: string): string =>
   <div class="mx-auto flex items-center justify-between gap-3 h-14 px-4 lg:px-6">
     <div class="flex items-center gap-3 min-w-0">
       <slot name="brand">
-        <a
-          href={homeHref}
-          class="group shrink-0 flex items-center gap-2"
-          aria-label={`${config.title} 首頁`}
-        >
-          <!-- TUI 標記：方框 + 游標，顏色跟隨 token -->
-          <svg
-            width="20"
-            height="20"
-            viewBox="0 0 32 32"
-            fill="none"
-            aria-hidden="true"
-            class="shrink-0"
-          >
-            <rect
-              x="2"
-              y="2"
-              width="28"
-              height="28"
-              stroke="currentColor"
-              stroke-width="3"
-            ></rect>
-            <path
-              d="M9 10l6 6-6 6"
-              stroke="currentColor"
-              stroke-width="3"
-            ></path>
-            <rect
-              x="17"
-              y="20"
-              width="8"
-              height="3"
-              style="fill: var(--nb-primary);"
-            ></rect>
-          </svg>
-          <span class="font-bold text-sm text-heading group-hover:text-heading transition-colors">
-            {config.title}
-          </span>
-        </a>
+        <div class="shrink-0 flex items-center gap-2">
+          <a href={homeHref} class="shrink-0" tabindex="-1" aria-hidden="true">
+            <!-- TUI 標記：方框 + 游標，顏色跟隨 token -->
+            <svg
+              width="20"
+              height="20"
+              viewBox="0 0 32 32"
+              fill="none"
+              aria-hidden="true"
+              class="shrink-0"
+            >
+              <rect
+                x="2"
+                y="2"
+                width="28"
+                height="28"
+                stroke="currentColor"
+                stroke-width="3"
+              ></rect>
+              <path
+                d="M9 10l6 6-6 6"
+                stroke="currentColor"
+                stroke-width="3"
+              ></path>
+              <rect
+                x="17"
+                y="20"
+                width="8"
+                height="3"
+                style="fill: var(--nb-primary);"
+              ></rect>
+            </svg>
+          </a>
+          <div class="flex flex-col items-start leading-4">
+            <a
+              href={homeHref}
+              class="font-bold text-sm text-heading no-underline"
+              aria-label={`${config.title} 首頁`}
+            >
+              {config.title}
+            </a>
+            <a
+              href={sponsor.href}
+              target="_blank"
+              rel="sponsored noopener"
+              class="hidden min-[360px]:block text-xs whitespace-nowrap text-muted-foreground no-underline hover:text-foreground hover:underline"
+            >
+              Sponsored by {sponsor.name}
+            </a>
+          </div>
+        </div>
       </slot>
 
       {showSections && (

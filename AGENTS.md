@@ -47,7 +47,7 @@ src/
 ├── content.config.ts    # docsCollection() (+ optional `audience: human`) and partialsCollection()
 ├── layouts/             # BaseLayout (head, fonts, ClientRouter, GA, AgentDirective), DocsLayout (sidebar/TOC)
 ├── lib/                 # cn, llms-disclaimer (unofficial notice in llms.txt), sitemap-lastmod, mermaid-diagrams,
-│                        # structured-data (extra JSON-LD), git-date-published
+│                        # structured-data (extra JSON-LD), git-date-published, sponsor
 ├── pages/               # [...slug] page + .md/.mdx endpoints, llms.txt, per-section llms.txt, og images, robots.txt, 404
 └── styles/              # globals.css (tokens), prose.css (article typography)
 ```
